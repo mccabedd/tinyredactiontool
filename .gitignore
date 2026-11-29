@@ -19,3 +19,4 @@ source-backups/
 docs/help/images/places.json
 .vs/
 *.user
+release/
