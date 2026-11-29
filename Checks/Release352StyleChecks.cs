@@ -21,6 +21,7 @@ internal static class Release352StyleChecks
         {
             FirstSession(output, check);
             Restart(output, check);
+            Editing(output, check);
             Policy(output, check);
         }
         finally { AppSettings.Path = savedPath; }
@@ -168,6 +169,52 @@ internal static class Release352StyleChecks
         check(bad.SafeProfile is { Effect: RedactionEffect.Opaque, FillColor: "#000000", Strength: 5, StrokeWidth: 4, NoStroke: false }, "3.5.2: damaged saved profiles fall back to safe values (S02)");
     }
 
+    // S01/S03: an oval with every dash style, Swap rules, and Delete and Undo of a filled shape with its stroke.
+    private static void Editing(string output, Action<bool, string> check)
+    {
+        if (File.Exists(AppSettings.Path)) File.Delete(AppSettings.Path);
+        using var s = new Session(output, new());
+        var p = s.Preview;
+        s.Click("OvalTool"); s.Drag(30, 30, 90, 80);
+        var oval = s.Project.Regions.SingleOrDefault();
+        s.Window.ApplyStroke("#FF0000", 5, null, false);
+        var dashes = true;
+        foreach (var dash in Enum.GetValues<AnnotationDash>())
+        {
+            s.Window.ApplyStroke(null, null, dash, false);
+            var back = ProjectStore.Deserialize(ProjectStore.Serialize(s.Project)).Regions.Single();
+            dashes &= oval!.StrokeDash == dash && back.StrokeDash == dash && back.StrokeColor == "#FF0000" && back.StrokeWidth == 5 && back.Shape == RegionShape.Oval && back.Effect == RedactionEffect.Opaque;
+        }
+        check(oval is { Shape: RegionShape.Oval } && dashes, "3.5.2: an oval redaction takes every existing dash style on its stroke, and each is saved and loaded back (S01)");
+
+        // S03: Swap on the selected redaction trades its colours, as one Undo step.
+        s.Window.ApplyStroke(null, null, AnnotationDash.Solid, false);
+        check(s.Window.Swap() && oval!.Color == "#FF0000" && oval.StrokeColor == "#000000" && oval.Effect == RedactionEffect.Opaque, "3.5.2: Swap trades the selected redaction's fill and stroke colours (S03)");
+        s.Undo(); oval = s.Project.Regions.Single(); p.Selected = oval; s.Call("Refresh");
+        check(oval.Color == "#000000" && oval.StrokeColor == "#FF0000", "3.5.2: one Undo reverses the Swap (S03)");
+
+        // S03: with a Blur fill there is no colour to swap, so Swap is disabled and says why; the effect is unchanged.
+        s.Click("PopupBlur");
+        var swap = s.Find<Button>("PopupSwapStyle");
+        check(oval.Effect == RedactionEffect.Blur && !swap.IsEnabled && (swap.ToolTip as string ?? "").Contains("Blur and Pixelate", StringComparison.Ordinal) && !s.Window.Swap() && oval.Effect == RedactionEffect.Blur && oval.StrokeColor == "#FF0000",
+            "3.5.2: Swap is disabled with a reason for a Blur fill and never turns Blur into Solid (S03)");
+        s.Click("PopupPixelate");
+        check(oval.Effect == RedactionEffect.Pixelate && !swap.IsEnabled && oval.StrokeColor == "#FF0000", "3.5.2: Swap stays disabled for a Pixelate fill, which keeps its stroke (S03)");
+
+        // S03: the fill and its stroke are one shape: Delete removes both, Undo brings both back.
+        var id = oval.Id;
+        s.Click("PopupDelete");
+        check(s.Project.Regions.Count == 0 && s.Project.Annotations.Count == 0 && p.Selected == null, "3.5.2: Delete removes the redaction together with its stroke (S03)");
+        s.Undo();
+        check(s.Project.Regions.SingleOrDefault() is { Effect: RedactionEffect.Pixelate, StrokeColor: "#FF0000", StrokeWidth: 5, Shape: RegionShape.Oval } r && r.Id == id && s.Project.Annotations.Count == 0,
+            "3.5.2: Undo brings the redaction back with its stroke, as one shape (S03)");
+
+        // S01: an oval drawn with Fill None is an oval outline.
+        s.Click("PopupProfile"); s.Click("OvalTool"); s.Drag(110, 20, 180, 100);
+        check(s.Project.Annotations.SingleOrDefault() is { Kind: AnnotationKind.Oval, Color: "#FF0000" } && s.Project.Regions.Count == 1, "3.5.2: an oval drawn with Fill None becomes an oval outline annotation (S01)");
+        s.Click("PopupRedact");
+    }
+
     // S06: DisableVisualObscuration still blocks Blur and Pixelate, also when filling an outline or switching profile.
     private static void Policy(string output, Action<bool, string> check)
     {
@@ -182,5 +229,14 @@ internal static class Release352StyleChecks
         check(outline != null && s.Project.Annotations.Contains(outline) && s.Project.Regions.Count == 0, "3.5.2: Blur cannot fill an outline when the policy disables it (S06)");
         s.Click("PopupOpaque");
         check(s.Project.Regions.SingleOrDefault() is { Effect: RedactionEffect.Opaque } && s.Project.Annotations.Count == 0, "3.5.2: Solid still fills the outline under the policy (S06)");
+        s.Undo(); var again = s.Project.Annotations.Single(); s.Window.SelectPendingOutline(again); s.Call("Refresh");
+        s.Click("PopupPixelate");
+        check(s.Project.Regions.Count == 0 && s.Project.Annotations.Contains(again) && !s.Find<Button>("PopupBlur").IsEnabled && !s.Find<Button>("PopupPixelate").IsEnabled,
+            "3.5.2: Pixelate cannot fill an outline either, and the popup's Blur and Pixelate are disabled (S06)");
+        s.Click("PopupOpaque");
+        var region = s.Project.Regions.Single();
+        s.Window.ApplyStroke("#00FF00", null, null, false);
+        check(s.Window.Swap() && region.Effect == RedactionEffect.Opaque && s.Window.ApplyFillNone() && s.Project.Regions.Count == 0 && s.Project.Annotations.Count == 1,
+            "3.5.2: under the policy, Swap and Fill None never produce Blur or Pixelate: outlines hide nothing and are not counted as redactions (S06)");
     }
 }

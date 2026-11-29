@@ -253,7 +253,7 @@ public partial class MainWindow
         Status.Text = "New shapes get no fill: each one is an outline annotation, not a redaction.";
         return true;
     }
-    private void SelectPendingOutline(Annotation a)
+    internal void SelectPendingOutline(Annotation a)
     {
         pendingOutline = a.Id; strokeSwatchActive = true;
         Preview.Selected = null; Preview.SelectAnnotation(a); Refresh();
