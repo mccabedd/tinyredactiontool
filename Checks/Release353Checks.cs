@@ -402,6 +402,8 @@ internal static class Release353Checks
         public bool Hovered = true;     // The pointer rests on the list.
         public int GrabsHovered;
         public int Offset;
+        // Directory Opus at the end of the list: a wheel step that moves nothing makes it redraw a patch for a moment.
+        public bool BlipOnStall; public long BlipUntil = -1; public int Blips;
         static uint Hash(long a, long b = 0, long c = 0) { var h = 2166136261u; foreach (var v in new[] { a, b, c }) { h = (h ^ (uint)v) * 16777619u; h = (h ^ (uint)(v >> 32)) * 16777619u; } h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15; return h; }
         static bool Text(long seed, int x, int y) => y is >= 5 and < 14 && (Hash(seed, x / 2, y / 3) & 3) != 0 && x % 7 != 6;
         public static int HeaderPx(int y, int x) => y == HeaderH - 1 ? 0x505050 : x is 220 or 270 or 370 ? 0x404040
@@ -434,6 +436,8 @@ internal static class Release353Checks
                     }
                     px[y * W + x] = v;
                 }
+            if (Clock.Now < BlipUntil)
+                for (var y = 200; y < 240; y++) for (var x = 160; x < 280; x++) px[y * W + x] = 0x3050A0;
             return new(W, H, px);
         }
         // Rows of the picture that differ from the header and the list with nothing lit (columns 0 to `width`).
@@ -455,7 +459,12 @@ internal static class Release353Checks
         public string Name => "wheel";
         public double InitialAmount => 120; public double MinAmount => 20; public double MaxAmount => 400; public double Quantum => 20;
         public double? Position => null; public bool? AtEnd => null;
-        public Task<bool> StepAsync(double amount) { list.ScrollTo(list.Offset + amount * 19 / 20); return Task.FromResult(true); }
+        public Task<bool> StepAsync(double amount)
+        {
+            var was = list.Offset; list.ScrollTo(list.Offset + amount * 19 / 20);
+            if (list.Offset == was && list.BlipOnStall) { list.BlipUntil = list.Clock.Now + 600; list.Blips++; }
+            return Task.FromResult(true);
+        }
         public Task<bool> BackAsync(double amount) { list.ScrollTo(list.Offset - amount * 19 / 20); return Task.FromResult(true); }
         public void Dispose() { }
     }
@@ -487,6 +496,17 @@ internal static class Release353Checks
         var c = picture == null ? (Bad: -1, DocRows: 0, First: "") : whole.Compare(picture, 444);
         check(result.Status == ScrollStatus.EndInferred && picture != null && picture.Width >= 444 && c.Bad == 0 && c.DocRows == FileList.Rows * FileList.Pitch,
             $"3.5.3 R06: a file list with the wheel comes out whole: full width, header once, every row once ({Show(result)}, {picture?.Width}x{picture?.Height}, {c.Bad} bad, first at {c.First}; {Tail(result)})");
+        // At the end, a wheel step that moves nothing but makes the list redraw a patch for a moment (Directory Opus): the
+        // end is inferred, not "could not join" from going back a step the list never took (candidate 3, live).
+        var blipping = new FileList { Hovered = false, BlipOnStall = true };
+        var blipSession = new ScrollSession(blipping, new AlwaysThere(), new ScrollOptions { Clock = blipping.Clock, ModifierHeld = () => false, ScrollPoint = new(200, FileList.PointerY) });
+        var blipResult = blipSession.RunAutoAsync([() => new ListWheel(blipping)]).GetAwaiter().GetResult();
+        using (var blipPicture = blipSession.Picture())
+        {
+            var bc = blipPicture == null ? (Bad: -1, DocRows: 0, First: "") : blipping.Compare(blipPicture, 444);
+            check(blipResult.Status == ScrollStatus.EndInferred && blipping.Blips > 0 && bc.Bad == 0 && bc.DocRows == FileList.Rows * FileList.Pitch,
+                $"3.5.3 R06: a list that redraws a patch when the wheel can go no further still ends EndInferred, whole ({Show(blipResult)}, {blipping.Blips} redraws, {bc.Bad} bad, {bc.DocRows} rows; {Tail(blipResult)})");
+        }
         check(whole.GrabsHovered == 0 && parking?.Back == true,
             $"3.5.3: the pointer is moved off the window before the first picture and put back after ({whole.GrabsHovered} pictures with a lit row)");
     }

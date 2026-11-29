@@ -194,12 +194,9 @@ internal sealed class ScrollSession
                     if (!await BackAsync(d, amount)) return Report(ScrollStatus.AlignmentFailed, "Could not return to the last joined screen after a blank stretch.");
                     amount = Quantize(d, amount / 2); continue;
                 }
-                if (!biggerTried && amount < d.MaxAmount) { biggerTried = true; Log($"step {steps}: {amount:0.##} moved nothing ({waited} ms); a bigger step"); amount = Quantize(d, Math.Min(d.MaxAmount, amount * 2)); continue; }
-                if (d.AtEnd == false) return Report(ScrollStatus.ScrollFailed, $"The window stopped moving although {d.Name} says it is not at the end.");
-                Log($"step {steps}: nothing moved again; the end is inferred");
-                return Report(ScrollStatus.EndInferred, "The content stopped moving. The window could not confirm this is the end.");
+                if (Stalled(waited) is { } end) return end;
+                continue;
             }
-            biggerTried = false;
             var r = ScrollAligner.Align(A(Last), A(next), header, footer, predicted, Tolerance(predicted));
             for (var attempt = 1; !r.Ok && attempt <= 3; attempt++)
             {
@@ -209,7 +206,16 @@ internal sealed class ScrollSession
                 if (attempt == 1)
                 {
                     await o.Clock.Delay(400); // Late content (a picture loading): look again.
-                    var (_, again, _) = await SettleAsync(Last); next = again; pos1 = d.Position; predicted = Predict(pos0, pos1);
+                    var (againKind, again, againWaited) = await SettleAsync(Last); next = again; pos1 = d.Position; predicted = Predict(pos0, pos1);
+                    // 3.5.3 (Directory Opus at the end of a list, wheel only): the window redrew a little and then showed the
+                    // last joined screen again, so nothing scrolled. Going back a step here would move it up from a screen
+                    // it never left; it is the same as a step that moved nothing.
+                    if (againKind == SettleKind.NoMotion && !(pos0 is { } p0 && pos1 is { } p1 && p1 > p0))
+                    {
+                        Log($"step {steps}: the change went away; nothing scrolled");
+                        if (Stalled(againWaited) is { } end) return end;
+                        goto nextStep;
+                    }
                 }
                 else
                 {
@@ -224,10 +230,20 @@ internal sealed class ScrollSession
             }
             if (!r.Ok) return Report(ScrollStatus.AlignmentFailed, $"The next screen could not be joined safely: {r.Reason}.");
             if (!stitcher!.Fits(r.Shift)) return Report(ScrollStatus.SizeLimitReached, SizeReason());
-            stitcher.Append(next, r.Shift); joins++; offset += r.Shift; minScore = Math.Min(minScore, r.Score);
+            stitcher.Append(next, r.Shift); joins++; biggerTried = false; offset += r.Shift; minScore = Math.Min(minScore, r.Score);
             Log($"join {joins}: {amount:0.##} → {r}{(kind == SettleKind.Unsettled ? " (still animating)" : "")}");
             Calibrate(d, amount, pos0, pos1, r.Shift);
             amount = Adapt(d, amount, pos0, pos1, r.Shift);
+        nextStep:;
+        }
+
+        // A step that moved nothing: once a bigger step, then the end (inferred, unless the window says otherwise).
+        ScrollResult? Stalled(int waited)
+        {
+            if (!biggerTried && amount < d.MaxAmount) { biggerTried = true; Log($"step {steps}: {amount:0.##} moved nothing ({waited} ms); a bigger step"); amount = Quantize(d, Math.Min(d.MaxAmount, amount * 2)); return null; }
+            if (d.AtEnd == false) return Report(ScrollStatus.ScrollFailed, $"The window stopped moving although {d.Name} says it is not at the end.");
+            Log($"step {steps}: nothing moved again; the end is inferred");
+            return Report(ScrollStatus.EndInferred, "The content stopped moving. The window could not confirm this is the end.");
         }
     }
 
