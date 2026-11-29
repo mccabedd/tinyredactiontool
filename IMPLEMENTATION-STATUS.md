@@ -10,9 +10,9 @@ Last updated: 29 November 2026.
 |---|---|
 | Latest published release | **3.5.3: scrolling capture rebuilt** (tag `v3.5.3`, the release commit, GitHub release "Latest"). Owner approved publication on 29 November 2026 after the fourth candidate. Candidates 1 to 3 had a freeze (dfa34ef), file-list clipping (eef5e11, 9143b6a) and animated web pages (27c7252) fixed |
 | Version in development | **3.6.0: OCR and Grab & Translate.** Approved to start 29 November 2026. M1 (engine and packaging), M2 (OCR UX and output), M3 (translation providers and components), M4 (Grab & Translate) and M5 (acceptance) done, all local commits; full suite 2280 passed; version number now 3.6.0 |
-| Release candidate | None (3.5.3 published) |
-| Waiting on | Owner review of the overnight M3–M5 decisions (see Log) and approval to build a 3.6.0 candidate |
-| Next | 3.6.0 release candidate (package, measure), after owner review |
+| Release candidate | **3.6.0 candidate 1**, built 29 November 2026 from 0065b87, in `release/3.6.0` (exe SHA-256 `D0F21E4C…6E2A`) |
+| Waiting on | Owner hand test of 3.6.0 candidate 1 and approval to publish (and review of the overnight M3–M5 decisions, see Log) |
+| Next | Fix what the hand test finds, or, on approval, the 3.6.0 release commit, tag and GitHub release |
 
 ## Roadmap (spec package `Instructions/package`, not committed)
 
@@ -20,7 +20,7 @@ Last updated: 29 November 2026.
 |---|---|---|---|
 | 3.5.2 | Crop with full-picture start, drag or click-click rectangle capture, fill and stroke, Safe/Annotation profiles | specs/01-v3.5.2.md | Released 29 Nov 2026 |
 | 3.5.3 | Scroll capture redesign (R01–R10) | specs/02-v3.5.3.md | Candidate built, awaiting approval |
-| 3.6.0 | OCR and Grab & Translate, five internal milestones M1–M5 | specs/03-v3.6.0.md | M1–M5 done 29 Nov 2026 (local); candidate not built |
+| 3.6.0 | OCR and Grab & Translate, five internal milestones M1–M5 | specs/03-v3.6.0.md | M1–M5 done 29 Nov 2026 (local); candidate 1 built, awaiting owner hand test |
 
 Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every version.
 
@@ -65,6 +65,11 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 
 ## Log
 
+- **29 Nov 2026**: 3.6.0 **candidate 1** built from 0065b87 with the owner's go-ahead ("Build candidate"); not pushed, tagged or published.
+  - `release/3.6.0`: `TinyRedactionTool-3.6.0.exe` (188.9 MB, SHA-256 `D0F21E4C…6E2A`), `TinyRedactionTool-3.6.0-SOURCE.zip` (git archive without `history/` and `Instructions/`), `SHA256SUMS-v3.6.0.txt`, `RELEASE-NOTES-3.6.0.md` (with the hand tests to do).
+  - Packaged .exe: product version 3.6.0+0065b87; `--ocr-self-test` PASS as a standard user (engine load 0.35 s, recognition 46 ms; 10.2 s including the first unpack).
+  - Measured against the 3.5.3 candidate 4 .exe (3 runs each): capture bar shown in 0.97–1.13 s (3.5.3: 1.01–1.15 s); idle working set 118–130 MB (121), private 43–48 MB (44–45), handles 511–536 (515). Memory with OCR or a model loaded: NOT RUN.
+  - **For the owner:** hand-test the candidate (list in the release notes), then approve or report problems.
 - **29 Nov 2026**: M5 done (acceptance), local commit. 3.6.0 is feature-complete for the owner's review; no candidate built.
   - **Full suite: 2280 passed, 0 failed** (3.5.3: 2064). `--release-360-only` 215 passed.
   - **Traceability:** `docs/TRACEABILITY-3.6.0.md` maps O01–O07, T01–T09 and P01–P10 to checks. PASS: O03, O06, O07, T01, T03–T05, T07, T09, P01–P03 (stills), P04, P07, P10, and T02 and T06 as described there. PARTIAL or NOT RUN, with reasons: O01, O02 (no CER/WER ground truth), O04 and O05 (hand tests, video), T08 (save and reopen), P05 (invalid certificate), P06 (Windows networking off needs admin), P08 (unwritable folder, UNC), P09 (handle counts), real online services, size/startup/RAM measurements.

@@ -73,15 +73,15 @@ Check names are the lines printed by `--release-360-only` (215 checks: M2, M3, M
 
 | Item | Result |
 |---|---|
-| Package size | M1: the .exe grew from 124.4 MB to 188.5 MB; first start unpacks 181 MB (about 12 s once, 2 s after). Not re-measured with M2–M5; NOT RUN |
+| Package size | Candidate 1 (0065b87): 188.9 MB (180 MiB), against 124.4 MB (119 MiB) for 3.5.3; first start unpacks (OCR self-test including the unpack 10.2 s) |
 | OCR | M1 packaged: engine load 0.5 s, recognition 47 ms on the sample; reference picture 0.2 s |
 | Offline translation | T02: model load about 1.1 s; three short sentences about 3.1 s; is-en model files are downloaded on request, not bundled |
-| Startup, idle working set, private bytes, peak RAM/handles/CPU against 3.5.3 | NOT RUN |
+| Startup, idle working set, private bytes, peak RAM/handles/CPU against 3.5.3 | Candidate 1 against the 3.5.3 candidate 4 .exe, this PC, 3 runs each, after the first unpack: first visible window (capture bar) 0.97–1.13 s (3.5.3: 1.01–1.15 s). About 70 s after start, OCR and translation not used: working set 118–130 MB (121), private bytes 43–48 MB (44–45), peak working set 132–133 MB (136), handles 511–536 (515), threads 15–20 (15), CPU 1.7–4.1 s (1.7–1.8). Memory with OCR or a translation model loaded, and over repeated runs: NOT RUN |
 | OCR CER/WER per language | NOT RUN (no hand-labelled ground truth) |
 
 ## Not done in 3.6.0 (for the owner)
 
-- No release candidate: the .exe has not been repackaged with M2–M5, the licence texts or the new help.
+- Candidate 1 built from 0065b87 (`release/3.6.0`, not committed); hand tests by the owner still to do.
 - Real online services (Google, Google Cloud, LibreTranslate, an OpenAI-compatible server) were never called; only mock servers.
 - Offline models left out of the catalogue (en-de, ru-en, zh-en, fr-en, en-zh, no-en, pt-en), see the M3 log entry.
 - Hand tests: the live capture-bar drag, video-frame OCR, Grab & Translate by a person.
