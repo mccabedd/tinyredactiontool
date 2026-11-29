@@ -261,6 +261,7 @@ public sealed partial class PreviewSurface : FrameworkElement
             // Once the shape can close, ring the first point: clicking it closes the polygon.
             if (polygon.Count >= 3) dc.DrawEllipse(null, new Pen(Brushes.DeepSkyBlue, 2), Screen(polygon[0]), 6, 6);
         }
+        DrawOcr(dc);
         if (Tool == "Crop" && CropDraft is { } draft && draft.Width > 0 && draft.Height > 0)
         {
             var area = Screen(view); var box = Screen(draft);
@@ -441,6 +442,7 @@ public sealed partial class PreviewSurface : FrameworkElement
             if (button == MouseButton.Left && BeginCrop(p)) CaptureMouse();
             return false;
         }
+        if (Tool == "Ocr") { OcrPointerDown(p, button); return false; }
         var s = Source(p);
         if (!View.Contains(s)) return false;
         if (CanEditFrame?.Invoke() == false) return false;
@@ -525,6 +527,7 @@ public sealed partial class PreviewSurface : FrameworkElement
     }
     internal void PointerMove(Point p)
     {
+        if (Tool == "Ocr" && panStart == null) { OcrPointerMove(p); return; }
         if (Tool == "Crop" && panStart == null)
         {
             if (cropKind != null) DragCrop(p); else Cursor = EyedropperActive ? CustomCursors.Eyedropper : CropCursor(p);
@@ -581,6 +584,7 @@ public sealed partial class PreviewSurface : FrameworkElement
     internal void PointerUp()
     {
         if (cropKind != null) EndCrop();
+        if (Tool == "Ocr" && panStart == null) OcrPointerUp();
         if (panStart == null) { MarqueePointerUp(); AnnotationPointerUp(); }
         if (panStart != null) Cursor = Tool == "Pan" ? CustomCursors.OpenHand : null;
         var hadGesture = gesture != null;
@@ -696,8 +700,9 @@ public sealed partial class PreviewSurface : FrameworkElement
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) { EyedropperActive = false; polygon.Clear(); if (Tool == "Crop") CropCancelRequested?.Invoke(); ClearMultiSelection(); InvalidateVisual(); }
-        if (e.Key == Key.Enter) { if (Tool == "Crop") CropConfirmRequested?.Invoke(); else CompletePolygon(); }
+        if (e.Key == Key.Escape) { EyedropperActive = false; polygon.Clear(); if (Tool == "Crop") CropCancelRequested?.Invoke(); if (Tool == "Ocr") OcrCancelRequested?.Invoke(); ClearMultiSelection(); InvalidateVisual(); }
+        if (e.Key == Key.Enter) { if (Tool == "Crop") CropConfirmRequested?.Invoke(); else if (Tool == "Ocr") OcrConfirmRequested?.Invoke(); else CompletePolygon(); }
+
         base.OnKeyDown(e);
     }
     internal Region NewDrawingRegion(RegionShape shape) => new()

@@ -143,6 +143,12 @@ internal static class Program
                 Release360Checks.RunOcr(output, Check, ocrAt + 1 < args.Length ? args[ocrAt + 1] : null);
                 Console.WriteLine($"{passed} checks passed."); return 0;
             }
+            if (args.Contains("--release-360-only"))
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                Release360M2Checks.Run(output, Check);
+                Console.WriteLine($"{passed} checks passed."); return 0;
+            }
             if (args.Contains("--release-353-only"))
             {
                 new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
@@ -264,6 +270,7 @@ internal static class Program
             Release350Checks.Run(output, Check);
             using (var release352Tools = new MediaTools()) Release352Checks.Run(release352Tools, output, Check);
             Release353Checks.Run(output, Check);
+            Release360M2Checks.Run(output, Check);
             if (args.Contains("--still-only"))
             {
                 EyedropperUiChecks.Run(output, Check);

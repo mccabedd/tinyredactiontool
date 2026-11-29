@@ -37,7 +37,7 @@ public sealed class AppSettings
         "TrimToolButton", "AppendToolButton", "|",
         "OpaqueTool", "BlurTool", "PixelateTool", "|",
         "DrawRectangleTool", "DrawOvalTool", "TextTool", "LineTool", "PolylineTool", "FreehandTool", "|", // 3.2.0 (David): Outline, Ellipse, Text, Line, Polyline, Pen.
-        "CropTool", "ResizeButton", "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "|",
+        "OcrTool", "CropTool", "ResizeButton", "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "|",
         "ZoomInButton", "ZoomOutButton", "FitButton", "FitWidthButton", "ActualSizeButton", "FullScreenButton", "PanTool", "SlideshowButton", "NavBarButton", "|",
         ">", "FileInfoButton", "|", "ToolClearRedactions", "ToolClearAnnotations", "ClearScreenButton", "|", "SettingsButton", "PanelButton",
     ];
@@ -81,10 +81,13 @@ public sealed class AppSettings
             if (id == ToolbarRightSide ? seen.Add(id) : known.Contains(id) && seen.Add(id)) result.Add(id);
         }
         if (!seen.Contains(ToolbarRightSide)) result.Add(ToolbarRightSide);
-        // Buttons the saved list doesn't have (added in a later version) go after the one before them by default.
+        // Buttons the saved list doesn't have (added in a later version) go just before the button that follows them by
+        // default (3.6.0: OCR before Crop), or else after the one before them.
         foreach (var (id, index) in DefaultEditorToolbar.Select((id, i) => (id, i)))
         {
             if (!known.Contains(id) || seen.Contains(id)) continue;
+            var next = index + 1 < DefaultEditorToolbar.Length ? DefaultEditorToolbar[index + 1] : null;
+            if (next != null && known.Contains(next) && result.Contains(next)) { result.Insert(result.IndexOf(next), id); seen.Add(id); continue; }
             var before = DefaultEditorToolbar.Take(index).LastOrDefault(b => known.Contains(b) && result.Contains(b));
             result.Insert(before == null ? 0 : result.IndexOf(before) + 1, id); seen.Add(id);
         }
@@ -126,10 +129,16 @@ public sealed class AppSettings
     public double? BarTop { get; set; }
     // 0.14.0: which capture bar buttons show, in their order (the Menu button always shows, last), and
     // the width of the red tab the bar hides into at the top of the screen.
-    public static readonly string[] BarButtonIds = ["ActiveWindow", "WindowObject", "Region", "Freehand", "FullScreen", "Scrolling", "Recorder", "Ruler", "Editor", "Output"];
+    public static readonly string[] BarButtonIds = ["ActiveWindow", "WindowObject", "Region", "Freehand", "FullScreen", "Scrolling", "Recorder", "Ocr", "Ruler", "Editor", "Output"];
+    // 3.6.0: the buttons a settings file from before 3.6.0 knew about. A button missing from BarButtons is hidden, so a
+    // new one would never appear for people who already had settings; KnownBarButtons (saved from 3.6.0) tells "hidden"
+    // apart from "didn't exist yet", and a button that didn't exist yet is shown in its default place.
+    private static readonly string[] BarButtonsBefore360 = ["ActiveWindow", "WindowObject", "Region", "Freehand", "FullScreen", "Scrolling", "Recorder", "Ruler", "Editor", "Output"];
+    public List<string> KnownBarButtons { get; set; } = [.. BarButtonIds];
     public const int MinStripWidth = 30, MaxStripWidth = 600, DefaultStripWidth = 30; // 3.1.3: David's default (was 60).
     // 0.27.0 (David's settings file): his order, without the Ruler (Settings › Capture bar shows it again).
-    public static readonly string[] DefaultBarButtons = ["Region", "Freehand", "ActiveWindow", "WindowObject", "FullScreen", "Scrolling", "Recorder", "Editor", "Output"];
+    // 3.6.0 (specs/03 M2): OCR straight after the Screen Recorder.
+    public static readonly string[] DefaultBarButtons = ["Region", "Freehand", "ActiveWindow", "WindowObject", "FullScreen", "Scrolling", "Recorder", "Ocr", "Editor", "Output"];
     public List<string> BarButtons { get; set; } = [.. DefaultBarButtons];
     public int StripWidth { get; set; } = DefaultStripWidth;
     public string? LastSaveFolder { get; set; }
@@ -157,6 +166,12 @@ public sealed class AppSettings
     public bool TrayClickOpensEditor { get; set; } = true;
     // 3.2.0 (David): when TRT starts, the capture bar waits in the red tab at the top of the screen.
     public bool StartBarInTab { get; set; } = true;
+    // 3.6.0 (specs/03 M2) Settings â€º OCR: the language to read ("auto", or Tesseract codes such as "isl+eng"), whether the
+    // text read is copied to the clipboard as well (a managed policy can stop that), and enlarging small text first.
+    public const string AutomaticOcrLanguage = "auto";
+    public string OcrLanguage { get; set; } = AutomaticOcrLanguage;
+    public bool OcrCopyText { get; set; } = true;
+    public bool OcrEnlargeSmallText { get; set; } = true;
 
     internal static string Path { get; set; } = System.IO.Path.Combine(ProgramFolder, "settings.json");
     // The folder people see the program in. A standalone .exe unpacks itself to a temporary folder
@@ -195,6 +210,16 @@ public sealed class AppSettings
             if (!Enum.IsDefined(loaded.Output)) loaded.Output = CaptureOutput.Editor;
             if (!Enum.IsDefined(loaded.RecordingArea)) loaded.RecordingArea = RecordingArea.Region;
             loaded.BarButtons = (loaded.BarButtons ?? [.. DefaultBarButtons]).Where(BarButtonIds.Contains).Distinct().ToList();
+            bool hasKnown; using (var document = JsonDocument.Parse(json)) hasKnown = document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty(nameof(KnownBarButtons), out _);
+            var known = hasKnown && loaded.KnownBarButtons != null ? loaded.KnownBarButtons : [.. BarButtonsBefore360];
+            foreach (var (id, index) in DefaultBarButtons.Select((id, i) => (id, i)))
+            {
+                if (known.Contains(id) || loaded.BarButtons.Contains(id)) continue;
+                var before = DefaultBarButtons.Take(index).LastOrDefault(loaded.BarButtons.Contains);
+                loaded.BarButtons.Insert(before == null ? 0 : loaded.BarButtons.IndexOf(before) + 1, id);
+            }
+            loaded.KnownBarButtons = [.. BarButtonIds];
+            if (!Ocr.OcrLanguages.IsValidSetting(loaded.OcrLanguage)) loaded.OcrLanguage = AutomaticOcrLanguage;
             loaded.StripWidth = Math.Clamp(loaded.StripWidth, MinStripWidth, MaxStripWidth);
             loaded.StripPositionPercent = Math.Clamp(loaded.StripPositionPercent, 0, 100);
             if (loaded.BarShortcut is not "" && ParseShortcut(loaded.BarShortcut) == null) loaded.BarShortcut = DefaultBarShortcut;
@@ -208,7 +233,8 @@ public sealed class AppSettings
         try { File.WriteAllText(Path, ToJson()); return true; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
-    public AppSettings Copy() { var copy = (AppSettings)MemberwiseClone(); copy.BarButtons = [.. BarButtons]; copy.EditorToolbar = [.. EditorToolbar]; copy.EditorHiddenButtons = [.. EditorHiddenButtons]; copy.SafeProfile = SafeProfile.Copy(); copy.AnnotationProfile = AnnotationProfile.Copy(); return copy; }
+    public AppSettings Copy() { var copy = (AppSettings)MemberwiseClone(); copy.BarButtons = [.. BarButtons]; copy.KnownBarButtons = [.. KnownBarButtons];
+ copy.EditorToolbar = [.. EditorToolbar]; copy.EditorHiddenButtons = [.. EditorHiddenButtons]; copy.SafeProfile = SafeProfile.Copy(); copy.AnnotationProfile = AnnotationProfile.Copy(); return copy; }
 
     // "Ctrl+Shift+PrintScreen" <-> modifiers and key. A shortcut needs Ctrl or Alt, except
     // Print Screen and F1-F24 on their own; Windows-key combinations are reserved by Windows.

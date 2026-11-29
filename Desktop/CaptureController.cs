@@ -661,7 +661,7 @@ internal sealed partial class CaptureController : IDisposable
         UnregisterHotkeys(); // Lets the Settings window receive the current shortcut keys.
         try
         {
-            var dialog = new SettingsWindow(Settings) { Owner = owner };
+            var dialog = new SettingsWindow(Settings, policy) { Owner = owner };
             if (dialog.ShowDialog() != true) return;
             Apply(dialog.Result);
             if (dialog.ExplorerMenuChosen != ExplorerMenu.IsInstalled)
@@ -919,7 +919,7 @@ internal sealed partial class CaptureController : IDisposable
         if (disposed) return;
         disposed = true; quitting = true;
         UnregisterHotkeys(); hotkeyWindow?.RemoveHook(HotkeyHook);
-        foreground?.Dispose();
+        foreground?.Dispose(); ocr?.Dispose(); ocr = null; // 3.6.0: the OCR engine.
         CloseRecordingWindows(); recorder?.Dispose(); recorder = null;
         if (tray != null) { tray.Visible = false; tray.Dispose(); }
         MainWindow.ThemeApplied -= TrayThemeChanged; trayMenu?.Dispose();

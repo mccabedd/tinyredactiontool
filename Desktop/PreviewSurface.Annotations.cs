@@ -355,7 +355,9 @@ public sealed partial class PreviewSurface
                 dc.PushClip(new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(-1e5, -1e5, 2e5, 2e5)), covered));
             }
             AnnotationRenderer.Draw(dc, a == EditingText && EditingPreview != null ? EditingPreview : a, Screen, scale, ppd);
+            if (a != EditingText && OcrUncertain.TryGetValue(a.Id, out var unsure) && unsure.Text == a.Text) AnnotationRenderer.Highlight(dc, a, Screen, scale, ppd, unsure.Ranges, UncertainFill);
             if (later.Length > 0) dc.Pop();
+
         }
         var guide = new Pen(Brushes.DeepSkyBlue, 1) { DashStyle = DashStyles.Dash };
         if (textDraft != null)

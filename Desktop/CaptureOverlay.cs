@@ -19,7 +19,7 @@ internal sealed class CaptureOverlay : Forms.Form
     private readonly Drawing.Rectangle screen, hintArea;
     private readonly SelectionKind kind;
     private readonly IReadOnlyList<ScreenCapture.WindowTarget> windows;
-    private readonly string hint;
+    private string hint;
     private readonly List<Drawing.Point> outline = [];
     private readonly List<Drawing.Rectangle> painted = [];
     private Drawing.Point anchor, pointer;
@@ -70,8 +70,61 @@ internal sealed class CaptureOverlay : Forms.Form
         base.OnShown(e); Activate(); Focus();
         var p = ScreenCapture.CursorPosition; Track(new(p.X - screen.X, p.Y - screen.Y));
     }
+    // ---- 3.6.0 (specs/03 M2): OCR asks before reading. Under the selection: Confirm OCR, Cancel OCR and the language
+    // of the text, kept on the selection's monitor. The text is read from the frozen screen, never from this window,
+    // so the box, the dimming and these buttons are never in what is read. ----
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal IReadOnlyList<(string Setting, string Name)>? OcrLanguages { get; init; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal string OcrLanguage { get; set; } = AppSettings.AutomaticOcrLanguage;
+    private Forms.Control? confirm;
+    internal bool Confirming => confirm != null;
+    internal Drawing.Rectangle? ConfirmBounds => confirm?.Bounds; // Client pixels (checks).
+    internal void ConfirmOcr() { if (confirm != null) DialogResult = Forms.DialogResult.OK; }
+    internal void CancelOcr() => DialogResult = Forms.DialogResult.Cancel;
+    private void ShowConfirm(Drawing.Rectangle client)
+    {
+        var panel = new Forms.FlowLayoutPanel { AutoSize = true, AutoSizeMode = Forms.AutoSizeMode.GrowAndShrink, WrapContents = false, BackColor = Drawing.Color.FromArgb(248, 248, 248), Padding = new((int)(6 * scale)) };
+        Forms.Button Make(string text, Drawing.Color back, Drawing.Color edge, string tip)
+        {
+            var b = new Forms.Button { Text = text, AutoSize = true, FlatStyle = Forms.FlatStyle.Flat, BackColor = back, ForeColor = Drawing.Color.White, Font = font, Padding = new((int)(8 * scale), (int)(2 * scale), (int)(8 * scale), (int)(2 * scale)), Margin = new((int)(3 * scale)), UseVisualStyleBackColor = false };
+            b.FlatAppearance.BorderColor = edge; new Forms.ToolTip().SetToolTip(b, tip);
+            return b;
+        }
+        var ok = Make("Confirm OCR", Drawing.Color.FromArgb(0x2E, 0x7D, 0x32), Drawing.Color.FromArgb(0x1B, 0x5E, 0x20), "Read the text in the selection (Enter)");
+        var cancel = Make("Cancel OCR", Drawing.Color.FromArgb(0xB3, 0x26, 0x1E), Drawing.Color.FromArgb(0x7F, 0x1A, 0x15), "Stop (Esc)");
+        ok.Click += (_, _) => ConfirmOcr(); cancel.Click += (_, _) => CancelOcr();
+        var box = new Forms.ComboBox { DropDownStyle = Forms.ComboBoxStyle.DropDownList, Font = font, Width = (int)(190 * scale), Margin = new((int)(8 * scale), (int)(5 * scale), (int)(3 * scale), (int)(3 * scale)) };
+        var choices = OcrLanguages!;
+        foreach (var c in choices) box.Items.Add(c.Name);
+        var index = choices.ToList().FindIndex(c => c.Setting == OcrLanguage);
+        box.SelectedIndex = Math.Max(0, index); OcrLanguage = choices[box.SelectedIndex].Setting;
+        box.SelectedIndexChanged += (_, _) => { if (box.SelectedIndex >= 0) OcrLanguage = choices[box.SelectedIndex].Setting; };
+        new Forms.ToolTip().SetToolTip(box, "The language of the text");
+        panel.Controls.AddRange([ok, cancel, box]);
+        Controls.Add(panel); panel.PerformLayout();
+        var center = new Drawing.Point(client.X + client.Width / 2 + screen.X, client.Y + client.Height / 2 + screen.Y);
+        var monitor = ScreenCapture.MonitorAt(center); monitor.Offset(-screen.X, -screen.Y);
+        panel.Location = PlaceBelow(client, panel.Size, monitor, (int)(10 * scale));
+        confirm = panel;
+        hint = "Confirm OCR (Enter) reads the text in the selection. Cancel OCR (Esc) stops.";
+        Invalidate(); ok.Focus();
+    }
+    /// <summary>Where the confirmation goes: centred under the selection; above it if there is no room below; inside its
+    /// bottom edge if there is room for neither; always within the monitor.</summary>
+    internal static Drawing.Point PlaceBelow(Drawing.Rectangle selection, Drawing.Size size, Drawing.Rectangle monitor, int gap)
+    {
+        var x = selection.X + selection.Width / 2 - size.Width / 2;
+        var y = selection.Bottom + gap;
+        if (y + size.Height > monitor.Bottom - gap) y = selection.Top - gap - size.Height;
+        if (y < monitor.Top + gap) y = Math.Min(selection.Bottom, monitor.Bottom) - gap - size.Height;
+        x = Math.Clamp(x, monitor.Left + gap, Math.Max(monitor.Left + gap, monitor.Right - gap - size.Width));
+        y = Math.Clamp(y, monitor.Top + gap, Math.Max(monitor.Top + gap, monitor.Bottom - gap - size.Height));
+        return new(x, y);
+    }
     protected override void OnKeyDown(Forms.KeyEventArgs e)
     {
+        if (confirm != null && e.KeyCode == Forms.Keys.Enter) { ConfirmOcr(); e.Handled = true; }
         if (e.KeyCode == Forms.Keys.Escape) { gesture?.Cancel(); DialogResult = Forms.DialogResult.Cancel; e.Handled = true; }
         base.OnKeyDown(e);
     }
@@ -79,6 +132,7 @@ internal sealed class CaptureOverlay : Forms.Form
     {
         base.OnMouseDown(e);
         if (e.Button == Forms.MouseButtons.Right) { DialogResult = Forms.DialogResult.Cancel; return; }
+        if (confirm != null) return; // The selection is fixed; Cancel OCR and try again for another.
         if (e.Button != Forms.MouseButtons.Left || kind is SelectionKind.Window or SelectionKind.Object) return;
         if (gesture != null)
         {
@@ -89,11 +143,11 @@ internal sealed class CaptureOverlay : Forms.Form
         selection = Drawing.Rectangle.Empty; outline.Clear(); outline.Add(anchor);
         Track(anchor);
     }
-    protected override void OnMouseMove(Forms.MouseEventArgs e) { base.OnMouseMove(e); Track(Clamp(e.Location)); }
+    protected override void OnMouseMove(Forms.MouseEventArgs e) { base.OnMouseMove(e); if (confirm == null) Track(Clamp(e.Location)); }
     protected override void OnMouseUp(Forms.MouseEventArgs e)
     {
         base.OnMouseUp(e);
-        if (e.Button != Forms.MouseButtons.Left) return;
+        if (e.Button != Forms.MouseButtons.Left || confirm != null) return;
         if (kind is SelectionKind.Window or SelectionKind.Object)
         {
             var at = Clamp(e.Location); Track(at);
@@ -134,12 +188,15 @@ internal sealed class CaptureOverlay : Forms.Form
     protected override void OnDeactivate(EventArgs e)
     {
         base.OnDeactivate(e);
+        // The language list dropping down is part of this screen, not leaving it.
+        if (confirm != null && confirm.Controls.OfType<Forms.ComboBox>().Any(c => c.DroppedDown || c.Focused)) return;
         if (gesture != null && DialogResult == Forms.DialogResult.None && Visible) { gesture.Cancel(); DialogResult = Forms.DialogResult.Cancel; }
     }
     private void Finish(Drawing.Rectangle client)
     {
         SelectedRegion = ToScreen(client, screen);
         SelectedWebPane = hoverWebPane && hover == client;
+        if (OcrLanguages != null) { if (confirm == null) ShowConfirm(client); return; }
         DialogResult = Forms.DialogResult.OK;
     }
     private Drawing.Point Clamp(Drawing.Point p) => new(Math.Clamp(p.X, 0, screen.Width - 1), Math.Clamp(p.Y, 0, screen.Height - 1));
@@ -232,12 +289,13 @@ internal sealed class CaptureOverlay : Forms.Form
             if (!dragging) g.DrawLine(pen, outline[^1], outline[0]);
             g.SmoothingMode = Drawing.Drawing2D.SmoothingMode.None;
         }
-        if (pointerKnown && kind == SelectionKind.Rectangle && !Sizing)
+        if (pointerKnown && kind == SelectionKind.Rectangle && !Sizing && confirm == null)
         {
             using var pen = new Drawing.Pen(Drawing.Color.FromArgb(220, 255, 255, 255), 1) { DashStyle = Drawing.Drawing2D.DashStyle.Dash };
             g.DrawLine(pen, 0, pointer.Y, screen.Width, pointer.Y); g.DrawLine(pen, pointer.X, 0, pointer.X, screen.Height);
         }
-        if (pointerKnown && kind is SelectionKind.Rectangle or SelectionKind.Freehand) Magnifier(g);
+        if (pointerKnown && kind is SelectionKind.Rectangle or SelectionKind.Freehand && confirm == null) Magnifier(g);
+
         var box = HintBox();
         using (var back = new Drawing.SolidBrush(Drawing.Color.FromArgb(255, 220, 65))) g.FillRectangle(back, box);
         Forms.TextRenderer.DrawText(g, hint, font, box, Drawing.Color.Black, Forms.TextFormatFlags.HorizontalCenter | Forms.TextFormatFlags.VerticalCenter | Forms.TextFormatFlags.EndEllipsis);

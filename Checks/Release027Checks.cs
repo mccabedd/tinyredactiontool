@@ -51,21 +51,21 @@ internal static class Release027Checks
             "NewButton", "OpenButton", "AddImageButton", "OpenProjectButton", "PreviousPictureButton", "NextPictureButton", "SaveButton", "ExportButton", "SaveProjectButton", "OriginalButton", "|",
             "CopyButton", "PasteButton", "|", "UndoButton", "RedoButton", "DeleteButton", "|", "SelectToolButton", "RectangleTool", "OvalTool", "PolygonTool", "|", "TrimToolButton", "AppendToolButton", "|",
             "OpaqueTool", "BlurTool", "PixelateTool", "|", "DrawRectangleTool", "DrawOvalTool", "TextTool", "LineTool", "PolylineTool", "FreehandTool", "|",
-            "CropTool", "ResizeButton", "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "|",
+            "OcrTool", "CropTool", "ResizeButton", "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "|",
             "ZoomInButton", "ZoomOutButton", "FitButton", "FitWidthButton", "ActualSizeButton", "FullScreenButton", "PanTool", "SlideshowButton", "NavBarButton", "|",
             ">", "FileInfoButton", "|", "ToolClearRedactions", "ToolClearAnnotations", "ClearScreenButton", "|", "SettingsButton", "PanelButton",
         ];
         var fresh = new AppSettings();
         check(fresh.EditorToolbar.SequenceEqual(davidToolbar) && AppSettings.CleanToolbar(fresh.EditorToolbar).SequenceEqual(davidToolbar),
-            "the toolbar starts in David's order, with Add Image between Open and Open Project");
+            "the toolbar starts in David's order, with Add Image between Open and Open Project (3.6.0: OCR before Crop)");
         check(fresh.EditorHiddenButtons.ToHashSet().SetEquals(["NewButton", "AddImageButton", "OpenProjectButton", "PreviousPictureButton", "NextPictureButton", "OriginalButton",
                 "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "ZoomInButton", "ZoomOutButton", "SettingsButton"]),
             "the hidden buttons are David's 3.1.3 ones, with Save, Save As and Save Project shown (3.3.0)");
-        check(fresh.BarButtons.SequenceEqual(["Region", "Freehand", "ActiveWindow", "WindowObject", "FullScreen", "Scrolling", "Recorder", "Editor", "Output"]) && fresh.StripWidth == 30 && fresh.HideOptionsBar
+        check(fresh.BarButtons.SequenceEqual(["Region", "Freehand", "ActiveWindow", "WindowObject", "FullScreen", "Scrolling", "Recorder", "Ocr", "Editor", "Output"]) && fresh.StripWidth == 30 && fresh.HideOptionsBar
               && fresh.SlideshowSeconds == 5 && fresh.SlideshowRepeat && fresh.NavBarInEditor && fresh.NavBarInSlideshow && fresh.NavBarPinnedInSlideshow && fresh.NavBarThumbnailSize == 48
               && fresh.ScreenshotShortcut == "Ctrl+PrintScreen" && fresh.RecordingShortcut == "Ctrl+Shift+PrintScreen" && fresh.BarShortcut == "Ctrl+Alt+B" && fresh.EditorShortcut == "Ctrl+Alt+E"
               && fresh.Output == CaptureOutput.Editor && fresh.RecordingFramesPerSecond == 15 && fresh.RecordMousePointer && fresh.RecordMouseClicks && !fresh.CaptureMousePointer && !fresh.CloseButtonQuits && fresh.ShowCaptureBar,
-            "the other first-start settings are David's (capture bar buttons without the Ruler, 30-pixel red tab, nav bar in the editor at 48 pixels, options bar hidden, shortcuts...)");
+            "the other first-start settings are David's (capture bar buttons without the Ruler, OCR after the recorder (3.6.0), 30-pixel red tab, nav bar in the editor at 48 pixels, options bar hidden, shortcuts...)");
         var olderToolbar = AppSettings.Parse("{\"EditorToolbar\":[\"NewButton\",\"OpenButton\",\"ExportButton\",\">\",\"PanelButton\"],\"EditorHiddenButtons\":[]}");
         check(olderToolbar.EditorToolbar.IndexOf("AddImageButton") == olderToolbar.EditorToolbar.IndexOf("OpenButton") + 1 && !olderToolbar.EditorHiddenButtons.Contains("AddImageButton"),
             "settings saved by an older TRT get Add Image right after Open, shown");
@@ -173,7 +173,9 @@ internal static class Release027Checks
             check(items.Any(m => Equals(m.Tag, "Scrolling")) && items.Any(m => Header(m) == "Screen Ruler"), "the Capture menu has the capture bar's Scrolling Window and Ruler too");
 
             // ---- Title Case on the toolbar and in Settings ----
-            var tips = AppSettings.EditorButtonIds.Select(id => (Button)editor.FindName(id)).Select(b => b.ToolTip as string ?? "").Where(t => t.Length > 0 && !Sentence(t) && LowerWords(t).Any()).ToList();
+            // 3.6.0: specs/03 M2 fixes the OCR tooltip's exact wording (sentence case), so it is exempt from Title Case.
+            static bool SpecWording(string t) => t == "OCR: Capture text from a selection";
+            var tips = AppSettings.EditorButtonIds.Select(id => (Button)editor.FindName(id)).Select(b => b.ToolTip as string ?? "").Where(t => t.Length > 0 && !SpecWording(t) && !Sentence(t) && LowerWords(t).Any()).ToList();
             check(tips.Count == 0, $"toolbar tooltips are in Title Case ({string.Join(" | ", tips)})");
             var settings = new SettingsWindow(new AppSettings()) { Left = -20000, ShowActivated = false, ShowInTaskbar = false };
             settings.Show(); settings.UpdateLayout(); Pump();
@@ -188,7 +190,7 @@ internal static class Release027Checks
             settings.Close();
             check(lowerLabels.Count == 0, $"Settings labels are in Title Case ({string.Join(" | ", lowerLabels)})");
             var bar = controller.Bar!;
-            var barTips = Descendants<Button>(bar).Select(b => b.ToolTip as string ?? "").Where(t => t.Length > 0 && !Sentence(t) && LowerWords(t).Any()).ToList();
+            var barTips = Descendants<Button>(bar).Select(b => b.ToolTip as string ?? "").Where(t => t.Length > 0 && !SpecWording(t) && !Sentence(t) && LowerWords(t).Any()).ToList();
             check(barTips.Count == 0, $"capture bar tooltips are in Title Case, as David asked (Capture Active Window) ({string.Join(" | ", barTips)})");
 
             // ---- Add Image: off without a picture, on with one, off for a video ----

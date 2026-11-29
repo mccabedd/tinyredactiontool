@@ -21,12 +21,13 @@ public partial class CaptureBar : Window
     // The buttons chosen in Settings, in their order (0.14.0). A thin line separates the capture
     // buttons, the recorder and ruler, and the editor and Output; Menu is always last.
     internal Button BarButton(string id) => (Button)FindName(id + "Button");
-    private static int Group(string id) => id switch { "Recorder" or "Ruler" => 1, "Editor" or "Output" => 2, _ => 0 };
+    private static int Group(string id) => id switch { "Recorder" or "Ocr" or "Ruler" => 1, "Editor" or "Output" => 2, _ => 0 };
     internal void ArrangeButtons(IReadOnlyList<string> shown)
     {
         CaptureButtons.Children.Clear();
         int? previous = null;
-        foreach (var id in shown.Where(AppSettings.BarButtonIds.Contains))
+        // 3.6.0: OCR is left off the bar when policy turns it off.
+        foreach (var id in shown.Where(AppSettings.BarButtonIds.Contains).Where(id => id != "Ocr" || !owner.Policy.DisableOcr))
         {
             if (previous is { } group && group != Group(id))
                 CaptureButtons.Children.Add(new System.Windows.Shapes.Rectangle { Width = 1, Height = 20, Margin = new Thickness(3, 0, 3, 0), Fill = (Brush)FindResource("ChromeLine") });
@@ -65,6 +66,8 @@ public partial class CaptureBar : Window
     private void CloseBar(object sender, RoutedEventArgs e) { if (owner.Settings.CloseButtonQuits) owner.Quit(); else owner.HideToTray(true); }
     private async void CaptureClick(object sender, RoutedEventArgs e) => await owner.CaptureAsync(Enum.Parse<CaptureMode>((string)((Button)sender).Tag));
     private void RecorderClick(object sender, RoutedEventArgs e) => owner.ShowRecorder(this);
+    private async void OcrClick(object sender, RoutedEventArgs e) => await owner.CaptureOcrAsync();
+
     private void EditorClick(object sender, RoutedEventArgs e) => owner.OpenEditor();
     private void OpenFileClick(object sender, RoutedEventArgs e) => owner.OpenFileInEditor();
     private void SettingsClick(object sender, RoutedEventArgs e) => owner.EditSettings(this);

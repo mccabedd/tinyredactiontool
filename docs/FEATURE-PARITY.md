@@ -156,6 +156,8 @@ Read-only v2.5.1 source SHA-256: 5F2B4E58A9FA2D86EA8B8CB84F880364F2D4446CCDE4FDC
 - [ ] Strict managed v1 policy discovery at ProgramData and explicit override; malformed/unknown/network/reparse policies fail closed
 - [ ] blockNetworkSource and blockNetworkDestination enforced at open/export boundary
 - [ ] disableSourceDeletion, disableAudioRetention and disableVisualObscuration independently enforced in UI and processing paths
+- [ ] 3.6.0 (policy schema 2): disableOcr, disableTranslation, disableOnlineTranslation, disableAutomaticOcrClipboard and disableExternalModelDownloads; schema 1 files keep loading and refuse the new controls. M2 enforces disableOcr (bar, editor, service) and disableAutomaticOcrClipboard; the translation and download controls are parsed now and enforced in M3–M5
+- [ ] 3.6.0 M2 OCR: capture bar and editor, frozen composited pixels, Confirm/Cancel with language, progress and cancel, new tab of black 12 pt text on white, split at 10,000 characters, plain-text clipboard copy (setting and policy), empty result reported, uncertain words shaded
 - [ ] Leased private runtime directories, instance ownership, normal cleanup and scoped abandoned-session recovery
 - [ ] C# WPF theme preference: Light/Dark/System, persistent explicit choice and scaling/keyboard/window behaviour
 - [ ] Real-time playback with audio/speed/seek; exact paused inspection; full broad-codec and rotated/SAR/VFR validation

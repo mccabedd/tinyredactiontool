@@ -24,7 +24,8 @@ public partial class MainWindow
     internal void PositionRegionPopup()
     {
         if (RegionPopup == null) return;
-        PositionLinePopup(); PositionCropPopup();
+        PositionLinePopup(); PositionCropPopup(); PositionOcrPopup();
+
         var region = Preview.Selected;
         // 3.5.2: an outline just made with Fill None keeps this window while it stays selected.
         if (SelectedAnnotation?.Id != pendingOutline) pendingOutline = null;

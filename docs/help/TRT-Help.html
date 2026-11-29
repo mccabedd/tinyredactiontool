@@ -115,6 +115,7 @@
  <a href="#capture">The capture bar</a>
  <a href="#scrolling">Scrolling capture</a>
  <a href="#recorder">Recording the screen</a>
+ <a href="#ocr">Reading text from the screen or a picture (OCR)</a>
  <a href="#ruler">The screen ruler</a>
  <strong>More</strong>
  <a href="#privacy">Privacy and Remove History</a>
@@ -456,11 +457,29 @@
 <figure><img src="images/recorder.png" alt="The Screen Recorder window" style="max-width:460px"></figure>
 <p>Screen recordings have no sound.</p>
 
+<h2 id="ocr">Reading text from the screen or a picture (OCR)</h2>
+<p><span class="ui">OCR</span> turns the text in part of the screen, or in part of a picture or paused video, into text you can edit and paste. It all happens on your computer: nothing is sent anywhere.</p>
+<ol class="steps">
+ <li>Click <span class="ui">OCR</span> on the capture bar (it reads the screen) or on the editor's toolbar (it reads the picture in the tab, with your redactions, notes and crop as they are now).</li>
+ <li>Drag round the text, or click two corners. What you select is frozen at once; TRT's own windows, the dimming and the selection box are never read.</li>
+ <li>Under the selection, choose the language of the text if you need to, then click <span class="ui">Confirm OCR</span> (or press <kbd>Enter</kbd>). <span class="ui">Cancel OCR</span> or <kbd>Esc</kbd> stops without reading anything.</li>
+ <li>While it reads you see its progress; <span class="ui">Cancel</span> stops it. The text opens in a new tab: black 12 pt text on a white picture, in the order it was read, with paragraphs kept.</li>
+</ol>
+<ul>
+ <li>Words TRT is unsure of are shaded. Double-click the text to correct it; the shading is only on screen, never in what you save or copy.</li>
+ <li>A lot of text is put into several text items on the same picture (each holds up to 10,000 characters); nothing is cut off.</li>
+ <li>If no text is found, TRT says so and opens no tab.</li>
+ <li>In the editor, if the picture, the frame or your edits change after you select, TRT asks you to select again rather than read something you no longer see.</li>
+ <li><b>Automatic</b> reads with a few likely languages and keeps the result the engine is surest of, and says which it used. It is a best guess, not language detection; choose the language when you know it.</li>
+</ul>
+<h3>The clipboard</h3>
+<p>Unless you turn it off in <span class="ui">Settings › OCR</span> (or your organisation does), the text read is also copied to the clipboard as plain text. Nothing is copied if you cancel or nothing is found. <b>If Windows clipboard history or "Sync across your devices" is on</b>, Windows keeps what is copied in its history and may send it to your other devices; TRT can't stop that. Turn off copying in Settings › OCR, or those Windows features (Windows Settings › System › Clipboard), when the text is private.</p>
+
 <h2 id="ruler">The screen ruler</h2>
 <p><span class="ui">Screen Ruler</span> (in the capture bar's menu) puts a ruler on the screen to measure things in pixels. Drag it to move it, drag its end to make it longer, and use its buttons to turn it or to measure an area, a distance or an angle. Right-click it for more choices.</p>
 
 <h2 id="privacy">Privacy and Remove History</h2>
-<p>TRT works only on your computer. It doesn't upload files, doesn't phone home, and doesn't keep a list of the files you open. The only time it connects to the internet is when you click <span class="ui">Check for Updates</span> (see <a href="#updates">Updates</a>).</p>
+<p>TRT works only on your computer. It doesn't upload files (OCR reads text on your computer too), doesn't phone home, and doesn't keep a list of the files you open. The only time it connects to the internet is when you click <span class="ui">Check for Updates</span> (see <a href="#updates">Updates</a>).</p>
 <p>A few things are kept while TRT runs: screenshots and working copies in a private temporary folder, the last folder you saved to, and the folders Windows remembers for TRT's Open and Save windows. TRT wipes the temporary files when you quit. Because TRT often keeps running by the clock, you can clear them <b>whenever you like</b>:</p>
 <ul>
  <li><span class="ui">File › Remove History…</span> in the editor, or</li>
@@ -491,6 +510,7 @@
  <tr><td>Capture</td><td>A delay before each screenshot, the mouse pointer, several monitors, and recording speed.</td></tr>
  <tr><td>Capture Bar</td><td>Which buttons the bar shows and in what order, the red tab, and what the bar's ✕ does.</td></tr>
  <tr><td>Editor</td><td>Small icons, a toolbar on the left, showing or hiding the options bar, the line width new outlines, lines and pen strokes start with (4 pixels to begin with), whether Auto redaction colour starts ticked, and what a click on the notification-area icon does.</td></tr>
+ <tr><td>OCR</td><td>The language OCR starts with (Automatic or one you choose), which languages are installed, whether the text read is copied to the clipboard, and whether small text is enlarged before reading.</td></tr>
  <tr><td>Slideshow</td><td>How long each picture shows, the navigation bar, and the <span class="ui">Nav Bar Height</span>.</td></tr>
  <tr><td>Toolbar</td><td>Which buttons the editor's toolbar shows, their order, and which sit on the right. <span class="ui">Add Separator</span> puts in a line between groups; <span class="ui">Add Spacer</span> puts in a blank gap the size of a button.</td></tr>
 </table>

@@ -136,7 +136,24 @@ public static class AnnotationRenderer
     {
         AnnotationDash.Dash => DashStyles.Dash, AnnotationDash.Dot => FlatDot, AnnotationDash.DashDot => FlatDashDot, AnnotationDash.DashDotDot => FlatDashDotDot, _ => DashStyles.Solid
     };
-    public static Typeface Typeface(Annotation a) => new(new FontFamily(a.FontFamily), a.Italic ? FontStyles.Italic : FontStyles.Normal, a.Bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal, new FontFamily("Segoe UI"));
+    // 3.6.0 (specs/03 M2): words OCR was unsure of, shaded on screen only (never exported or copied), laid out exactly
+    // as Draw lays out the text.
+    internal static void Highlight(DrawingContext dc, Annotation a, Func<MediaPoint, Point> map, double scale, double pixelsPerDip, IReadOnlyList<(int Start, int Length)> ranges, Brush fill)
+    {
+        var rect = new Rect(map(new(a.Box.X, a.Box.Y)), map(new(a.Box.X + a.Box.Width, a.Box.Y + a.Box.Height)));
+        if (a.Kind != AnnotationKind.Text || rect.Width < 0.5 || rect.Height < 0.5 || a.Text.Length == 0) return;
+        var formatted = new FormattedText(a.Text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface(a), Math.Max(0.1, a.FontSize * scale), Brushes.Black, pixelsPerDip)
+        {
+            MaxTextWidth = rect.Width, Trimming = TextTrimming.WordEllipsis,
+            TextAlignment = a.Align switch { AnnotationAlign.Centre => TextAlignment.Center, AnnotationAlign.Right => TextAlignment.Right, _ => TextAlignment.Left }
+        };
+        dc.PushClip(new RectangleGeometry(rect));
+        foreach (var (start, length) in ranges)
+            if (start >= 0 && length > 0 && start + length <= a.Text.Length && formatted.BuildHighlightGeometry(rect.TopLeft, start, length) is { } shape) dc.DrawGeometry(fill, null, shape);
+        dc.Pop();
+    }
+    public static Typeface Typeface(Annotation a) =>
+ new(new FontFamily(a.FontFamily), a.Italic ? FontStyles.Italic : FontStyles.Normal, a.Bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal, new FontFamily("Segoe UI"));
     private static Point Shorten(Point from, Point to, double by)
     {
         var v = to - from; var length = v.Length;

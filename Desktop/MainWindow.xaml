@@ -128,6 +128,7 @@
     <MenuItem Header="Pol_yline Annotation" Tag="PolylineTool" Click="MenuTool"/>
     <MenuItem Header="Pe_n (Freehand)" Tag="FreehandTool" Click="MenuTool"/>
     <Separator/>
+    <MenuItem Header="_OCR (Capture Text from a Selection)" Tag="OcrTool" Click="MenuTool" IsEnabled="{Binding IsEnabled, ElementName=OcrTool}"/>
     <MenuItem Header="_Crop" Tag="CropTool" Click="MenuTool" IsEnabled="{Binding IsEnabled, ElementName=CropTool}"/>
     <MenuItem Header="Co_nfirm Crop" InputGestureText="Enter" Click="ConfirmCrop" IsEnabled="{Binding IsEnabled, ElementName=ConfirmCropButton}"/>
     <MenuItem x:Name="RemoveCropMenuItem" Header="R_emove Crop" Click="RemoveCrop" IsEnabled="False"/>
@@ -202,6 +203,7 @@
     <Button x:Name="OvalTool" Style="{StaticResource ToolButton}" Content="Oval" Tag="Oval" Click="SelectTool" ToolTip="Draw an Oval Redaction" local:Toolbar.Icon="{StaticResource IconOval}" local:Toolbar.Accent="{StaticResource IconOval}" local:Toolbar.AccentBrush="{StaticResource AccentSolid}"/>
     <Button x:Name="PolygonTool" Style="{StaticResource ToolButton}" Content="Polygon" Tag="Polygon" Click="SelectTool" ToolTip="Draw a Polygon Redaction" local:Toolbar.Icon="{StaticResource IconPolygon}" local:Toolbar.Accent="{StaticResource IconPolygon}" local:Toolbar.AccentBrush="{StaticResource AccentSolid}"/>
     <Button x:Name="PanTool" Style="{StaticResource ToolButton}" Content="Pan" Tag="Pan" Click="SelectTool" ToolTip="Move the View" local:Toolbar.Icon="{StaticResource IconPan}"/>
+    <Button x:Name="OcrTool" Style="{StaticResource ToolButton}" Content="OCR" Tag="Ocr" Click="SelectTool" ToolTip="OCR: Capture text from a selection" local:Toolbar.Icon="{StaticResource IconOcr}"/>
     <Button x:Name="CropTool" Style="{StaticResource ToolButton}" Content="Crop" Tag="Crop" Click="SelectTool" ToolTip="Crop" local:Toolbar.Icon="{StaticResource IconCrop}"/>
     <Button x:Name="ResizeButton" Style="{StaticResource ToolButton}" Content="Resize" Click="ResizePicture" ToolTip="Resize the Picture" local:Toolbar.Icon="{StaticResource IconResize}"/>
     <!-- Videos only (0.21.0, David): Trim shows or hides the trim row above the timeline; Append adds another video. -->
@@ -418,8 +420,18 @@
        <Button x:Name="RemoveCropButton" Content="Remove Crop" Click="RemoveCrop" Visibility="Collapsed" Padding="10,6" Margin="8,2,2,2" VerticalAlignment="Center" ToolTip="Undo the Crop"/>
       </StackPanel>
      </Border>
+     <!-- 3.6.0 (specs/03 M2): under the OCR selection: read the text, or stop, and the language to read. -->
+     <Border x:Name="OcrPopup" Visibility="Collapsed" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource ChromeLine}" BorderThickness="1" CornerRadius="3" Padding="6,4">
+      <Border.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="2" Opacity="0.35"/></Border.Effect>
+      <StackPanel Orientation="Horizontal">
+       <Button x:Name="ConfirmOcrButton" Content="Confirm OCR" Click="ConfirmOcr" Background="#2E7D32" Foreground="White" BorderBrush="#1B5E20" FontWeight="SemiBold" Padding="14,6" Margin="2" VerticalAlignment="Center" ToolTip="Read the Text in the Selection (Enter)"/>
+       <Button x:Name="CancelOcrButton" Content="Cancel OCR" Click="CancelOcr" Background="#B3261E" Foreground="White" BorderBrush="#7F1A15" FontWeight="SemiBold" Padding="14,6" Margin="4,2,2,2" VerticalAlignment="Center" ToolTip="Stop (Esc)"/>
+       <ComboBox x:Name="OcrLanguageBox" Margin="8,2,2,2" MinWidth="150" VerticalAlignment="Center" ToolTip="The Language of the Text"/>
+      </StackPanel>
+     </Border>
     </Canvas>
     <!-- Short notices (results, warnings) replace the old status line; they fade after a few seconds. -->
+
     <Border x:Name="NoticeBar" Grid.Row="0" Panel.ZIndex="15" Visibility="Collapsed" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="16,0,16,14" MaxWidth="720" Background="#E6202630" CornerRadius="3" Padding="12,6">
      <TextBlock x:Name="NoticeText" Foreground="White" TextWrapping="Wrap"/>
     </Border>

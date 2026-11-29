@@ -149,7 +149,25 @@
      <RadioButton x:Name="TrayBarBox" GroupName="TrayClick" Content="Click Shows the Capture Bar, Double-Click Opens the Editor" Margin="0,2" Foreground="{DynamicResource Foreground}"/>
     </StackPanel>
    </TabItem>
+   <!-- 3.6.0 (specs/03 M2): OCR reads text offline, on this PC, with the bundled engine and language packs. -->
+   <TabItem Header="OCR">
+    <StackPanel>
+     <TextBlock Text="OCR (Reading Text from Pictures)" Style="{StaticResource PanelHeading}" Margin="0,0,0,6"/>
+     <TextBlock x:Name="OcrPolicyNote" Visibility="Collapsed" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,6"/>
+     <StackPanel Orientation="Horizontal" Margin="0,2">
+      <TextBlock Text="Language of the Text" VerticalAlignment="Center" Margin="0,0,8,0"/>
+      <ComboBox x:Name="OcrLanguageChoice" Width="240"/>
+     </StackPanel>
+     <TextBlock Text="Automatic tries the likely languages and keeps the reading the engine is surest of. It is a guess, not language identification: when it is unsure, TRT says so. Choosing the language gives the best results." TextWrapping="Wrap" FontSize="11" Margin="0,2,0,0"/>
+     <TextBlock x:Name="OcrInstalledText" TextWrapping="Wrap" FontSize="11" Margin="0,6,0,0"/>
+     <CheckBox x:Name="OcrCopyBox" Content="Copy the Text Read to the Clipboard" Margin="0,10,0,2"/>
+     <TextBlock Text="The text also opens in a new tab, where you can correct it. If Windows clipboard history or sync across devices is on, Windows may keep or send what is copied; see Help." TextWrapping="Wrap" FontSize="11" Margin="20,0,0,0"/>
+     <CheckBox x:Name="OcrEnlargeBox" Content="Enlarge Small Text Before Reading (Better Results, a Little Slower)" Margin="0,8,0,2"/>
+     <TextBlock Text="Everything is read on this PC. Nothing is sent anywhere, and nothing read is kept in a log, cache or temporary file." TextWrapping="Wrap" FontSize="11" Margin="0,10,0,0"/>
+    </StackPanel>
+   </TabItem>
    <!-- 0.25.0 (David): the slideshow (0.23.0, moved from Editor) and the navigation bar. -->
+
    <TabItem Header="Slideshow">
     <StackPanel>
      <TextBlock Text="Slideshow" Style="{StaticResource PanelHeading}" Margin="0,0,0,6"/>

@@ -131,8 +131,8 @@ internal static class CaptureChecks
             var bar = controller.Bar!; bar.Left = -20000; bar.UpdateLayout();
             T Find<T>(string name) => (T)bar.FindName(name);
             var names = Find<StackPanel>("CaptureButtons").Children.OfType<Button>().Select(b => b.Name).ToArray();
-            check(names.SequenceEqual(["RegionButton", "FreehandButton", "ActiveWindowButton", "WindowObjectButton", "FullScreenButton", "ScrollingButton", "RecorderButton", "EditorButton", "OutputButton", "MenuButton"]),
-                "the capture bar starts with David's buttons in his order (0.27.0): rectangle, freehand, active window, window/object, full screen, scrolling window, recorder, then editor, output and menu (the Ruler is off)");
+            check(names.SequenceEqual(["RegionButton", "FreehandButton", "ActiveWindowButton", "WindowObjectButton", "FullScreenButton", "ScrollingButton", "RecorderButton", "OcrButton", "EditorButton", "OutputButton", "MenuButton"]),
+                "the capture bar starts with David's buttons in his order (0.27.0): rectangle, freehand, active window, window/object, full screen, scrolling window, recorder, OCR (3.6.0), then editor, output and menu (the Ruler is off)");
             check(bar.IsVisible && bar.Topmost && bar.WindowStyle == WindowStyle.None && Find<TextBlock>("TitleText").Text == "TinyRedactionTool" && Find<Button>("MinimiseButton").IsVisible && Find<Button>("CloseButton").IsVisible,
                 "the capture bar is a small always-on-top panel with its own title row, – and ✕");
             check((string)Find<Button>("RegionButton").ToolTip == "Capture a Rectangle: Drag Round the Area" && (string)Find<Button>("RecorderButton").ToolTip == "Record the Screen as a Video" && Find<StackPanel>("CaptureButtons").Children.OfType<Button>().All(b => b.ToolTip != null),

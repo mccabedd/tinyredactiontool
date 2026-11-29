@@ -1,6 +1,8 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using TinyRedaction.Core;
 
 namespace TinyRedaction.Desktop;
 
@@ -17,9 +19,10 @@ public partial class SettingsWindow : Window
     public bool StartupChosen { get; private set; }
     public bool DefaultPictureAppChosen { get; private set; } // 0.25.0: TRT registered as the default app for pictures.
     public string ThemeChosen { get; private set; } = "Light";
-    public SettingsWindow(AppSettings current)
+    public SettingsWindow(AppSettings current, ManagedPolicy? policy = null)
     {
         InitializeComponent();
+        ShowOcrSettings(current, policy ?? new ManagedPolicy());
         // 0.24.1 (David: settings cut off out of reach): a tab taller than the window scrolls instead (the Toolbar tab's
         // list scrolls itself).
         foreach (var tab in Tabs.Items.OfType<TabItem>())
@@ -86,6 +89,7 @@ public partial class SettingsWindow : Window
         "FullScreen" => "Capture Full Screen",
         "Scrolling" => "Capture Scrolling Window",
         "Recorder" => "Screen Recorder",
+        "Ocr" => "OCR",
         "Ruler" => "Screen Ruler",
         "Editor" => "Open the Editor",
         "Output" => "Output (Where Screenshots Go)",
@@ -137,7 +141,7 @@ public partial class SettingsWindow : Window
         "OpenButton" => "Open", "AddImageButton" => "Add Image", "OpenProjectButton" => "Open Project", "PreviousPictureButton" => "Previous Image", "NextPictureButton" => "Next Image",
         "SaveButton" => "Save", "ExportButton" => "Save As", "SaveProjectButton" => "Save Project", "OriginalButton" => "Original (Captures Only)",
         "CopyButton" => "Copy", "PasteButton" => "Paste", "UndoButton" => "Undo", "RedoButton" => "Redo", "DeleteButton" => "Delete the Selected Shape",
-        "SelectToolButton" => "Select", "RectangleTool" => "Rectangle", "OvalTool" => "Oval", "PolygonTool" => "Polygon", "PanTool" => "Pan", "CropTool" => "Crop", "ResizeButton" => "Resize",
+        "SelectToolButton" => "Select", "RectangleTool" => "Rectangle", "OvalTool" => "Oval", "PolygonTool" => "Polygon", "PanTool" => "Pan", "OcrTool" => "OCR", "CropTool" => "Crop", "ResizeButton" => "Resize",
         "RotateClockwiseButton" => "Rotate Right (Clockwise)", "RotateCounterClockwiseButton" => "Rotate Left (Anti-Clockwise)",
         "FlipHorizontalButton" => "Flip Canvas Horizontally", "FlipVerticalButton" => "Flip Canvas Vertically",
         "TrimToolButton" => "Trim (Videos Only)", "AppendToolButton" => "Append (Videos Only)",
@@ -283,10 +287,37 @@ public partial class SettingsWindow : Window
         Result.NavBarPinnedInSlideshow = NavBarPinnedBox.IsChecked == true;
         Result.NavBarThumbnailSize = (int)Math.Clamp(Math.Round(NavBarHeightBox.Value), AppSettings.MinNavBarSize, AppSettings.MaxNavBarSize);
         Result.BarButtons = BarButtonChoices.Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToList();
+        if (OcrLanguageChoice.SelectedItem is ComboBoxItem { Tag: string ocrLanguage }) Result.OcrLanguage = ocrLanguage;
+        if (OcrCopyBox.IsEnabled) Result.OcrCopyText = OcrCopyBox.IsChecked == true; // Under policy the user's own choice is kept.
+        Result.OcrEnlargeSmallText = OcrEnlargeBox.IsChecked == true;
         Result.StripWidth = (int)Math.Round(StripWidthSlider.Value);
         return Result;
     }
     private void Accept(object sender, RoutedEventArgs e) { Collect(); DialogResult = true; }
+    // 3.6.0 (M2): the OCR tab. A managed policy can turn OCR, or its copying to the clipboard, off; the tab says so.
+    private void ShowOcrSettings(AppSettings current, ManagedPolicy policy)
+    {
+        IReadOnlyList<(string Setting, string Name)> choices; string installed;
+        try
+        {
+            choices = Ocr.OcrLanguages.Choices();
+            var packs = Ocr.OcrLanguages.Installed();
+            installed = packs.Count == 0 ? "No language packs are installed, so OCR can't read text." : "Installed language packs: " + string.Join(", ", packs.Select(l => l.Name)) + ".";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or DllNotFoundException)
+        { choices = [(AppSettings.AutomaticOcrLanguage, "Automatic")]; installed = "The OCR engine or its language packs can't be found: " + ex.Message; }
+        foreach (var (setting, name) in choices) OcrLanguageChoice.Items.Add(new ComboBoxItem { Content = name, Tag = setting });
+        OcrLanguageChoice.SelectedItem = OcrLanguageChoice.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == current.OcrLanguage) ?? OcrLanguageChoice.Items[0];
+        OcrInstalledText.Text = installed;
+        OcrCopyBox.IsChecked = current.OcrCopyText && !policy.DisableAutomaticOcrClipboard;
+        OcrCopyBox.IsEnabled = !policy.DisableAutomaticOcrClipboard;
+        OcrEnlargeBox.IsChecked = current.OcrEnlargeSmallText;
+        var notes = new List<string>();
+        if (policy.DisableOcr) notes.Add(Ocr.OcrAuthorization.Blocked);
+        if (policy.DisableAutomaticOcrClipboard) notes.Add("Your organisation's policy stops TRT copying text read by OCR to the clipboard automatically.");
+        if (notes.Count > 0) { OcrPolicyNote.Text = string.Join(" ", notes); OcrPolicyNote.Visibility = Visibility.Visible; }
+    }
+
 
     // ---- Export / import (0.22.0, David): the settings as a .json file. The Windows startup entry, the
     // right-click menu and the theme are not in it (they belong to this PC's Windows user). ----

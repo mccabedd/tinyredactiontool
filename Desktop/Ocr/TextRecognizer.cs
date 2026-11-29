@@ -11,7 +11,8 @@ namespace TinyRedaction.Desktop.Ocr;
 
 /// <summary>A word as the engine read it. <see cref="Confidence"/> is Tesseract's own 0–100 value, never estimated.</summary>
 internal sealed record RecognizedWord(string Text, System.Windows.Int32Rect Bounds, float? Confidence);
-internal sealed record RecognizedLine(int Id, string Text, System.Windows.Int32Rect Bounds, IReadOnlyList<RecognizedWord> Words);
+/// <summary><see cref="StartsParagraph"/>: the engine found a new paragraph here (M2 keeps paragraphs apart in the result).</summary>
+internal sealed record RecognizedLine(int Id, string Text, System.Windows.Int32Rect Bounds, IReadOnlyList<RecognizedWord> Words, bool StartsParagraph = false);
 internal sealed record RecognizedBlock(int Id, int ReadingOrder, System.Windows.Int32Rect Bounds, IReadOnlyList<RecognizedLine> Lines);
 
 /// <summary>Bounds are in the pixels of the snapshot given to <see cref="TextRecognizer.RecognizeAsync"/>; add
@@ -106,14 +107,17 @@ internal sealed class TextRecognizer : IDisposable
         int blockId = 0, lineId = 0;
         List<RecognizedLine>? lines = null; List<RecognizedWord>? words = null;
         System.Windows.Int32Rect blockBounds = default, lineBounds = default;
+        var paragraph = false;
         static System.Windows.Int32Rect Box(Tesseract.ResultIterator it, Tesseract.PageIteratorLevel level)
             => it.TryGetBoundingBox(level, out var r) ? new(r.X1, r.Y1, r.Width, r.Height) : default;
-        void EndLine() { if (words is { Count: > 0 }) lines!.Add(new(lineId++, string.Join(' ', words.Select(w => w.Text)), lineBounds, words)); words = null; }
+        void EndLine() { if (words is { Count: > 0 }) { lines!.Add(new(lineId++, string.Join(' ', words.Select(w => w.Text)), lineBounds, words, paragraph)); paragraph = false; } words = null; }
         void EndBlock() { EndLine(); if (lines is { Count: > 0 }) blocks.Add(new(blockId++, blocks.Count, blockBounds, lines)); lines = null; }
         do
         {
             if (it.IsAtBeginningOf(Tesseract.PageIteratorLevel.Block)) { EndBlock(); lines = []; blockBounds = Box(it, Tesseract.PageIteratorLevel.Block); }
             if (it.IsAtBeginningOf(Tesseract.PageIteratorLevel.TextLine)) { EndLine(); words = []; lineBounds = Box(it, Tesseract.PageIteratorLevel.TextLine); }
+            if (it.IsAtBeginningOf(Tesseract.PageIteratorLevel.Para)) paragraph = true;
+
             var word = it.GetText(Tesseract.PageIteratorLevel.Word);
             if (string.IsNullOrWhiteSpace(word)) continue;
             lines ??= []; words ??= [];

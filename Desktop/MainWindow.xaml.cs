@@ -64,6 +64,7 @@ public partial class MainWindow : Window
         Preview.CropDraftChanged += UpdateCropControls;
         Preview.CropConfirmRequested += ConfirmCropDraft;
         Preview.CropCancelRequested += CancelCropDraft;
+        InitializeOcr(); // 3.6.0 (M2).
         Preview.PictureClicked += ToggleAnimation; Closed += (_, _) => StopAnimation(); // 0.28.0: animated GIFs.
         SourceInitialized += (_, _) => RestorePlacement(); StateChanged += (_, _) => TrackShownState(); // 3.0.0: opens as last closed.
         // Keep the playhead with the presented image, even when rendering keeps
@@ -415,6 +416,7 @@ public partial class MainWindow : Window
         RemoveCropButton.IsEnabled = !busy;
         RemoveCropMenuItem.IsEnabled = !busy && still && Project.Crop != null;
         PositionCropPopup();
+        UpdateOcrControls();
     }
     private void ConfirmCrop(object sender, RoutedEventArgs e) => ConfirmCropDraft();
     internal void ConfirmCropDraft()
@@ -669,10 +671,16 @@ public partial class MainWindow : Window
         var tool = (string)((Button)sender).Tag;
         if (tool == "Crop" && Project.Media == null) { Status.Text = "Open an image or video to crop it."; return; }
         if (tool == "Crop" && (playing || Preview.UsePlayer)) Pause(); // A video is cropped on a still frame.
+        // 3.6.0 (M2): OCR reads a still, composited frame; a video pauses on its exact frame first.
+        if (tool == "Ocr" && (Project.Media == null || policy.DisableOcr)) { Status.Text = policy.DisableOcr ? Ocr.OcrAuthorization.Blocked : "Open a picture or video to read text from it."; return; }
+        if (tool == "Ocr" && (playing || Preview.UsePlayer)) { Pause(); _ = SeekExact(Time); }
+        if (Preview.Tool == "Ocr" || tool == "Ocr") { ocrSnapshot = null; Preview.ResetOcr(); }
         Preview.EyedropperActive = false; Preview.CropDraft = null; Preview.ClearMultiSelection(); Preview.Tool = tool; Preview.Cursor = tool == "Pan" ? CustomCursors.OpenHand : null;
         if (tool == "Crop") Preview.ResetCropDraft();
+        if (tool == "Ocr") { Preview.Selected = null; Preview.SelectAnnotation(null); }
         Hint(tool switch
         {
+            "Ocr" => "OCR Â· Drag round the text (or click two corners). Confirm OCR (Enter) reads it; Esc cancels. Nothing is read until you confirm.",
             "Crop" => "Crop · The whole picture is selected: drag its eight handles, or drag a new rectangle and move it. Confirm crop (Enter) applies; Esc cancels.",
             "Text" => "Text · Drag a box, then type. Ctrl+Enter or a click outside finishes. Double-click a text to edit it.",
             "Line" => "Line · Drag to draw; Shift snaps to 45°. Choose arrow ends in the options bar.",
@@ -964,6 +972,8 @@ public partial class MainWindow : Window
         else if (e.Key is Key.Left or Key.Right) { await Step(e.Key == Key.Left ? -1 : 1); e.Handled = true; }
         else if (e.Key == Key.Delete) DeleteRegion(sender, e);
         else if (e.Key == Key.Escape && Preview.EyedropperActive) { Preview.EyedropperActive = false; Status.Text = "Eyedropper cancelled."; e.Handled = true; }
+        else if (e.Key == Key.Escape && Preview.Tool == "Ocr") { CancelOcrDraft(); e.Handled = true; }
+
         // 3.2.0: Esc lets go of the selected shape or picture (drawing tools then draw over a pasted picture).
         else if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None && (Preview.Selected != null || Preview.SelectedAnnotation != null) && Preview.EditingText == null && Preview.Tool != "Crop")
         { Preview.Selected = null; Preview.SelectAnnotation(null); Refresh(); e.Handled = true; }

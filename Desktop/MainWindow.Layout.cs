@@ -39,7 +39,7 @@ public partial class MainWindow
     {
         if (busy) return;
         if (captures != null) { captures.EditSettings(this); return; } // Shared with the capture bar (0.12.0).
-        var dialog = new SettingsWindow(Settings) { Owner = this };
+        var dialog = new SettingsWindow(Settings, policy) { Owner = this };
         if (dialog.ShowDialog() != true) return;
         ApplySettings(dialog.Result);
         SetTheme(dialog.ThemeChosen);

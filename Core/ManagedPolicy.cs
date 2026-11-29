@@ -5,8 +5,15 @@ using System.Text.RegularExpressions;
 namespace TinyRedaction.Core;
 
 public sealed record ManagedPolicy(bool BlockNetworkSource = false, bool BlockNetworkDestination = false,
-    bool DisableSourceDeletion = false, bool DisableAudioRetention = false, bool DisableVisualObscuration = false)
+    bool DisableSourceDeletion = false, bool DisableAudioRetention = false, bool DisableVisualObscuration = false,
+    bool DisableOcr = false, bool DisableTranslation = false, bool DisableOnlineTranslation = false,
+    bool DisableAutomaticOcrClipboard = false, bool DisableExternalModelDownloads = false)
 {
+    // 3.6.0 (specs/04): schema 2 adds the OCR and translation controls. A schema 1 policy keeps its meaning (the new
+    // controls are off); an older TRT refuses a schema 2 policy, so it fails closed instead of ignoring controls.
+    public const int LatestSchema = 2;
+    private static readonly string[] Schema1Controls = ["blockNetworkSource", "blockNetworkDestination", "disableSourceDeletion", "disableAudioRetention", "disableVisualObscuration"];
+    private static readonly string[] Schema2Controls = [.. Schema1Controls, "disableOcr", "disableTranslation", "disableOnlineTranslation", "disableAutomaticOcrClipboard", "disableExternalModelDownloads"];
     public static ManagedPolicy Load(string? explicitPath = null)
     {
         var path = explicitPath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "TinyRedactionTool", "policy.json");
@@ -24,18 +31,22 @@ public sealed record ManagedPolicy(bool BlockNetworkSource = false, bool BlockNe
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
         RequireProperties(root, ["schemaVersion", "policyId", "policyVersion", "controls"]);
-        if (root.GetProperty("schemaVersion").GetInt32() != 1) throw new InvalidDataException("Unsupported managed policy schema.");
+        var version = root.GetProperty("schemaVersion");
+        var schema = version.ValueKind == JsonValueKind.Number && version.TryGetInt32(out var v) ? v : 0;
+        if (schema is not (1 or 2)) throw new InvalidDataException("Unsupported managed policy schema.");
         if (!Regex.IsMatch(root.GetProperty("policyId").GetString() ?? "", @"\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z") ||
             !Regex.IsMatch(root.GetProperty("policyVersion").GetString() ?? "", @"\A[A-Za-z0-9][A-Za-z0-9._-]{0,31}\z")) throw new InvalidDataException("Invalid managed policy identity.");
         var controls = root.GetProperty("controls");
-        string[] allowed = ["blockNetworkSource", "blockNetworkDestination", "disableSourceDeletion", "disableAudioRetention", "disableVisualObscuration"];
+        var allowed = schema == 1 ? Schema1Controls : Schema2Controls;
         if (controls.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Policy controls must be an object.");
         var seen = new HashSet<string>();
         foreach (var property in controls.EnumerateObject())
             if (!allowed.Contains(property.Name) || !seen.Add(property.Name) || property.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                 throw new InvalidDataException("Unsupported, duplicate or non-Boolean managed control.");
         bool Get(string name) => controls.TryGetProperty(name, out var value) && value.GetBoolean();
-        return new(Get(allowed[0]), Get(allowed[1]), Get(allowed[2]), Get(allowed[3]), Get(allowed[4]));
+        return new(Get("blockNetworkSource"), Get("blockNetworkDestination"), Get("disableSourceDeletion"), Get("disableAudioRetention"), Get("disableVisualObscuration"),
+            Get("disableOcr"), Get("disableTranslation"), Get("disableOnlineTranslation"), Get("disableAutomaticOcrClipboard"), Get("disableExternalModelDownloads"));
+
     }
     private static void RequireProperties(JsonElement root, string[] expected)
     {
