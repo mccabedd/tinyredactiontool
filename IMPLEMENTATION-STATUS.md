@@ -9,10 +9,10 @@ Last updated: 29 November 2026.
 | Item | State |
 |---|---|
 | Latest published release | **3.5.3: scrolling capture rebuilt** (tag `v3.5.3`, the release commit, GitHub release "Latest"). Owner approved publication on 29 November 2026 after the fourth candidate. Candidates 1 to 3 had a freeze (dfa34ef), file-list clipping (eef5e11, 9143b6a) and animated web pages (27c7252) fixed |
-| Version in development | None |
+| Version in development | **3.6.0: OCR and Grab & Translate.** Approved to start 29 November 2026. M1 (engine and packaging spike) under way |
 | Release candidate | None (3.5.3 published) |
-| Waiting on | Owner's approval to start 3.6.0 |
-| Next | 3.6.0 (OCR and Grab & Translate). **Not started**: needs the owner's approval after 3.5.3 is settled |
+| Waiting on | Owner decisions for M1: licence route for Tesseract (Apache-2.0) with TRT (GPL-2.0-or-later); permission to download the pinned engine and the 17 language packs; the Visual C++ runtime the engine needs |
+| Next | M1 engine spike once the decisions are in; then M2 (OCR UX), M3 (providers), M4 (reconstruction), M5 (acceptance) |
 
 ## Roadmap (spec package `Instructions/package`, not committed)
 
@@ -20,7 +20,7 @@ Last updated: 29 November 2026.
 |---|---|---|---|
 | 3.5.2 | Crop with full-picture start, drag or click-click rectangle capture, fill and stroke, Safe/Annotation profiles | specs/01-v3.5.2.md | Released 29 Nov 2026 |
 | 3.5.3 | Scroll capture redesign (R01–R10) | specs/02-v3.5.3.md | Candidate built, awaiting approval |
-| 3.6.0 | OCR and Grab & Translate, five internal milestones M1–M5 | specs/03-v3.6.0.md | Not started |
+| 3.6.0 | OCR and Grab & Translate, five internal milestones M1–M5 | specs/03-v3.6.0.md | Started 29 Nov 2026 (M1) |
 
 Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every version.
 
@@ -66,6 +66,7 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 - **29 Nov 2026**: owner asked to fix the Opus wheel-only ending first: at the end of the list Opus redraws a patch on a step that moves nothing, and the engine went back a step it never took (AlignmentFailed, 3 of 6 runs, picture complete). Fixed (9143b6a); new check fails on the old engine. Live: 5 of 5 EndInferred. `--release-353-only` 66, `--scroll-live` 8, full suite 2059. Third candidate rebuilt with it.
 - **29 Nov 2026**: owner's hand test of candidate 3: web pages kept ending with Keep / Continue Manually / Discard. Cause: an animated picture (GIF, video) changed between screens, so the join scored 0.91 against 0.95 (and every step waited 2 s). Not the scroll speed. Fixed (27c7252): animations are found by where they change, marked live and left out of joins. 5 new checks; `--release-353-only` 71, `--scroll-live` 8, full suite 2064. Live Firefox: Wikipedia "Scrolling" 4 of 4, "GIF" 8 of 9 (one unexplained AlignmentFailed); Opus unchanged. Fourth candidate built.
 - **29 Nov 2026**: owner approved publishing 3.5.3. Records marked released, the exe rebuilt from the release commit, tag `v3.5.3`, main pushed, GitHub release with the exe, `SHA256SUMS-v3.5.3.txt` and the source zip.
+- **29 Nov 2026**: owner approved starting 3.6.0. M1 findings so far (no code yet): Windows OCR on this PC offers only en-GB and en-US and does not support Icelandic at all, so it cannot meet decision 05.3; Tesseract stays the choice. tessdata_fast (Apache-2.0, commit 8741641): the 17 approved packs total 56,233,879 bytes uncompressed (fin 7.9 MB and nld 6.1 MB are the largest). .NET wrapper candidate: NuGet `Tesseract` 5.2.0 (Apache-2.0, 5.7 MB package, last published Nov 2022) with native Tesseract and Leptonica x64 DLLs, which need the Visual C++ 2015–2022 runtime (present on this PC; not part of the .NET runtime TRT requires). Licence: Tesseract is Apache-2.0, which is not compatible with GPL-2.0 alone; TRT's "or later" allows the combined program to be distributed under GPL-3.0, which is. That is a licence decision for the owner (spec: no implicit relicensing). Asked the owner before downloading anything.
 - **29 Nov 2026**: owner's hand test: the first candidate froze TRT on every scrolling capture (Esc dead, Task Manager needed). Cause: a UI-thread deadlock when attaching UI Automation, missed because the checks ran the engine off the UI thread. Fixed (dfa34ef): no blocking on the caller's thread; the capture runs on a worker. Four new live checks run the product path from a WPF UI thread, including a real Esc; they fail on the old code. `--scroll-live` 8 passed, `--release-353-only` 61, full suite 2054. Second candidate built.
 
 - **29 Nov 2026**: 3.5.3 candidate built from d6f38b2 into `release/3.5.3` (exe, source zip, SHA256SUMS, release notes); the exe reports 3.5.3+d6f38b2 and starts. This status file was created.
