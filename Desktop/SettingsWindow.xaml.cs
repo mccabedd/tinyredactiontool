@@ -486,7 +486,7 @@ public partial class SettingsWindow : Window
     internal async Task InstallComponentAsync(TranslationModel model)
     {
         if (componentDownload != null) return;
-        var ok = ConfirmComponentInstall?.Invoke(model) ?? MessageBox.Show(this,
+        var ok = ConfirmComponentInstall?.Invoke(model) ?? ThemedMessage.Show(this,
             $"Download the {model.Title} translation model?\n\nAbout {model.Size / 1_000_000:N0} MB from Hugging Face ({model.Repository}), licence {model.Licence}. TRT checks every file against its pinned SHA-256 hash and keeps nothing that doesn't match.\n\nTRT connects only to download the model; nothing about you or your pictures is sent.",
             "Install Component", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
         if (!ok) return;

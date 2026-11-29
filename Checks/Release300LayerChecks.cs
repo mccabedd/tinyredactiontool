@@ -162,8 +162,8 @@ internal static class Release300LayerChecks
             check(editor.DuplicateSelectedLayer(null) && preview.Project.Annotations.Count == 3 && preview.SelectedAnnotation is { Kind: AnnotationKind.Rectangle } dup && dup.Box == new MediaRect(140, 50, 50, 40),
                 "Duplicate Layer (Ctrl+D) copies an annotation too");
             Undo(); Refresh();
-            check(Find<MenuItem>("LayersMenu").Items.OfType<MenuItem>().Select(m => (string)m.Header).SequenceEqual(["Move _Up", "Move _Down", "Du_plicate Layer", "Delete _Layer", "_Flatten Image"]),
-                "Edit › Layers has Move Up, Move Down, Duplicate Layer, Delete Layer and Flatten Image");
+            check(Find<MenuItem>("LayersMenu").Items.OfType<MenuItem>().Where(m => m.Visibility == Visibility.Visible).Select(m => (string)m.Header).SequenceEqual(["Move _Up", "Move _Down", "Du_plicate Layer", "Delete _Layer", "_Flatten Image"]),
+                "Edit › Layers has Move Up, Move Down, Duplicate Layer, Delete Layer and Flatten Image (3.6.0: Flatten Translation only in a translation result)");
 
             // Flatten Image.
             var before = preview.Project.Media!; var flatten = Find<Button>("FlattenImageButton");

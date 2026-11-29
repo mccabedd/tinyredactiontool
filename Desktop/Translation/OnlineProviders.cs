@@ -12,7 +12,7 @@ internal static class ProviderIds
     public static readonly string[] All = [Offline, GoogleFree, GoogleCloud, LibreTranslate, OpenAi];
     public static string Name(string id) => id switch
     {
-        Offline => "Offline (on This PC)",
+        Offline => "Offline (On This PC)",
         GoogleFree => "Google Translate (Free, Unofficial)",
         GoogleCloud => "Google Cloud Translation (Your Key)",
         LibreTranslate => "LibreTranslate Server",

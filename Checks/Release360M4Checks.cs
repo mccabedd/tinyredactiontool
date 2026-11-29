@@ -199,7 +199,7 @@ internal static class Release360M4Checks
     private static void Paint(byte[] pixels, int width, int x, int y) { var i = (y * width + x) * 4; pixels[i] = 0; pixels[i + 1] = 0; pixels[i + 2] = 0; pixels[i + 3] = 255; }
 
     // ---- The editor and capture bar --------------------------------------------------------------------------------
-    private sealed class StandIn(bool online, bool fail = false) : ITranslationProvider
+    internal sealed class StandIn(bool online, bool fail = false) : ITranslationProvider
     {
         public int Calls;
         public string Id => online ? ProviderIds.LibreTranslate : ProviderIds.Offline;

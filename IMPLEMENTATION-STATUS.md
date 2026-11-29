@@ -9,10 +9,10 @@ Last updated: 29 November 2026.
 | Item | State |
 |---|---|
 | Latest published release | **3.5.3: scrolling capture rebuilt** (tag `v3.5.3`, the release commit, GitHub release "Latest"). Owner approved publication on 29 November 2026 after the fourth candidate. Candidates 1 to 3 had a freeze (dfa34ef), file-list clipping (eef5e11, 9143b6a) and animated web pages (27c7252) fixed |
-| Version in development | **3.6.0: OCR and Grab & Translate.** Approved to start 29 November 2026. M1 (engine and packaging), M2 (OCR UX and output), M3 (translation providers and components) and M4 (Grab & Translate) done; version number now 3.6.0 |
+| Version in development | **3.6.0: OCR and Grab & Translate.** Approved to start 29 November 2026. M1 (engine and packaging), M2 (OCR UX and output), M3 (translation providers and components), M4 (Grab & Translate) and M5 (acceptance) done, all local commits; full suite 2280 passed; version number now 3.6.0 |
 | Release candidate | None (3.5.3 published) |
-| Waiting on | Nothing (licence texts downloaded with permission and shipped) |
-| Next | M5 (acceptance) |
+| Waiting on | Owner review of the overnight M3–M5 decisions (see Log) and approval to build a 3.6.0 candidate |
+| Next | 3.6.0 release candidate (package, measure), after owner review |
 
 ## Roadmap (spec package `Instructions/package`, not committed)
 
@@ -20,7 +20,7 @@ Last updated: 29 November 2026.
 |---|---|---|---|
 | 3.5.2 | Crop with full-picture start, drag or click-click rectangle capture, fill and stroke, Safe/Annotation profiles | specs/01-v3.5.2.md | Released 29 Nov 2026 |
 | 3.5.3 | Scroll capture redesign (R01–R10) | specs/02-v3.5.3.md | Candidate built, awaiting approval |
-| 3.6.0 | OCR and Grab & Translate, five internal milestones M1–M5 | specs/03-v3.6.0.md | Started 29 Nov 2026 (M1) |
+| 3.6.0 | OCR and Grab & Translate, five internal milestones M1–M5 | specs/03-v3.6.0.md | M1–M5 done 29 Nov 2026 (local); candidate not built |
 
 Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every version.
 
@@ -57,7 +57,7 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 ## How to build and check
 
 - Focused checks: `--release-353-only` (71, about 56 s), `--release-352-only` (417). Real-screen scroll test: `--scroll-live` (8 checks, including the product path from a UI thread; needs an unlocked desktop and nobody using the mouse).
-- Full suite: delete `artifacts/3.5.1/bin/TinyRedaction.Checks/debug/theme.preference`, then run `TinyRedaction.Checks.dll G:\TRT\test-output` with `DOTNET_ROOT=G:\TRT\.sdk`. 3.5.3: 2064 passed (candidate 4).
+- Full suite: delete `artifacts/3.5.1/bin/TinyRedaction.Checks/debug/theme.preference`, then run `TinyRedaction.Checks.dll G:\TRT\test-output` with `DOTNET_ROOT=G:\TRT\.sdk`. 3.5.3: 2064 passed (candidate 4); 3.6.0 M5: 2280.
 - Live probe of any window: `--scroll-probe-353 x y w h atx aty` (output folder first); `TRT_PROBE_WHEEL=1` for the wheel alone, `TRT_PROBE_STEP=1` for one step with a map of the part that scrolls.
 - Candidate: `Package-Standalone.ps1` (→ `standalone/<version>/`), then copy to `release/<version>/` with `git archive` source zip (excluding `history/` and `Instructions/`), `SHA256SUMS-v<version>.txt` and `RELEASE-NOTES-<version>.md`.
 - Each new version: change `Directory.Build.props`, the editor title (`MainWindow.xaml`), `MainWindow.AboutText`, and the two version checks in `Checks/Release300Checks.cs`.
@@ -65,8 +65,15 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 
 ## Log
 
+- **29 Nov 2026**: M5 done (acceptance), local commit. 3.6.0 is feature-complete for the owner's review; no candidate built.
+  - **Full suite: 2280 passed, 0 failed** (3.5.3: 2064). `--release-360-only` 215 passed.
+  - **Traceability:** `docs/TRACEABILITY-3.6.0.md` maps O01–O07, T01–T09 and P01–P10 to checks. PASS: O03, O06, O07, T01, T03–T05, T07, T09, P01–P03 (stills), P04, P07, P10, and T02 and T06 as described there. PARTIAL or NOT RUN, with reasons: O01, O02 (no CER/WER ground truth), O04 and O05 (hand tests, video), T08 (save and reopen), P05 (invalid certificate), P06 (Windows networking off needs admin), P08 (unwritable folder, UNC), P09 (handle counts), real online services, size/startup/RAM measurements.
+  - **P03 canary** (`Release360M5Checks`): three secret tokens under Opaque, Blur and Pixelate; OCR and Grab & Translate never put them in the tab, clipboard, review, service request, result or saved project.
+  - **T06** (`--translate-reference <picture>`, the owner's reference, not committed): same size, 0 pixels changed outside the glyph masks, 16 of 17 pieces replaced, 1 left as it was and outlined, 11.5 s. Quality is poor in places because OCR misreads UI glyphs and bullets; see the traceability file. **Auto-decided fix:** what OCR makes of drop-down arrows, tick boxes and bullets ("~", "|", "{|", "@", "©") now separates pieces and is never painted over; before, a row of separate controls was one piece drawn across the controls (12 → 17 pieces).
+  - **Fixed, found by the full suite:** the model install prompt used a plain Windows message box (now TRT's themed box); "Offline (on This PC)" → "Offline (On This PC)". The menu path is Edit › Layers › Flatten Translation (docs corrected). Older order checks updated for Translate.
+  - **For the owner:** review the M3–M5 auto-decisions in the log entries below; then decide whether to build a 3.6.0 candidate (repackage the .exe with M2–M5, measure size, startup and memory against 3.5.3).
 - **29 Nov 2026**: M4 done (Grab & Translate), local commit. Made overnight under the owner's standing instruction to take the recommended option; for the owner to review:
-  - **Where:** Translate sits after OCR on the capture bar and between OCR and Crop on the editor toolbar. Tooltip in Title Case, "Translate: Capture and Translate Text Within an Image", following the owner's OCR choice (the spec writes it in sentence case). Menu item Grab & Translate; Edit › Flatten Translation in the result tab.
+  - **Where:** Translate sits after OCR on the capture bar and between OCR and Crop on the editor toolbar. Tooltip in Title Case, "Translate: Capture and Translate Text Within an Image", following the owner's OCR choice (the spec writes it in sentence case). Menu item Grab & Translate; Edit › Layers › Flatten Translation in the result tab.
   - **Flow:** the OCR selection (same frozen composited pixels), then Confirm Translation / Cancel Translation with the target language and the service shown; the service is checked (policy, network switch) before anything is read; OCR; pieces; review; translate; reconstruct; new tab. The source tab is never changed.
   - **Review (auto-decided):** shown for offline translation too, so OCR mistakes can be corrected before translating; it follows "Show Me the Text Before It Is Translated". Each piece can be edited or left out; the review names the service and, when online, its address.
   - **Pieces:** OCR lines are grouped into pieces (a label, a button, a paragraph): words far apart on a line are split; wrapped lines join only when the earlier line is long and they line up; hyphens at line ends are removed; Chinese and Japanese join without spaces.

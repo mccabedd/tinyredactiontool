@@ -14,7 +14,7 @@ namespace TinyRedaction.Desktop;
 public partial class MainWindow
 {
     private bool ocrTranslate;
-    // The tab shows a Grab & Translate result: Edit › Flatten Translation is offered.
+    // The tab shows a Grab & Translate result: Edit › Layers › Flatten Translation is offered.
     private bool translationResult;
     internal bool TranslateMode => ocrTranslate; // Checks.
     internal string TranslateTarget

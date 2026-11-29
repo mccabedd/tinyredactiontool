@@ -167,7 +167,7 @@ public sealed class AppSettings
     public bool TrayClickOpensEditor { get; set; } = true;
     // 3.2.0 (David): when TRT starts, the capture bar waits in the red tab at the top of the screen.
     public bool StartBarInTab { get; set; } = true;
-    // 3.6.0 (specs/03 M2) Settings â€º OCR: the language to read ("auto", or Tesseract codes such as "isl+eng"), whether the
+    // 3.6.0 (specs/03 M2) Settings › OCR: the language to read ("auto", or Tesseract codes such as "isl+eng"), whether the
     // text read is copied to the clipboard as well (a managed policy can stop that), and enlarging small text first.
     public const string AutomaticOcrLanguage = "auto";
     public string OcrLanguage { get; set; } = AutomaticOcrLanguage;

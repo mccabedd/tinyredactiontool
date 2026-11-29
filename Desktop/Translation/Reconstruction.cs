@@ -50,15 +50,29 @@ internal static class TextUnits
         if (words.Count == 0)
             return line.Text.Trim().Length > 0 && line.Bounds.Width > 0 && line.Bounds.Height > 0 ? [new(line.Text.Trim(), line.Bounds, [line.Bounds])] : [];
         var height = Math.Max(line.Bounds.Height, Median(words.Select(w => w.Bounds.Height)));
-        var result = new List<Segment>(); var group = new List<RecognizedWord> { words[0] };
-        for (var i = 1; i <= words.Count; i++)
+        var result = new List<Segment>(); var group = new List<RecognizedWord>();
+        void Close()
         {
-            if (i < words.Count && words[i].Bounds.X - (words[i - 1].Bounds.X + words[i - 1].Bounds.Width) <= 1.5 * height) { group.Add(words[i]); continue; }
+            if (group.Count == 0) return;
             var boxes = group.Select(w => w.Bounds).ToList();
             result.Add(new(JoinWords(group.Select(w => w.Text.Trim())), Union(boxes), boxes));
-            if (i < words.Count) group = [words[i]];
+            group = [];
         }
+        foreach (var word in words)
+        {
+            // What OCR makes of a control's glyph (a drop-down arrow, a tick box, a bullet) separates pieces and is
+            // never part of one, so its pixels are not painted over.
+            if (ControlGlyph(word.Text)) { Close(); continue; }
+            if (group.Count > 0 && word.Bounds.X - (group[^1].Bounds.X + group[^1].Bounds.Width) > 1.5 * height) Close();
+            group.Add(word);
+        }
+        Close();
         return result;
+    }
+    internal static bool ControlGlyph(string text)
+    {
+        var t = text.Trim();
+        return t.Length is > 0 and <= 3 && t.All(c => "~|{}[]©®@•○●◯⊕¦".Contains(c));
     }
     private static bool Continues(Segment previous, Segment next)
     {
