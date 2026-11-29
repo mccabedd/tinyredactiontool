@@ -129,14 +129,13 @@ public sealed class VideoExport(MediaTools tools)
     public static byte[] OverlayPixels(RedactionProject project, FrameTimeline map, int frameIndex, AnnotationRaster? annotations = null)
     {
         var m = project.Media!; var pixels = new byte[checked(m.Width * m.Height * 4)]; var time = map.Frames[frameIndex].Time;
-        var applied = new List<(Region Region, MediaRect Bounds, double Margin)>();
+        var applied = new List<EffectRenderer.AppliedRegion>();
         foreach (var region in project.Regions.Where(r => map.IsActive(r, time)))
         {
             var b = region.GeometryAt(Math.Clamp(time, region.Start, region.End));
             var color = (Color)ColorConverter.ConvertFromString(region.Color);
-            var margin = 1 + region.CoverageMargin;
-            if (region.Shape == RegionShape.Oval) margin *= Math.Max(b.Width, b.Height) / Math.Min(b.Width, b.Height);
-            applied.Add((region, b, margin));
+            var drawn = EffectRenderer.AppliedRegion.Place(region, b, 1, 1); var margin = drawn.Margin;
+            applied.Add(drawn);
             var reach = ImageExport.Reach(region, b);
             var minX = Math.Max(0, (int)Math.Floor(reach.X - margin)); var maxX = Math.Min(m.Width, (int)Math.Ceiling(reach.X + reach.Width + margin));
             var minY = Math.Max(0, (int)Math.Floor(reach.Y - margin)); var maxY = Math.Min(m.Height, (int)Math.Ceiling(reach.Y + reach.Height + margin));
@@ -145,9 +144,10 @@ public sealed class VideoExport(MediaTools tools)
                 if (!ImageExport.Covered(region, b, x + 0.5, y + 0.5, margin + Math.Sqrt(0.5))) continue;
                 var offset = (y * m.Width + x) * 4; pixels[offset] = color.B; pixels[offset + 1] = color.G; pixels[offset + 2] = color.R; pixels[offset + 3] = 255;
             }
+            drawn.PaintStroke(pixels, m.Width, m.Height);
         }
         annotations?.Composite(pixels, m.Width, m.Height, a => map.IsActive(a, time),
-            (a, x, y) => applied.Any(e => e.Region.Order > a.Order && EffectRenderer.Covers(e.Region, e.Bounds, e.Margin, x, y)));
+            (a, x, y) => applied.Any(e => e.Region.Order > a.Order && e.Occupies(x, y)));
         return pixels;
     }
     // crop: the output must be exactly the crop's size (3.0.0); otherwise the source's.

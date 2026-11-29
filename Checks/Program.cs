@@ -87,7 +87,8 @@ internal static class Program
             if (args.Contains("--release-352-only"))
             {
                 new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
-                Release352Checks.Run(output, Check); CropUiChecks.Run(output, Check);
+                using (var t352 = new MediaTools()) Release352Checks.Run(t352, output, Check);
+                CropUiChecks.Run(output, Check);
                 Console.WriteLine($"{passed} checks passed."); return 0;
             }
             if (args.Contains("--release-350-only"))
@@ -203,7 +204,7 @@ internal static class Program
             using (var release330Tools = new MediaTools()) Release330Checks.Run(release330Tools, output, Check);
             Release340Checks.Run(output, Check);
             Release350Checks.Run(output, Check);
-            Release352Checks.Run(output, Check);
+            using (var release352Tools = new MediaTools()) Release352Checks.Run(release352Tools, output, Check);
             if (args.Contains("--still-only"))
             {
                 EyedropperUiChecks.Run(output, Check);

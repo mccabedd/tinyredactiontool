@@ -21,21 +21,19 @@ public static class EffectRenderer
         var pixels = new byte[checked(w * h * 4)]; converted.CopyPixels(pixels, w * 4, 0);
         var m = project.Media ?? throw new InvalidOperationException("Missing media.");
         var sx = w / (double)m.Width; var sy = h / (double)m.Height;
-        var applied = new List<(Region Region, MediaRect Bounds, double Margin)>();
+        var applied = new List<AppliedRegion>();
         foreach (var r in project.Regions)
         {
             cancellation.ThrowIfCancellationRequested();
             if (m.IsVideo && timeline?.IsActive(r, time) != true) continue;
             var original = r.GeometryAt(m.IsVideo ? Math.Clamp(time, r.Start, r.End) : 0);
-            var b = new MediaRect(original.X * sx, original.Y * sy, original.Width * sx, original.Height * sy);
-            var margin = (1 + r.CoverageMargin) * Math.Max(sx, sy);
-            if (r.Shape == RegionShape.Oval) margin *= Math.Max(b.Width, b.Height) / Math.Min(b.Width, b.Height);
-            applied.Add((r, b, margin));
+            var region = AppliedRegion.Place(r, original, sx, sy); var b = region.Bounds; var margin = region.Margin;
+            applied.Add(region);
             var reach = ImageExport.Reach(r, b);
             var left = Math.Max(0, (int)Math.Floor(reach.X - margin)); var right = Math.Min(w, (int)Math.Ceiling(reach.X + reach.Width + margin));
             var top = Math.Max(0, (int)Math.Floor(reach.Y - margin)); var bottom = Math.Min(h, (int)Math.Ceiling(reach.Y + reach.Height + margin));
             var pw = right - left; var ph = bottom - top;
-            if (pw <= 0 || ph <= 0) continue;
+            if (pw <= 0 || ph <= 0) { region.PaintStroke(pixels, w, h); continue; }
             byte[]? patch = null;
             var colour = (Color)ColorConverter.ConvertFromString(r.Color);
             if (r.Effect != RedactionEffect.Opaque)
@@ -71,9 +69,11 @@ public static class EffectRenderer
                     pixels[p + 3] = 255;
                 }
             }
+            // The stroke is part of this redaction's pass: later redactions cover it like any other picture.
+            region.PaintStroke(pixels, w, h);
         }
         annotations?.Composite(pixels, w, h, a => !m.IsVideo || timeline?.IsActive(a, time) == true,
-            (a, x, y) => applied.Any(e => e.Region.Order > a.Order && Covers(e.Region, e.Bounds, e.Margin, x, y)), cancellation);
+            (a, x, y) => applied.Any(e => e.Region.Order > a.Order && e.Occupies(x, y)), cancellation);
         var result = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, pixels, checked(w * 4)); result.Freeze(); return result;
     }
 
@@ -81,6 +81,37 @@ public static class EffectRenderer
     internal static bool Covers(Region r, MediaRect b, double margin, int x, int y) =>
         ImageExport.Reach(r, b) is var reach && x >= Math.Floor(reach.X - margin) && x < Math.Ceiling(reach.X + reach.Width + margin) && y >= Math.Floor(reach.Y - margin) && y < Math.Ceiling(reach.Y + reach.Height + margin) &&
         ImageExport.Covered(r, b, x + .5, y + .5, margin + Math.Sqrt(.5));
+    // A redaction as drawn on one frame (bounds and margin in that frame's pixels) with its stroke width there.
+    internal readonly record struct AppliedRegion(Region Region, MediaRect Bounds, double Margin, double Stroke)
+    {
+        // The region's box (in media pixels) on a frame scaled by sx, sy from the media.
+        public static AppliedRegion Place(Region r, MediaRect original, double sx, double sy)
+        {
+            var b = new MediaRect(original.X * sx, original.Y * sy, original.Width * sx, original.Height * sy);
+            var margin = (1 + r.CoverageMargin) * Math.Max(sx, sy);
+            if (r.Shape == RegionShape.Oval) margin *= Math.Max(b.Width, b.Height) / Math.Min(b.Width, b.Height);
+            return new(r, b, margin, r.HasStroke ? r.StrokeWidth * Math.Max(sx, sy) : 0);
+        }
+        // The stroke band: pixels within Stroke of the fill's coverage but not covered by it, dash gaps included.
+        public bool InStrokeBand(int x, int y) => Stroke > 0 && Covers(Region, Bounds, Margin + Stroke, x, y) && !Covers(Region, Bounds, Margin, x, y);
+        public bool StrokeAt(int x, int y) => InStrokeBand(x, y) && RegionStroke.DashOn(Region.StrokeDash, RegionStroke.Along(Region, Bounds, x + .5, y + .5), Stroke);
+        // The pixels this redaction owns: its fill and its whole stroke band. An earlier annotation is hidden in the
+        // dash gaps too, as in the live preview, which clips annotations to the band.
+        public bool Occupies(int x, int y) => Covers(Region, Bounds, Margin, x, y) || InStrokeBand(x, y);
+        public void PaintStroke(byte[] pixels, int width, int height)
+        {
+            if (Stroke <= 0) return;
+            var colour = (Color)ColorConverter.ConvertFromString(Region.StrokeColor!);
+            var reach = ImageExport.Reach(Region, Bounds); var extra = Margin + Stroke;
+            var left = Math.Max(0, (int)Math.Floor(reach.X - extra)); var right = Math.Min(width, (int)Math.Ceiling(reach.X + reach.Width + extra));
+            var top = Math.Max(0, (int)Math.Floor(reach.Y - extra)); var bottom = Math.Min(height, (int)Math.Ceiling(reach.Y + reach.Height + extra));
+            for (var y = top; y < bottom; y++) for (var x = left; x < right; x++)
+            {
+                if (!StrokeAt(x, y)) continue;
+                var p = (y * width + x) * 4; pixels[p] = colour.B; pixels[p + 1] = colour.G; pixels[p + 2] = colour.R; pixels[p + 3] = 255;
+            }
+        }
+    }
     private static byte[] Box(byte[] input, int w, int h, int radius, CancellationToken cancellation)
     {
         var temp = new byte[input.Length]; var output = new byte[input.Length];

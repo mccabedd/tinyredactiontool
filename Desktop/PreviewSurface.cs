@@ -193,7 +193,8 @@ public sealed partial class PreviewSurface : FrameworkElement
         // Only the confirmed crop is shown; regions outside it are clipped like the export.
         dc.PushClip(new RectangleGeometry(Screen(view)));
         var input = UsePlayer && playbackImage != null ? playbackImage : Image;
-        var composed = Project.Regions.Any(r => Active(r) && r.Effect != RedactionEffect.Opaque && !SeeThrough(r));
+        // 3.5.2: a stroke is drawn by the shared renderer too, so the preview has the export's exact pixels.
+        var composed = Project.Regions.Any(r => Active(r) && (r.Effect != RedactionEffect.Opaque || r.HasStroke) && !SeeThrough(r));
         // Transparent parts of a picture (a freehand capture, 0.22.1) show a checkerboard, as in other editors.
         if (input != null && !UsePlayer && Project.Media is { IsVideo: false }) dc.DrawRectangle(Transparency.Checkerboard, null, mediaRect);
         if (input != null)

@@ -392,6 +392,8 @@ public sealed partial class PreviewSurface
     private Geometry CoverageGeometry(Region r)
     {
         var geometry = ShapeGeometry(r, r.GeometryAt(Math.Clamp(Time, r.Start, r.End)));
-        return new CombinedGeometry(GeometryCombineMode.Union, geometry, geometry.GetWidenedPathGeometry(new Pen(Brushes.Black, (1 + r.CoverageMargin) * scale * 2)));
+        // 3.5.2: a later redaction's stroke band hides an earlier annotation as its fill does.
+        var reach = 1 + r.CoverageMargin + (r.HasStroke ? r.StrokeWidth : 0);
+        return new CombinedGeometry(GeometryCombineMode.Union, geometry, geometry.GetWidenedPathGeometry(new Pen(Brushes.Black, reach * scale * 2)));
     }
 }

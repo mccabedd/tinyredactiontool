@@ -207,6 +207,15 @@ public static class ImageExport
                 if (r.Effect != RedactionEffect.Opaque) { mask[y * width + x] = false; continue; }
                 if (Covered(r, b, x + 0.5, y + 0.5, margin)) mask[y * width + x] = true;
             }
+            // 3.5.2: this redaction's stroke (dash gaps included) is not an earlier box's colour.
+            if (r.HasStroke)
+            {
+                var band = new EffectRenderer.AppliedRegion(r, b, margin, r.StrokeWidth + 1);
+                var extra = margin + r.StrokeWidth + 2;
+                for (var y = Math.Max(0, (int)Math.Floor(reach.Y - extra)); y < Math.Min(height, (int)Math.Ceiling(reach.Y + reach.Height + extra)); y++)
+                    for (var x = Math.Max(0, (int)Math.Floor(reach.X - extra)); x < Math.Min(width, (int)Math.Ceiling(reach.X + reach.Width + extra)); x++)
+                        if (band.InStrokeBand(x, y)) mask[y * width + x] = false;
+            }
         }
         if (drawn != null) for (var i = 0; i < mask.Length; i++) if (drawn[i]) mask[i] = false;
         return StillImageFormats.Erode(mask, width, height, 8);

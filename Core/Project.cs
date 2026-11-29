@@ -53,6 +53,16 @@ public sealed class Region
     // load with every region older than any annotation.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long Order { get; set; }
+    // 3.5.2 (specs/01 §03, approved by David): an optional stroke drawn just outside the fill, part of the
+    // same redaction (one shape to edit, delete, undo and order). All three are omitted when there is no
+    // stroke, so older projects are unchanged and 3.5.1 refuses (fails closed on) a project that has one.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StrokeColor { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double StrokeWidth { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public AnnotationDash StrokeDash { get; set; }
+    [JsonIgnore] public bool HasStroke => StrokeColor != null && StrokeWidth > 0;
     public override string ToString() => $"{Name} · {Shape} · {Effect}";
 
     public MediaRect GeometryAt(double time)
@@ -196,6 +206,9 @@ public static class ProjectStore
                 throw new InvalidDataException("Invalid tracking review range.");
             if (r.Order < 0) throw new InvalidDataException("Invalid region order.");
             if (!double.IsFinite(r.Rotation) || Math.Abs(r.Rotation) >= 360) throw new InvalidDataException("Invalid region rotation.");
+            if (r.StrokeColor == null ? r.StrokeWidth != 0 || r.StrokeDash != AnnotationDash.Solid
+                : !Annotation.ValidColor(r.StrokeColor) || !double.IsFinite(r.StrokeWidth) || r.StrokeWidth < RegionStroke.MinWidth || r.StrokeWidth > RegionStroke.MaxWidth || !Enum.IsDefined(r.StrokeDash))
+                throw new InvalidDataException("Invalid redaction stroke.");
         }
         AnnotationRules.Validate(p, media);
     }
