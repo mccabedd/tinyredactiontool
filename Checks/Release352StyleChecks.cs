@@ -81,6 +81,33 @@ internal static class Release352StyleChecks
         check(s.Window.AnnotationProfileActive && p.DrawingNoFill && p.DrawingStrokeColor == "#FF0000" && p.DrawingStrokeWidth == 4 && ProjectStore.Serialize(s.Project) == before,
             "3.5.2: the Annotation profile gives no fill and a red 4 px stroke, and switching changes no shape already drawn (S02, S03)");
 
+        // S02 (owner's report, 29 November 2026): the shape just drawn and not yet applied follows the profile switch.
+        s.Click("PopupProfile");
+        s.Drag(90, 30, 140, 70);
+        var drawn = s.Project.Regions.LastOrDefault();
+        check(!s.Window.AnnotationProfileActive && s.Project.Regions.Count == 2 && drawn is { Effect: RedactionEffect.Opaque, Color: "#000000", HasStroke: false } && p.Selected == drawn,
+            "3.5.2: back in Safe, a new shape is a black redaction waiting for Apply (S02)");
+        s.Click("PopupProfile");
+        var switched = s.Project.Annotations.SingleOrDefault();
+        check(s.Window.AnnotationProfileActive && s.Project.Regions.Count == 1 && switched is { Kind: AnnotationKind.Rectangle, Color: "#FF0000", Width: 4 } && switched.Id == drawn!.Id
+            && p.SelectedAnnotation == switched && s.PopupShown && s.ApplyLabel == "Apply",
+            $"3.5.2: switching to Annotation turns the unapplied shape into a red 4 px outline with no fill, still waiting for Apply (S02, S03); annotations: {string.Join(", ", s.Project.Annotations.Select(a => $"{a.Kind} {a.Color} {a.Width}"))}, regions {s.Project.Regions.Count}");
+        s.Click("PopupProfile");
+        var refilled = s.Project.Regions.LastOrDefault();
+        check(!s.Window.AnnotationProfileActive && s.Project.Annotations.Count == 0 && s.Project.Regions.Count == 2 && refilled is { Effect: RedactionEffect.Opaque, Color: "#000000", HasStroke: false }
+            && refilled.Id == drawn!.Id && p.Selected == refilled,
+            "3.5.2: switching back to Safe makes it a black redaction with no stroke again (S02, S03)");
+        s.Undo();
+        check(s.Project.Annotations.Count == 1 && s.Project.Regions.Count == 1, "3.5.2: Undo undoes one profile switch of the unapplied shape (S03)");
+        s.Undo(); s.Undo();
+        check(ProjectStore.Serialize(s.Project) == before, "3.5.2: two more Undo steps remove the drawing, leaving the applied shape as it was (S03)");
+        // An applied shape selected again does not follow the switch.
+        p.Selected = s.Project.Regions.Single(); s.Call("Refresh");
+        s.Click("PopupProfile");
+        check(s.Window.AnnotationProfileActive && ProjectStore.Serialize(s.Project) == before && s.Project.Annotations.Count == 0,
+            "3.5.2: switching profile with an applied shape selected leaves it unchanged (S02)");
+        p.Selected = null; s.Call("Refresh");
+
         // S01: a shape drawn with Fill None is an outline annotation straight away, in the drawing's Undo step.
         s.Drag(90, 30, 140, 70);
         var outline = s.Project.Annotations.SingleOrDefault();

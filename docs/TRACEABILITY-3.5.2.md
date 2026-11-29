@@ -23,12 +23,12 @@ Status words follow `specs/05-validation.md`: **PASS** (automated check run and 
 | 01 Crop | Existing video crop and export semantics unchanged | No change to the video crop/export path | Existing crop checks in `--release-352-only` (Confirm, Remove, Undo/Redo, video switch) |
 | 02 Selection | One drag / click-click state machine; drag threshold; single commit; double click ignored; Esc/focus loss cancel; normalised in any direction; minimum size; lost capture | `Core/RectangleSelection.cs`, capture overlay Rectangle mode (ac41da4) | C03, C04 |
 | 02 Selection | Negative virtual origin and mixed DPI | Mapping through existing overlay geometry | C05 (partial) |
-| 02 Selection | Immediate capture and clipboard/save flow unchanged; OCR/translate confirmation separate | Overlay hands the committed rectangle to the existing flow; no OCR/translate (3.6.0) | Existing capture checks in the full suite (1987 passed; see "Runs recorded") |
+| 02 Selection | Immediate capture and clipboard/save flow unchanged; OCR/translate confirmation separate | Overlay hands the committed rectangle to the existing flow; no OCR/translate (3.6.0) | Existing capture checks in the full suite (1993 passed; see "Runs recorded") |
 | 03 Shapes | Existing icons and popup; action renamed Apply | `MainWindow.RegionPopup.cs`, `MainWindow.xaml` | S01/S02 check "the popup's button says Apply"; `LayoutSettingsChecks` |
 | 03 Shapes | Paired fill/stroke swatches, active on top, click activates, double-click opens the system colour picker; swap; separate profile switcher | `MainWindow.RedactionStyle.cs` (`UpdateStyleControls`, `ActivateSwatch`, `ChooseSwatchColour`, `Swap`, `SwitchProfile`) | S03; the colour dialog itself is NOT RUN (modal system dialog) |
 | 03 Shapes | Transparent = None, never an alpha redaction; fill Solid/Blur/Pixelate/None; stroke None or opaque colour, width, all dash styles | `RegionStroke`, `NoFillShape`, validation in `ProjectStore.Validate` | S01 |
 | 03 Shapes | Swap must not turn Blur/Pixelate into Solid; tooltip explains | `UpdateStyleControls`, `Swap` | S03 ("Swap is disabled with a reason for a Blur fill…", Pixelate) |
-| 03 Shapes | Two profiles (Safe black/no stroke; Annotation no fill/red stroke), saved independently; Safe at every launch; switching never changes applied shapes | `Desktop/RedactionProfile.cs`, `AppSettings` (`SafeProfile`, `AnnotationProfile`), `LoadProfiles`/`PushProfile`/`StoreProfile` | S02 |
+| 03 Shapes | Two profiles (Safe black/no stroke; Annotation no fill/red stroke), saved independently; Safe at every launch; switching never changes applied shapes (the shape just drawn, not yet applied, follows the switch: owner's report, 29 November 2026) | `Desktop/RedactionProfile.cs`, `AppSettings` (`SafeProfile`, `AnnotationProfile`), `LoadProfiles`/`PushProfile`/`StoreProfile`/`RestylePendingShape`, `PreviewSurface.ShapeDrawn` | S02 |
 | 03 Shapes | Region/annotation distinction kept; no-fill is an annotation, never a redaction | `NoFillShape.ToAnnotation`, `OutlineDrawn`, `ApplyFillNone` | S01 ("…not a redaction", "saved as annotations (never redactions)") |
 | 03 Shapes | Fill + stroke atomic for editing, deletion, undo, serialisation, ordering | Stroke is part of the `Region` | S03 (Delete/Undo), S04 (ordering) |
 | 03 Shapes | Schema migration and older-project defaults documented | No migration: absent stroke = none; `SchemaVersion` 1; `Closed` omitted when false | S04; CHANGELOG 3.5.2 |
@@ -47,7 +47,7 @@ Status words follow `specs/05-validation.md`: **PASS** (automated check run and 
 | C04 | PASS | Double click; sub-threshold movement; zero-height; Esc/focus loss at every stage; lost capture | Overlay leak in captured pixels on a real desktop: NOT RUN |
 | C05 | PARTIAL | Negative-origin monitor maps to the right screen pixels | 100/125/150/200 % scaling and real multiple monitors: NOT RUN |
 | S01 | PARTIAL | Rectangle, oval, polygon × Solid/Blur/Pixelate/None; every dash style saved and loaded; stroke width and position; outline conversion (D1, D2); validation | Visual review of every combination in dark/light themes: NOT RUN |
-| S02 | PASS | Safe at first launch and after restart (even with Blur saved); Annotation remembered; both saved; damaged settings fall back; switching changes no drawn shape | |
+| S02 | PASS | Safe at first launch and after restart (even with Blur saved); Annotation remembered; both saved; damaged settings fall back; switching changes no applied shape (also when selected again); the unapplied shape becomes a red outline and back, each switch one Undo step | |
 | S03 | PARTIAL | Apply; Swap both ways and its Undo; Swap disabled for Blur/Pixelate; outline filled with Blur and its two Undo steps; Delete/Undo of fill + stroke | The system colour dialog (double-click): NOT RUN |
 | S04 | PASS | Older project loads with no stroke; strokeless project saved exactly as before; ordering with earlier/later annotations and redactions | Loading real 3.5.1 project files from users: none available |
 | S05 | PARTIAL | PNG, JPEG and WebP export validated with fills and strokes; video overlay export and preview renderer identical | Clipboard copy: NOT RUN (shares the export renderer, but not checked) |
@@ -62,6 +62,8 @@ Status words follow `specs/05-validation.md`: **PASS** (automated check run and 
 | `--release-320-only` | 71f6791 | 42 passed |
 | `--release-352-only` after the check-runner fixes | the commit after af18c37 | 411 passed, 0 failed (two earlier runs failed while the owner typed on the machine; see TEST-RESULTS) |
 | Full suite (`G:\TRT\test-output`) | the commit after af18c37 (product code as af18c37) | 1987 passed, 0 failed, 2 min 38 s; the 3.5.1 baseline is 1602 at ee60267, and every earlier check still passes |
+| `--release-352-only` after the profile-switch fix (owner's report: the unapplied shape now follows the switch) | the fix commit | 417 passed, 0 failed (6 new S02/S03 checks) |
+| Full suite after the profile-switch fix | the fix commit | 1993 passed, 0 failed |
 | 3.5.1 baseline rebuilt from ee60267 (separate worktree) | ee60267 | Same "Dark theme drop-down menus" failure as 3.5.2 on a locked Remote Desktop session: the environment, not a 3.5.2 regression |
 
 ## Documentation, policy and notices

@@ -35,6 +35,8 @@ public sealed partial class PreviewSurface : FrameworkElement
     public AnnotationDash DrawingStrokeDash { get; set; }
     public bool DrawingNoFill { get; set; }
     public event Action<Region>? NoFillShapeDrawn;
+    // 3.5.2: every shape just drawn (before NoFillShapeDrawn), so a profile switch can still restyle it.
+    public event Action<Region>? ShapeDrawn;
     private bool OutlineDraft(Region r) => creating && DrawingNoFill && r == Selected;
     internal bool AllowVisualObscuration { get; set; } = true;
     public double Time { get; set; }
@@ -583,9 +585,11 @@ public sealed partial class PreviewSurface : FrameworkElement
         if (panStart != null) Cursor = Tool == "Pan" ? CustomCursors.OpenHand : null;
         var hadGesture = gesture != null;
         gesture = null; panStart = null; handle = null; pendingCreate = false; ReleaseMouseCapture();
-        var drawnOutline = creating && DrawingNoFill && Selected is { } shape && Project.Regions.Contains(shape) ? shape : null;
+        var drawn = creating && Selected is { } shape && Project.Regions.Contains(shape) ? shape : null;
+        var drawnOutline = DrawingNoFill ? drawn : null;
         if (editing) { editing = false; Edited?.Invoke(); }
         creating = false;
+        if (drawn != null) ShapeDrawn?.Invoke(drawn);
         if (drawnOutline != null) NoFillShapeDrawn?.Invoke(drawnOutline);
         if (hadGesture) GestureEnded?.Invoke();
     }
@@ -687,6 +691,7 @@ public sealed partial class PreviewSurface : FrameworkElement
         region.Polygon = polygon.Select(p => new MediaPoint((p.X - x) / w, (p.Y - y) / h)).ToList();
         region.PutManual(Time, new(x, y, w, h)); Project.Regions.Add(region); Selected = region; polygon.Clear();
         SelectionChanged?.Invoke(region); Edited?.Invoke(); InvalidateVisual();
+        ShapeDrawn?.Invoke(region);
         if (DrawingNoFill) NoFillShapeDrawn?.Invoke(region);
     }
     protected override void OnKeyDown(KeyEventArgs e)

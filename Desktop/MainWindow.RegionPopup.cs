@@ -28,6 +28,7 @@ public partial class MainWindow
         var region = Preview.Selected;
         // 3.5.2: an outline just made with Fill None keeps this window while it stays selected.
         if (SelectedAnnotation?.Id != pendingOutline) pendingOutline = null;
+        if (region == null || region.Id != pendingRegion) pendingRegion = null;
         var outline = PendingOutline;
         if (outline != null && !busy && !playing && !Preview.UsePlayer && !regionGestureActive && TextEditorPanel.Visibility != Visibility.Visible && Preview.IsShown(outline) && Project.Media != null)
         { ShowOutlinePopup(outline); return; }
@@ -95,6 +96,7 @@ public partial class MainWindow
     private async void AcceptRegion(object sender, RoutedEventArgs e)
     {
         if (busy) return;
+        pendingRegion = null;
         if (PendingOutline != null)
         { pendingOutline = null; Preview.SelectAnnotation(null); Refresh(); Status.Text = "Outline applied. It is an annotation, not a redaction: it hides nothing."; return; }
         if (Preview.Selected == null) return;

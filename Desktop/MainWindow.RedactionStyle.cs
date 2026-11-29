@@ -10,8 +10,9 @@ namespace TinyRedaction.Desktop;
 // - Two swatches (Fill-Stroke.png): fill top left, stroke bottom right, the active one on top. Click makes one active,
 //   double-click chooses its colour, None applies to the active one (never to both), the arrow swaps them.
 // - Two profiles (Safe and Annotation), switched by the small icon; each keeps its own fill and stroke in settings.json.
-//   TRT always starts in Safe with a black fill and no stroke (RedactionProfile.AtLaunch). Switching only changes
-//   what new shapes get: shapes already drawn never change.
+//   TRT always starts in Safe with a black fill and no stroke (RedactionProfile.AtLaunch). Switching changes what
+//   new shapes get and the shape just drawn while it is still selected and not yet applied (one Undo step):
+//   applied shapes never change.
 // - Fill None makes an outline annotation, never a redaction (NoFillShape). A shape drawn with Fill None becomes one
 //   at once, in the drawing's Undo step, and stays "pending" while selected: this popup (not the line window) stays
 //   with it, so Solid, Blur or Pixelate can still fill it (one Undo step) and Apply keeps it as an outline.
@@ -23,6 +24,9 @@ public partial class MainWindow
     private bool annotationProfileActive, profilesLoaded, strokeSwatchActive, styleUpdating;
     // The outline just made with Fill None, while it stays selected.
     private Guid? pendingOutline;
+    // The redaction just drawn, while it stays selected and is not yet applied.
+    private Guid? pendingRegion;
+    private Region? PendingRegion => pendingRegion is { } id && Preview.Selected is { } r && r.Id == id && Project.Regions.Contains(r) ? r : null;
     private RedactionProfile ActiveProfile => annotationProfileActive ? annotationProfile : safeProfile;
     internal bool AnnotationProfileActive => annotationProfileActive;
     private Annotation? PendingOutline => pendingOutline is { } id && SelectedAnnotation is { } a && a.Id == id ? a : null;
@@ -32,6 +36,7 @@ public partial class MainWindow
     {
         PopupStrokeDash.ItemsSource = LineStyleItem.Dashes;
         Preview.NoFillShapeDrawn += OutlineDrawn;
+        Preview.ShapeDrawn += r => pendingRegion = r.Id;
     }
     // Called by ApplySettings: the profiles are read once, at launch (Safe always starts black with no stroke).
     private void LoadProfiles(AppSettings settings)
@@ -71,10 +76,70 @@ public partial class MainWindow
     {
         if (busy) return;
         annotationProfileActive = !annotationProfileActive;
-        PushProfile(); Refresh();
-        Status.Text = annotationProfileActive
-            ? "Annotation profile: new shapes get " + Describe(annotationProfile) + ". Shapes already drawn are unchanged."
-            : "Safe profile: new shapes get " + Describe(safeProfile) + ". Shapes already drawn are unchanged.";
+        PushProfile();
+        var name = annotationProfileActive ? "Annotation profile" : "Safe profile";
+        var restyled = RestylePendingShape();
+        Refresh();
+        Status.Text = restyled != null ? $"{name}: {restyled} Applied shapes are unchanged."
+            : $"{name}: new shapes get {Describe(ActiveProfile)}. Applied shapes are unchanged.";
+    }
+    // The shape just drawn and not yet applied takes the new profile's fill and stroke, as one Undo step.
+    // Returns what changed, or null when nothing is pending. Fill None keeps the rules of ApplyFillNone (D1),
+    // and DisableVisualObscuration keeps Blur and Pixelate out (NewDrawingRegion).
+    private string? RestylePendingShape()
+    {
+        if (Project.Media is not { } media) return null;
+        var p = ActiveProfile;
+        if (PendingRegion is { } r)
+        {
+            if (p.NoFill && !p.NoStroke)
+            {
+                var stroked = new Region { Shape = r.Shape, Polygon = r.Polygon, Rotation = r.Rotation, Keyframes = r.Keyframes, Tracking = r.Tracking, Order = r.Order, Start = r.Start, End = r.End,
+                    StrokeColor = p.StrokeColor, StrokeWidth = p.StrokeWidth, StrokeDash = p.StrokeDash };
+                if (NoFillShape.CanConvert(r) && NoFillShape.ToAnnotation(stroked, r.GeometryAt(r.Start), media.Width, media.Height) is { } a)
+                {
+                    a.Id = r.Id;
+                    history.Checkpoint(Project);
+                    Project.Regions.Remove(r); Project.Annotations.Add(a);
+                    pendingRegion = null; SelectPendingOutline(a);
+                    return $"{r.Name} is now an outline with {Describe(p)} ({NoFillNote}). Undo restores it.";
+                }
+                // A tracked or keyframed video redaction keeps its fill (D1); it still takes the stroke.
+                history.Checkpoint(Project);
+                r.StrokeColor = p.StrokeColor; r.StrokeWidth = p.StrokeWidth; r.StrokeDash = p.StrokeDash;
+                return $"{r.Name} keeps its fill (a tracked or keyframed video redaction cannot lose it) and gets the profile's stroke.";
+            }
+            var template = Preview.NewDrawingRegion(r.Shape);
+            history.Checkpoint(Project);
+            CopyFillAndStroke(template, r);
+            ApplyAutoColour();
+            return $"{r.Name} now has {Describe(p)}. Undo restores it.";
+        }
+        if (PendingOutline is { } outline)
+        {
+            if (p.NoFill)
+            {
+                if (p.NoStroke) return null;
+                history.Checkpoint(Project);
+                outline.Color = p.StrokeColor; outline.Width = (int)Math.Clamp(Math.Round(p.StrokeWidth), Annotation.MinWidth, Annotation.MaxWidth); outline.Dash = p.StrokeDash;
+                return $"the outline now has {Describe(p)}. Undo restores it.";
+            }
+            var template = Preview.NewDrawingRegion(RegionShape.Rectangle);
+            if (NoFillShape.ToRegion(outline, template) is not { } region) return null;
+            CopyFillAndStroke(template, region);
+            history.Checkpoint(Project);
+            Project.Annotations.Remove(outline); Project.Regions.Add(region);
+            pendingOutline = null; strokeSwatchActive = p.NoStroke ? false : strokeSwatchActive;
+            Preview.SelectAnnotation(null); Preview.Selected = region; pendingRegion = region.Id;
+            ApplyAutoColour();
+            return $"{region.Name} is a redaction again with {Describe(p)}. Undo makes it an outline.";
+        }
+        return null;
+    }
+    private static void CopyFillAndStroke(Region from, Region to)
+    {
+        to.Effect = from.Effect; to.Color = from.Color; to.AutoColor = from.AutoColor; to.Strength = from.Strength; to.Aggressive = from.Aggressive;
+        to.StrokeColor = from.StrokeColor; to.StrokeWidth = from.StrokeWidth; to.StrokeDash = from.StrokeDash;
     }
     private static string Describe(RedactionProfile p) =>
         (p.NoFill ? "no fill" : p.Effect == RedactionEffect.Opaque ? $"a {p.FillColor} solid fill" : $"a {p.Effect.ToString().ToLowerInvariant()} fill") +
