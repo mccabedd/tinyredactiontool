@@ -155,6 +155,16 @@ internal sealed class ScrollBarDriver : IScrollDriver
     [DllImport("user32.dll")] private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr result);
 }
 
+// The pointer, moved just outside the window for an automatic capture and put back where it was afterwards.
+internal sealed class PointerParking : IDisposable
+{
+    private readonly Drawing.Point cursor;
+    private PointerParking(Drawing.Point cursor, Drawing.Point spot) { this.cursor = cursor; Move(spot); }
+    public static PointerParking? Away(Drawing.Point at) => ScrollingCapture.ParkingSpot(at) is { } spot ? new(ScreenCapture.CursorPosition, spot) : null;
+    private static void Move(Drawing.Point p) { using (new ScreenCapture.DpiScope()) ScrollingCapture.SetCursorPos(p.X, p.Y); }
+    public void Dispose() => Move(cursor);
+}
+
 // The mouse wheel at the point picked (the 3.2 way). The pointer waits outside the window between turns, so links do
 // not light up, and is put back where it was at the end. No position and no end: the end is inferred.
 internal sealed class WheelDriver : IScrollDriver

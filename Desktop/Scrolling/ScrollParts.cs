@@ -91,6 +91,7 @@ internal sealed class ScrollOptions
     public bool DetectPane { get; init; } = true;
     public bool KeepPaneTop { get; init; }
     public Drawing.Point? ScrollPoint { get; init; }       // Where the user clicked, inside the area.
+    public Func<IDisposable?>? PointerAway { get; init; }  // Moves the pointer off the window for an automatic capture; disposing puts it back.
     public Action<string>? Notify { get; init; }            // A short message for the user (a toast).
     public int ManualPollMilliseconds { get; init; } = 80;
     public int ManualIdleMilliseconds { get; init; } = 120_000;

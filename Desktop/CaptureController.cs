@@ -494,6 +494,7 @@ internal sealed partial class CaptureController : IDisposable
         return new ScrollSession(new ScreenFrameSource(area), WindowTarget3.At(at), new ScrollOptions
         {
             StopRequested = ScrollingCapture.EscapePressed, ScrollPoint = new(at.X - area.X, at.Y - area.Y), KeepPaneTop = webPane,
+            PointerAway = () => PointerParking.Away(at),
             Notify = text => ui.BeginInvoke(() => notify(text)),
         });
     }

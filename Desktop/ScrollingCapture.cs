@@ -230,7 +230,8 @@ internal static class ScrollingCapture
         for (var y = 0; y < h; y++) for (var x = 1; x < w; x++) if (!Same(b[y * w + x], b[y * w + x - 1])) edge[y * w + x] = edge[y * w + x - 1] = true;
         // +1: moved with the point; 0: too few pixels to tell (plain page, an even scroll track: the same moved or not);
         // -1: it didn't (a bar, another pane, a scroll bar's handle appearing).
-        int Moved(int x0, int x1, int y0, int y1)
+        int Moved(int x0, int x1, int y0, int y1) { var (marks, hits) = Count(x0, x1, y0, y1); return marks < 6 ? 0 : hits * 10 >= marks * 7 ? 1 : -1; }
+        (int Marks, int Hits) Count(int x0, int x1, int y0, int y1)
         {
             int marks = 0, hits = 0;
             for (var y = y0; y <= y1; y++)
@@ -241,7 +242,7 @@ internal static class ScrollingCapture
                     if (moved && still) continue;
                     marks++; if (moved) hits++;
                 }
-            return marks < 6 ? 0 : hits * 10 >= marks * 7 ? 1 : -1;
+            return (marks, hits);
         }
         // The picture in 16-pixel tiles, each judged on all its pixels (one line alone is easily fooled). Tiles of new
         // content, below what was on screen before, can't be compared with anything.
@@ -260,9 +261,19 @@ internal static class ScrollingCapture
         // with the one nearest the point.
         const int Reach = 4;
         int cx = at.X / T, cy = Math.Min(at.Y, oldRows - 1) / T, seed = -1, seedDistance = int.MaxValue;
-        for (var ty = Math.Max(0, cy - Reach); ty <= Math.Min(th - 1, cy + Reach); ty++)
-            for (var tx = Math.Max(0, cx - Reach); tx <= Math.Min(tw - 1, cx + Reach); tx++)
-                if (tile[ty * tw + tx] > 0 && Math.Max(Math.Abs(tx - cx), Math.Abs(ty - cy)) < seedDistance) { seed = ty * tw + tx; seedDistance = Math.Max(Math.Abs(tx - cx), Math.Abs(ty - cy)); }
+        // 3.5.3 (David: a file list came out as its name column only): the seed is a tile in a column of tiles that
+        // moved down much of the picture, not a lone band (the row that was lit under the pointer in the first picture
+        // looks moved). Where the point is on columns that read the same on every row (a file list's Type column), the
+        // nearest such tile further away is taken.
+        var strong = new bool[tw];
+        for (var tx = 0; tx < tw; tx++) { var n = 0; for (var ty = 0; ty < th; ty++) if (tile[ty * tw + tx] > 0) n++; strong[tx] = n >= Math.Max(3, oldRows / T / 4); }
+        foreach (var (reach, strongOnly) in new[] { (Reach, true), (Math.Max(tw, th), true), (Reach, false) })
+        {
+            for (var ty = Math.Max(0, cy - reach); ty <= Math.Min(th - 1, cy + reach); ty++)
+                for (var tx = Math.Max(0, cx - reach); tx <= Math.Min(tw - 1, cx + reach); tx++)
+                    if (tile[ty * tw + tx] > 0 && (!strongOnly || strong[tx]) && Math.Max(Math.Abs(tx - cx), Math.Abs(ty - cy)) < seedDistance) { seed = ty * tw + tx; seedDistance = Math.Max(Math.Abs(tx - cx), Math.Abs(ty - cy)); }
+            if (seed >= 0) break;
+        }
         if (seed < 0) return MovingPart(before, after);
         var inPane = new bool[tile.Length]; var queue = new Queue<int>(); inPane[seed] = true; queue.Enqueue(seed);
         int minX = tw, maxX = -1, minY = th, maxY = -1;
@@ -327,7 +338,18 @@ internal static class ScrollingCapture
             }
             return false;
         }
-        bool ColumnClear(int tx) => Clear(tx, tx, minY, maxY);
+        // 3.5.3 (David: a file list lost its icon and Size/Type/Date columns): a column that looks the same on every
+        // row (an icon, "File Folder") can't be told moved from still, and so must not be stopped by a lit row (the
+        // row under the pointer, a selection) or by the pane's first and last tile rows, which often take in a bit of
+        // a header or of new content. Rows where the pane's own tiles mostly stayed put are such bands, not a bar.
+        bool BandRow(int ty) => ty == minY || ty == maxY || Votes(minX, maxX, ty, ty) < 0;
+        bool ColumnClear(int tx)
+        {
+            if (maxY - minY < 6) return Clear(tx, tx, minY, maxY);
+            int moved = 0, still = 0;
+            for (var ty = minY; ty <= maxY; ty++) { if (BandRow(ty)) continue; var m = tile[ty * tw + tx]; if (m > 0) moved++; else if (m < 0) still++; }
+            return moved > still * 2 || still == 0 && !Divider(tx);
+        }
         bool RowClear(int ty) => Clear(minX, maxX, ty, ty);
         while (minX > 0 && ColumnClear(minX - 1)) minX--;
         while (maxX < tw - 1 && ColumnClear(maxX + 1)) maxX++;
@@ -337,7 +359,18 @@ internal static class ScrollingCapture
         var lastOld = Math.Min(bottom, oldRows - 1);
         if ((maxY + 1 + Reach) * T >= oldRows) bottom = h - 1;
         // To the pixel: leave out the lines at each edge that stayed put (a divider, a scroll bar), within the edge tile.
-        int ColumnMoved(int x) => Moved(x, x, top, lastOld);
+        // A column's pixels, leaving out the bands of tile rows found above (a lit row, the edge rows).
+        var bands = Enumerable.Range(minY, maxY - minY + 1).Where(ty => maxY - minY >= 6 && BandRow(ty)).ToHashSet();
+        int ColumnMoved(int x)
+        {
+            int marks = 0, hits = 0;
+            for (var ty = top / T; ty * T <= lastOld; ty++)
+            {
+                if (bands.Contains(ty)) continue;
+                var (m, h) = Count(x, x, Math.Max(top, ty * T), Math.Min(lastOld, ty * T + T - 1)); marks += m; hits += h;
+            }
+            return marks < 6 ? 0 : hits * 10 >= marks * 7 ? 1 : -1;
+        }
         int RowMoved(int y) => y < oldRows ? Moved(left, right - Math.Min(ScrollbarMargin, (right - left) / 4), y, y) : 0;
         static int Trim(int from, int step, int span, Func<int, int> moved)
         {
@@ -360,8 +393,18 @@ internal static class ScrollingCapture
             }
             return cut;
         }
+        // 3.5.3: and out to the pixel, into the next tile, up to the first line that stayed put (a scroll bar, a bar): the
+        // tile beyond the last column of the list holds the end of its text as well as the scroll bar. A line down the whole
+        // pane (a divider from the next pane) stops it too: the plain columns before it can belong to either side.
+        int Extend(int from, int step, int limit, Func<int, int> moved)
+        {
+            var edge = from;
+            for (var x = from + step; step > 0 ? x <= limit : x >= limit; x += step) { if (moved(x) < 0 || Lined(x)) break; edge = x; }
+            return edge;
+        }
         if (lastOld > top)
         {
+            left = Extend(left, -1, Math.Max(0, left - T), ColumnMoved); right = Extend(right, 1, Math.Min(w - 1, right + T), ColumnMoved);
             left = Divide(left, 1, Trim(left, 1, T * 2, ColumnMoved)); right = Divide(right, -1, Trim(right, -1, T * 2, ColumnMoved));
             top = Trim(top, 1, T * 2, RowMoved); if (bottom < oldRows) bottom = Trim(bottom, -1, T * 2, RowMoved);
         }
@@ -389,6 +432,29 @@ internal static class ScrollingCapture
         // Plain rows right under the bars are the browser's edge, not page.
         while (rows > 0) { var y = pane.Y - rows; var first = a[y * w + pane.X] & 0xFFFFFF; var plain = true; for (var x = pane.X; x < pane.Right && plain; x++) if ((a[y * w + x] & 0xFFFFFF) != first || (b[y * w + x] & 0xFFFFFF) != (a[y * w + x] & 0xFFFFFF)) plain = false; if (!plain) break; rows--; }
         return rows;
+    }
+    // 3.5.3 (David: a file list came out without its column header, which FastStone keeps): a short band right above
+    // the pane that stays put while it scrolls (Name, Size, Type) belongs to the list and is kept once, on top. Only up
+    // to MaxBarAbove rows and only when it ends at the top of the picture or at rows that changed; a taller still
+    // stretch is a program's toolbar, and none of it is taken.
+    internal const int MaxBarAbove = 48;
+    internal static int BarAbove(Drawing.Bitmap before, Drawing.Bitmap after, Drawing.Rectangle pane)
+    {
+        var w = before.Width; var a = Pixels(before); var b = Pixels(after);
+        int rows = 0, marked = 0;
+        for (var y = pane.Y - 1; y >= 0; y--)
+        {
+            bool still = true, plain = true; var first = a[y * w + pane.X] & 0xFFFFFF;
+            for (var x = pane.X; x < pane.Right; x++)
+            {
+                int p = a[y * w + x] & 0xFFFFFF, q = b[y * w + x] & 0xFFFFFF;
+                if (p != q) still = false; if (p != first) plain = false;
+            }
+            if (!still) break;
+            if (++rows > MaxBarAbove) return 0;
+            if (!plain) marked = rows;
+        }
+        return marked;
     }
     internal static Drawing.Bitmap Stack(Drawing.Bitmap top, Drawing.Bitmap bottom)
     {

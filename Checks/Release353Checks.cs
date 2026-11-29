@@ -29,6 +29,7 @@ internal static class Release353Checks
         Long(check);                 // R01
         Endings(check);              // R05
         Hard(check);                 // R03/R04: look-alike rows, blank stretches, late pictures, floating parts, animation, smooth scrolling
+        Lists(check);                // R02/R06: a file list (owner's hand test of candidate 2: the sides and the header were cut off)
         StopsAndLimits(check);       // R08
         ByHand(check);               // R07
         Prompt(check);               // R08 prompt
@@ -385,6 +386,109 @@ internal static class Release353Checks
             var (wr, wrb, _) = Auto(wpage, Options(wpage), null, DriverKind.Wheel);
             using (wrb) { var c = wpage.Compare(wrb!); check(wr.Status == ScrollStatus.EndInferred && c.Bad == 0 && c.DocRows == 6000, $"3.5.3 R04: {name} with the wheel: exact ({Show(wr)}, {c.Bad} bad, first at {c.First})"); }
         }
+    }
+
+    // A dark file list like Directory Opus or Explorer's Details view: a still column header, then rows 19 pixels apart,
+    // each with a chevron, a folder icon and a name of its own, and Size, Type and Modified columns that read the same
+    // on every row ("empty", "File Folder", "Today 16:14"), and the list's scroll bar. While the pointer rests on the
+    // list the row under it is lit. Those same-on-every-row columns look unmoved after a scroll of whole rows; that and
+    // the lit row cut the picture down to the name column, without the header, in candidate 2.
+    internal sealed class FileList : IFrameSource
+    {
+        public const int W = 460, H = 500, HeaderH = 22, Pitch = 19, Bar = 14, Rows = 200, PointerY = 300;
+        public int ContentH => H - HeaderH;
+        public long MaxOffset => Rows * Pitch - ContentH;
+        public readonly VirtualClock Clock = new();
+        public bool Hovered = true;     // The pointer rests on the list.
+        public int GrabsHovered;
+        public int Offset;
+        static uint Hash(long a, long b = 0, long c = 0) { var h = 2166136261u; foreach (var v in new[] { a, b, c }) { h = (h ^ (uint)v) * 16777619u; h = (h ^ (uint)(v >> 32)) * 16777619u; } h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15; return h; }
+        static bool Text(long seed, int x, int y) => y is >= 5 and < 14 && (Hash(seed, x / 2, y / 3) & 3) != 0 && x % 7 != 6;
+        public static int HeaderPx(int y, int x) => y == HeaderH - 1 ? 0x505050 : x is 220 or 270 or 370 ? 0x404040
+            : x is >= 6 and < 40 && Text(901, x, y - 3) || x is >= 228 and < 256 && Text(902, x, y - 3) || x is >= 276 and < 304 && Text(903, x, y - 3) || x is >= 376 and < 428 && Text(904, x, y - 3) ? 0xD0D0D0 : 0x202020;
+        // A row as it looks with nothing lit.
+        public static int RowPx(long row, int y, int x)
+        {
+            if (x is >= 4 and < 10 && y is >= 6 and < 13 && Math.Abs(x - 4 - Math.Abs(y - 9)) <= 1) return 0x4090E0;   // Chevron
+            if (x is >= 18 and < 33 && y is >= 4 and < 15) return y < 6 && x > 25 ? 0x1E1E1E : 0xF0C040;              // Folder icon
+            if (x is >= 36 and < 36 + 120 && Text(row + 1000, x, y)) return 0xE0E0E0;                                  // Name, its own per row
+            if (x is >= 228 and < 262 && Text(1, x, y) || x is >= 276 and < 340 && Text(2, x, y) || x is >= 380 and < 444 && Text(3, x, y)) return 0xC8C8C8;
+            return 0x1E1E1E;
+        }
+        public void ScrollTo(double to) => Offset = (int)Math.Clamp(Math.Round(to), 0, MaxOffset);
+        public PixelFrame Grab()
+        {
+            if (Hovered) GrabsHovered++;
+            var px = new int[W * H]; var litRow = Hovered ? (Offset + PointerY - HeaderH) / Pitch : -1;
+            for (var y = 0; y < H; y++)
+                for (var x = 0; x < W; x++)
+                {
+                    int v;
+                    if (y < HeaderH) v = HeaderPx(y, x);
+                    else if (x >= W - Bar) { var thumb = (int)(Offset * (ContentH - 60L) / MaxOffset); v = y - HeaderH >= thumb && y - HeaderH < thumb + 60 ? 0x808080 : 0x2A2A2A; }
+                    else
+                    {
+                        var doc = Offset + y - HeaderH; long row = doc / Pitch;
+                        v = RowPx(row, doc % Pitch, x);
+                        if (row == litRow && v == 0x1E1E1E) v = x is 16 or 300 || doc % Pitch is 0 or 18 && x is >= 16 and <= 300 ? 0x6080B0 : 0x26364A;
+                    }
+                    px[y * W + x] = v;
+                }
+            return new(W, H, px);
+        }
+        // Rows of the picture that differ from the header and the list with nothing lit (columns 0 to `width`).
+        public (int Bad, int DocRows, string First) Compare(System.Drawing.Bitmap bitmap, int width)
+        {
+            var f = PixelFrame.From(bitmap); var bad = 0; var first = "";
+            for (var y = 0; y < f.Height; y++)
+                for (var x = 0; x < Math.Min(width, f.Width); x++)
+                {
+                    var want = y < HeaderH ? HeaderPx(y, x) : RowPx((y - HeaderH) / Pitch, (y - HeaderH) % Pitch, x);
+                    if ((f.Px[y * f.Width + x] & 0xFFFFFF) != want) { bad++; if (first.Length == 0) first = $"row {y} x {x}"; break; }
+                }
+            return (bad, f.Height - HeaderH, first);
+        }
+    }
+    // The mouse wheel on the list: 120 is six rows; no position and no end.
+    internal sealed class ListWheel(FileList list) : IScrollDriver
+    {
+        public string Name => "wheel";
+        public double InitialAmount => 120; public double MinAmount => 20; public double MaxAmount => 400; public double Quantum => 20;
+        public double? Position => null; public bool? AtEnd => null;
+        public Task<bool> StepAsync(double amount) { list.ScrollTo(list.Offset + amount * 19 / 20); return Task.FromResult(true); }
+        public Task<bool> BackAsync(double amount) { list.ScrollTo(list.Offset - amount * 19 / 20); return Task.FromResult(true); }
+        public void Dispose() { }
+    }
+    private sealed class Parking(FileList list) : IDisposable { public bool Back; public void Dispose() { list.Hovered = true; Back = true; } }
+
+    private static void Lists(Action<bool, string> check)
+    {
+        // The pane, from a lit first picture and an unlit second one six rows on (as Directory Opus draws them).
+        var list = new FileList(); var f0 = list.Grab(); list.Hovered = false; list.ScrollTo(6 * FileList.Pitch); var f1 = list.Grab();
+        using (var b0 = f0.ToBitmap()) using (var b1 = f1.ToBitmap())
+        {
+            var pane = ScrollingCapture.PartToKeep(b0, b1, new(200, FileList.PointerY), false);
+            check(pane is { } p && p.X <= 4 && p.Right >= 444 && p.Right <= FileList.W - FileList.Bar,
+                $"3.5.3 R02: a file list's pane takes in its chevrons, icons and the columns that read the same on every row, not its scroll bar ({pane})");
+            var above = pane is { } q ? ScrollingCapture.BarAbove(b0, b1, q) : -1;
+            check(pane is { } r && r.Y - above == 0 && r.Y <= FileList.HeaderH,
+                $"3.5.3 R02: the column header right above the list is taken in ({pane}, {above} rows above)");
+        }
+        // The whole capture: the pointer is moved off the list first, the list comes out whole, header once, nothing lit.
+        var whole = new FileList(); Parking? parking = null;
+        var options = new ScrollOptions
+        {
+            Clock = whole.Clock, ModifierHeld = () => false, ScrollPoint = new(200, FileList.PointerY),
+            PointerAway = () => { whole.Hovered = false; return parking = new Parking(whole); },
+        };
+        var session = new ScrollSession(whole, new AlwaysThere(), options);
+        var result = session.RunAutoAsync([() => new ListWheel(whole)]).GetAwaiter().GetResult();
+        using var picture = session.Picture();
+        var c = picture == null ? (Bad: -1, DocRows: 0, First: "") : whole.Compare(picture, 444);
+        check(result.Status == ScrollStatus.EndInferred && picture != null && picture.Width >= 444 && c.Bad == 0 && c.DocRows == FileList.Rows * FileList.Pitch,
+            $"3.5.3 R06: a file list with the wheel comes out whole: full width, header once, every row once ({Show(result)}, {picture?.Width}x{picture?.Height}, {c.Bad} bad, first at {c.First}; {Tail(result)})");
+        check(whole.GrabsHovered == 0 && parking?.Back == true,
+            $"3.5.3: the pointer is moved off the window before the first picture and put back after ({whole.GrabsHovered} pictures with a lit row)");
     }
 
     private static void StopsAndLimits(Action<bool, string> check)

@@ -59,6 +59,7 @@ internal sealed class ScrollSession
             {
                 pane = moved;
                 var lead = o.KeepPaneTop ? moved.Y : ScrollingCapture.PageAbove(b0, b1, moved);
+                if (lead == 0 && !o.KeepPaneTop) lead = ScrollingCapture.BarAbove(b0, b1, moved);
                 if (lead > 0) top = f0.Crop(new(moved.X, moved.Y - lead, moved.Width, lead));
                 c0 = f0.Crop(moved); c1 = f1.Crop(moved);
             }
@@ -84,7 +85,12 @@ internal sealed class ScrollSession
     {
         started = o.Clock.Now;
         await KeysReleasedAsync();
+        // The pointer rests where the user clicked, and the row under it lights up (a file list, a link): that lit row
+        // stays put while the page moves, or goes dark at the first scroll, and spoils the join and the choice of pane.
+        // It waits outside the window for the whole capture, and the window is given time to put the row out.
+        using var away = o.PointerAway?.Invoke();
         first = source.Grab();
+        if (away != null && !o.StopRequested()) { var (kind, rested, waited) = await FrameSettler.SettleAsync(source, first, o.Clock); first = rested; Log($"pointer moved off the window ({(kind == SettleKind.NoMotion ? "nothing changed" : $"the window redrew in {waited} ms")})"); }
         if (o.StopRequested()) return Report(ScrollStatus.Cancelled, "Stopped before scrolling.");
         IScrollDriver? driver = null;
         try

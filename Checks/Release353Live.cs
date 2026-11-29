@@ -160,6 +160,60 @@ internal static class Release353Live
     }
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 
+    internal static void Probe(string output, Drawing.Rectangle area, Drawing.Point at)
+    {
+        ScrollingCapture.PaneTrace = line => Console.WriteLine("  pane: " + line);
+        try
+        {
+            if (Environment.GetEnvironmentVariable("TRT_PROBE_STEP") == "1")
+            {
+                var source = new ScreenFrameSource(area); var f0 = source.Grab();
+                using (var wheel = new WheelDriver(at)) { wheel.StepAsync(120).GetAwaiter().GetResult(); Thread.Sleep(700); }
+                var f1 = source.Grab();
+                using var b0 = f0.ToBitmap(); using var b1 = f1.ToBitmap(); Save(b0, output, "probe-f0.png"); Save(b1, output, "probe-f1.png");
+                var point = new Drawing.Point(at.X - area.X, at.Y - area.Y);
+                var part = ScrollingCapture.PartToKeep(b0, b1, point, false);
+                Console.WriteLine($"probe step: part to keep {part}");
+                foreach (var (name, c0, c1) in new[] { ("whole", f0, f1), ("part", part is { } p ? f0.Crop(p) : f0, part is { } q ? f1.Crop(q) : f1) })
+                {
+                    var a0 = new AlignFrame(c0, ScrollingCapture.ScrollbarMargin); var a1 = new AlignFrame(c1, ScrollingCapture.ScrollbarMargin);
+                    var (h, f) = ScrollAligner.StickyMargins([a0, a1]);
+                    Console.WriteLine($"probe step {name} {c0.Width}x{c0.Height}: header {h} footer {f}: {ScrollAligner.Align(a0, a1, h, f)}");
+                    if (name == "whole")
+                    {
+                        const int B = AlignFrame.Bands; var s = 114;
+                        for (var y = h; y < c1.Height - f - s; y += 3)
+                        {
+                            var sb = new System.Text.StringBuilder();
+                            for (var k = 0; k < B; k++)
+                            {
+                                int i = y * B + k, j = (y + s) * B + k;
+                                char ch;
+                                if (a1.CellHash[i] == a0.CellHash[i] && a1.CellDetail[i]) ch = 's';
+                                else if (a0.CellHash[j] == a1.CellHash[j] && a0.CellDetail[j]) ch = 'p';
+                                else if (!a1.CellDetail[i] && !a0.CellDetail[j]) ch = Math.Abs(a1.CellMean[i] - a0.CellMean[j]) > 16 ? 'B' : '.';
+                                else ch = a1.CellHash[i] == a0.CellHash[j] ? '=' : 'x';
+                                sb.Append(ch);
+                            }
+                            Console.WriteLine($"  y{y,4} {sb}");
+                        }
+                    }
+                }
+                return;
+            }
+            var session = CaptureController.NewScrollSession(area, at, false, text => Console.WriteLine("  notice: " + text));
+            var watch = Stopwatch.StartNew();
+            var result = (Environment.GetEnvironmentVariable("TRT_PROBE_WHEEL") == "1"
+                ? Task.Run(() => session.RunAutoAsync([() => new WheelDriver(at)]))
+                : CaptureController.RunScrollingAsync(session, at)).GetAwaiter().GetResult();
+            using var picture = session.Picture();
+            Console.WriteLine($"probe: {result.Status} ({result.Reason}) by {result.Strategy}, {result.Joins} joins, {picture?.Width}x{picture?.Height}, {watch.ElapsedMilliseconds} ms");
+            foreach (var line in (result.Evidence.Count > 24 ? result.Evidence.Take(8).Concat(result.Evidence.TakeLast(16)) : result.Evidence)) Console.WriteLine("    " + line);
+            Save(picture, output, "scroll-probe.png");
+        }
+        finally { ScrollingCapture.PaneTrace = null; }
+    }
+
     private static void Save(Drawing.Bitmap? bitmap, string output, string name)
     {
         if (bitmap == null) return;

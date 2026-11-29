@@ -122,6 +122,14 @@ internal static class Program
                 CropUiChecks.Run(output, Check);
                 Console.WriteLine($"{passed} checks passed."); return 0;
             }
+            // Diagnostics: `--scroll-probe-353 x y width height pointX pointY` runs the product's scrolling capture on that part of
+            // the screen and prints how it judged the pane (no checks).
+            var probe353 = Array.IndexOf(args, "--scroll-probe-353");
+            if (probe353 >= 0 && probe353 + 6 < args.Length)
+            {
+                var n = args.Skip(probe353 + 1).Take(6).Select(int.Parse).ToArray();
+                Release353Live.Probe(output, new(n[0], n[1], n[2], n[3]), new(n[4], n[5])); return 0;
+            }
             if (args.Contains("--scroll-live"))
             {
                 Release353Live.Run(output, Check);
