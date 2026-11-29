@@ -22,6 +22,11 @@ internal static class Release300Checks
         check(anchors.Count > 20 && broken.Count == 0, $"every link in the manual's contents goes to a section ({string.Join(", ", broken)})");
         check(!Regex.IsMatch(html, "(src|href)=\"https?:"), "the manual needs nothing from the internet (no outside pictures, styles or scripts)");
         check(!File.Exists(Path.Combine(folder, "images", "places.json")), "the picture-making notes are not shipped");
+        // 3.6.0: the licence texts of the OCR engine and what is built into it travel with the program.
+        var licences = Path.Combine(AppContext.BaseDirectory, "licenses");
+        string[] texts = ["GPL-3.0", "Apache-2.0", "Leptonica", "zlib", "libpng", "libjpeg-turbo", "libjpeg-turbo-IJG", "libtiff"];
+        var absent = texts.Where(t => !File.Exists(Path.Combine(licences, t + ".txt")) || new FileInfo(Path.Combine(licences, t + ".txt")).Length < 500).ToList();
+        check(absent.Count == 0, $"the OCR licence texts are beside the program (missing {string.Join(", ", absent)})");
 
         // The manual is shown in TRT's own Help window (Release300EditChecks.HelpWindow); no browser is started.
         check(html.Contains("data-theme=\"dark\"") || html.Contains("[data-theme=\"dark\"]"), "the manual can show itself dark or light, as TRT asks");

@@ -44,6 +44,7 @@ From 3.6.0, the released `.exe` is distributed under **GPL-3.0-or-later** (owner
 - Package: https://www.nuget.org/packages/Tesseract/5.2.0 (source https://github.com/charlesw/tesseract). Engine source: https://github.com/tesseract-ocr/tesseract; Leptonica: http://www.leptonica.org/ and https://github.com/DanBloomberg/leptonica. Language data: https://github.com/tesseract-ocr/tessdata_fast.
 - The Visual C++ runtime files come from the Visual Studio 2022 redistributable folder (`VC/Redist/MSVC/14.44.35112/x64/Microsoft.VC143.CRT`) and are unmodified.
 - `Stage-Ocr.ps1` checks every input against its pinned hash and stages the files; TRT checks every engine and language file against `ocr-manifest.json` before it loads any of them, and only when text recognition is first used. TRT passes the engine pixels it already holds, never a file, so the image readers built into Leptonica are not used on untrusted files.
+- The full licence texts travel with the program in its `licenses` folder (and in this repository's `licenses/`): GPL-3.0 (https://www.gnu.org/licenses/gpl-3.0.txt), Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0.txt), Leptonica (leptonica-license.txt at tag 1.82.0), zlib (LICENSE at v1.2.13), libpng (LICENSE at v1.6.37), libjpeg-turbo (LICENSE.md and README.ijg at 2.1.4), libtiff (COPYRIGHT at v4.4.0).
 - Tesseract's network code is only its ScrollView debugging viewer, which is off unless a debugging setting turns it on; TRT never does.
 
 ## Tracking
