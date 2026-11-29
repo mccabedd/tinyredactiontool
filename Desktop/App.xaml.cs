@@ -26,6 +26,8 @@ public partial class App : Application
             // Arguments: [--managed-policy <local policy.json>] [file to open] (0.13.0: "Open with TRT").
             string? policyPath = null, file = null;
             var args = e.Args.ToList();
+            // 3.6.0 (M1): a packaged-engine self-test that writes a report and ends (see Ocr/OcrSelfTest.cs).
+            if (args.Count == 2 && args[0] == Ocr.OcrSelfTest.Argument) { Shutdown(Ocr.OcrSelfTest.Run(Path.GetFullPath(args[1]))); return; }
             if (args.Count >= 1 && args[0] == "--managed-policy")
             {
                 if (args.Count < 2) throw new ArgumentException("Use --managed-policy <local policy.json>.");

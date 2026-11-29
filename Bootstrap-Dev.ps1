@@ -26,4 +26,21 @@ if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.sdk/sdk/10.0.403')))
     Expand-Archive -LiteralPath (Join-Path $cache 'dotnet-sdk.zip') -DestinationPath $target
 }
 & (Join-Path $PSScriptRoot 'Stage-Native.ps1')
+# 3.6.0: the OCR engine and the 17 language packs (pinned in ocr-pins.json). The Visual C++ runtime files are copied from a
+# local Visual Studio 2022 install (its redistributable folder) and must match their pinned hashes.
+$ocr = Get-Content -LiteralPath (Join-Path $cache 'ocr-pins.json') -Raw | ConvertFrom-Json
+if ($ocr.tesseract.url -ne 'https://api.nuget.org/v3-flatcontainer/tesseract/5.2.0/tesseract.5.2.0.nupkg') { throw 'Unsupported OCR engine pin.' }
+Get-PinnedFile $ocr.tesseract.url (Join-Path $cache $ocr.tesseract.file) 'SHA256' $ocr.tesseract.sha256
+New-Item -ItemType Directory -Path (Join-Path $cache 'tessdata'), (Join-Path $cache 'vc143-crt') -Force | Out-Null
+foreach ($p in $ocr.tessdata.files.PSObject.Properties) {
+    if ($p.Name -notmatch '^[a-z_]+$') { throw 'Invalid language pin.' }
+    Get-PinnedFile ("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$($ocr.tessdata.commit)/$($p.Name).traineddata") (Join-Path $cache "tessdata/$($p.Name).traineddata") 'SHA256' $p.Value
+}
+$crt = Get-ChildItem -Path "${env:ProgramFiles}\Microsoft Visual Studio\2022\*\VC\Redist\MSVC\14.44.35112\x64\Microsoft.VC143.CRT" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+foreach ($p in $ocr.vcRuntime.files.PSObject.Properties) {
+    $target = Join-Path $cache "vc143-crt/$($p.Name)"
+    if (-not (Test-Path -LiteralPath $target) -and $crt) { Copy-Item -LiteralPath (Join-Path $crt.FullName $p.Name) -Destination $target }
+    if (-not (Test-Path -LiteralPath $target) -or (Get-FileHash -LiteralPath $target).Hash -ne $p.Value) { throw "Visual C++ runtime file missing or different: $($p.Name) (see THIRD-PARTY.md)." }
+}
+& (Join-Path $PSScriptRoot 'Stage-Ocr.ps1')
 Write-Output 'Pinned development dependencies ready. Approved FFmpeg/FFprobe in tools/ are separate required inputs; see THIRD-PARTY.md.'

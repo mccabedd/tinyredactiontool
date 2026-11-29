@@ -20,3 +20,6 @@ docs/help/images/places.json
 .vs/
 *.user
 release/
+dependencies/tessdata/
+dependencies/vc143-crt/
+ocr-runtime/

@@ -28,12 +28,30 @@ TRT 3.0 needs the **.NET 10 Desktop Runtime** (Windows x64), which the user inst
 
 These are the same custom FFmpeg/FFprobe builds as TinyRedactionTool v2.5.1 (unchanged, same hashes). The build includes GPL-enabled components, so the binaries are distributed under the GPL. Their build configuration and notices are in `history/v2.5.1` (the v2.5.1 packaging and docs/BASELINE-THIRD-PARTY.md). TRT uses only these exact files: it checks their hashes and never falls back to another FFmpeg.
 
+## Tesseract OCR, Leptonica and tessdata_fast (3.6.0: text recognition)
+
+From 3.6.0, the released `.exe` is distributed under **GPL-3.0-or-later** (owner's decision, 29 November 2026), because it contains Apache-2.0 components, and Apache-2.0 is compatible with GPL-3.0 but not with GPL-2.0 alone. TRT's own source code stays GPL-2.0-or-later, which permits this.
+
+| Component | Version | Licence | SHA-256 |
+|---|---|---|---|
+| Tesseract (.NET wrapper by Charles Weld, NuGet package) | 5.2.0 | Apache-2.0 | 202D82FC7C7D8384DF7DA57206D5E1F456CCDABD648C46E67CDFAA3A911D4795 (package) |
+| Tesseract OCR engine (`tesseract50.dll`, in that package) | 5.0.0 | Apache-2.0 | see dependencies/ocr-manifest.json |
+| Leptonica (`leptonica-1.82.0.dll`, in that package) | 1.82.0 | Leptonica licence (BSD 2-clause style) | see dependencies/ocr-manifest.json |
+| Built into the Leptonica DLL: zlib 1.2.13, libpng 1.6.37, libjpeg-turbo 2.1.4, libtiff 4.4.0 (with GIF and WebP readers) | | zlib; libpng; IJG, BSD-3-Clause and zlib; libtiff (all permissive) | |
+| tessdata_fast language data: chi_sim chi_tra dan deu eng fin fra isl ita jpn nld nor pol por rus spa swe | commit 87416418657359cb625c412a48b6e1d6d41c29bd | Apache-2.0 | each pinned in dependencies/ocr-pins.json |
+| Microsoft Visual C++ runtime (`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`), app-local | 14.44.35211.0 | Microsoft Visual Studio redistributable code | each pinned in dependencies/ocr-pins.json |
+
+- Package: https://www.nuget.org/packages/Tesseract/5.2.0 (source https://github.com/charlesw/tesseract). Engine source: https://github.com/tesseract-ocr/tesseract; Leptonica: http://www.leptonica.org/ and https://github.com/DanBloomberg/leptonica. Language data: https://github.com/tesseract-ocr/tessdata_fast.
+- The Visual C++ runtime files come from the Visual Studio 2022 redistributable folder (`VC/Redist/MSVC/14.44.35112/x64/Microsoft.VC143.CRT`) and are unmodified.
+- `Stage-Ocr.ps1` checks every input against its pinned hash and stages the files; TRT checks every engine and language file against `ocr-manifest.json` before it loads any of them, and only when text recognition is first used. TRT passes the engine pixels it already holds, never a file, so the image readers built into Leptonica are not used on untrusted files.
+- Tesseract's network code is only its ScrollView debugging viewer, which is off unless a debugging setting turns it on; TRT never does.
+
 ## Tracking
 
 The appearance matcher is TRT's own implementation of standard zero-mean normalised correlation with a local scale and position search. It does not link or ship OpenCV or any model.
 
 ## Building from source
 
-1. Run `Bootstrap-Dev.ps1`. It downloads only the pinned .NET SDK and packages, checks their hashes and stages the libVLC files.
+1. Run `Bootstrap-Dev.ps1`. It downloads only the pinned .NET SDK and packages, checks their hashes and stages the libVLC files. For 3.6.0, also put the pinned OCR inputs listed in dependencies/ocr-pins.json in `dependencies/` and run `Stage-Ocr.ps1`.
 2. Put the two approved FFmpeg binaries (the hashes above) in `tools/`.
 3. Run `Build-Dev.ps1` to build offline and run the checks, then `Package-Standalone.ps1` for the single .exe.

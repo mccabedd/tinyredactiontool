@@ -135,6 +135,14 @@ internal static class Program
                 Release353Live.Run(output, Check);
                 Console.WriteLine($"{passed} checks passed."); return 0;
             }
+            // 3.6.0 (M1): `--ocr-spike [picture]` checks the bundled OCR engine; with a picture it also prints what it reads there.
+            var ocrAt = Array.IndexOf(args, "--ocr-spike");
+            if (ocrAt >= 0)
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                Release360Checks.RunOcr(output, Check, ocrAt + 1 < args.Length ? args[ocrAt + 1] : null);
+                Console.WriteLine($"{passed} checks passed."); return 0;
+            }
             if (args.Contains("--release-353-only"))
             {
                 new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();

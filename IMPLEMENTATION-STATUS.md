@@ -9,10 +9,10 @@ Last updated: 29 November 2026.
 | Item | State |
 |---|---|
 | Latest published release | **3.5.3: scrolling capture rebuilt** (tag `v3.5.3`, the release commit, GitHub release "Latest"). Owner approved publication on 29 November 2026 after the fourth candidate. Candidates 1 to 3 had a freeze (dfa34ef), file-list clipping (eef5e11, 9143b6a) and animated web pages (27c7252) fixed |
-| Version in development | **3.6.0: OCR and Grab & Translate.** Approved to start 29 November 2026. M1 (engine and packaging spike) under way |
+| Version in development | **3.6.0: OCR and Grab & Translate.** Approved to start 29 November 2026. M1 (engine and packaging) done except the licence texts; version number now 3.6.0 |
 | Release candidate | None (3.5.3 published) |
-| Waiting on | Owner decisions for M1: licence route for Tesseract (Apache-2.0) with TRT (GPL-2.0-or-later); permission to download the pinned engine and the 17 language packs; the Visual C++ runtime the engine needs |
-| Next | M1 engine spike once the decisions are in; then M2 (OCR UX), M3 (providers), M4 (reconstruction), M5 (acceptance) |
+| Waiting on | Owner: permission to download the exact licence texts the bundled components require (GPL-3.0, Apache-2.0 and the Leptonica, zlib, libpng, libjpeg-turbo and libtiff notices), to ship them with the .exe |
+| Next | M2 (OCR UX and output); then M3 (providers), M4 (reconstruction), M5 (acceptance) |
 
 ## Roadmap (spec package `Instructions/package`, not committed)
 
@@ -42,6 +42,9 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 | D2 | A no-fill polygon is the Polyline annotation with `Closed` | 3.5.2 |
 | D3 | Fill, stroke and profile controls live only in the region popup; toolbar effects unchanged | 3.5.2 |
 | Model | Region stroke metadata (omitted when none); project `SchemaVersion` stays 1 | 3.5.2 |
+| D4 | The released .exe is distributed under GPL-3.0-or-later (it bundles Apache-2.0 Tesseract and tessdata); TRT's source stays GPL-2.0-or-later | 3.6.0 |
+| D5 | Download the pinned NuGet `Tesseract` 5.2.0 and the 17 tessdata_fast packs (commit 87416418) | 3.6.0 |
+| D6 | The Visual C++ runtime the engine needs travels app-local inside the .exe | 3.6.0 |
 
 ## 3.5.3 open items (NOT RUN; see docs/TRACEABILITY-3.5.3.md)
 
@@ -62,6 +65,7 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 
 ## Log
 
+- **29 Nov 2026**: owner decided D4–D6. M1 done (engine and packaging): the pinned engine, the app-local Visual C++ runtime and the 17 packs are staged by `Stage-Ocr.ps1` (every input hash-pinned in `dependencies/ocr-pins.json`) and travel in the .exe under `ocr/`; TRT checks them against `ocr-manifest.json` and loads them only on the first recognition. Recognition service in `Desktop/Ocr` (composited pixels in, never a file; words, lines and blocks with the engine's own confidences; one engine per language set, one recognition at a time, released after 2 minutes idle; cancellation). `--ocr-spike` 24 checks passed. The packaged .exe (`--ocr-self-test`), as a standard user, loaded every engine file from its own extracted folder and read the Icelandic and English sample word for word (engine load 0.5 s, recognition 47 ms). The owner's Icelandic reference picture (isl+eng, 1240 × 462): 0.2 s, mean confidence 73, nearly all words right; drop-down arrows and icons come out as stray letters ("v", "©"), for M2. The .exe grew from 124.4 MB to 188.5 MB, and its first start unpacks 181 MB (about 12 s once; 2 s after). Full suite 2064 passed, 0 failed (the OCR checks run separately). `Bootstrap-Dev.ps1` now also fetches the pinned engine and packs and takes the Visual C++ runtime from a local Visual Studio 2022. Tesseract's only network code is its debugging viewer, which stays off; no connection was seen. NOT RUN: a run with the network switched off (needs administrator rights here). The engine is Tesseract 5.0.0 inside the 2022 wrapper, and its built-in image readers are older versions (libtiff 4.4.0, libpng 1.6.37) with published flaws; TRT never hands it a file, only pixels.
 - **29 Nov 2026**: owner's hand test of candidate 2: a Directory Opus folder list came out clipped at the sides and without its column header (FastStone kept them). Causes: the row lit under the pointer, columns that read the same on every row, 16-pixel tile edges, and no header kept above a non-web pane. Fixed (eef5e11): the pointer is moved off the window during an automatic capture, the part that scrolls is found and widened to the pixel, and a still header is kept once. 4 new checks; `--release-353-only` 65, `--scroll-live` 8, full suite 2058. Live on the owner's Opus: Completed, full width, header, 320 rows once. Third candidate built.
 - **29 Nov 2026**: owner asked to fix the Opus wheel-only ending first: at the end of the list Opus redraws a patch on a step that moves nothing, and the engine went back a step it never took (AlignmentFailed, 3 of 6 runs, picture complete). Fixed (9143b6a); new check fails on the old engine. Live: 5 of 5 EndInferred. `--release-353-only` 66, `--scroll-live` 8, full suite 2059. Third candidate rebuilt with it.
 - **29 Nov 2026**: owner's hand test of candidate 3: web pages kept ending with Keep / Continue Manually / Discard. Cause: an animated picture (GIF, video) changed between screens, so the join scored 0.91 against 0.95 (and every step waited 2 s). Not the scroll speed. Fixed (27c7252): animations are found by where they change, marked live and left out of joins. 5 new checks; `--release-353-only` 71, `--scroll-live` 8, full suite 2064. Live Firefox: Wikipedia "Scrolling" 4 of 4, "GIF" 8 of 9 (one unexplained AlignmentFailed); Opus unchanged. Fourth candidate built.

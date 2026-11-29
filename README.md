@@ -47,14 +47,14 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together.
 
 ## Licence
 
-GPL-2.0-or-later. See [LICENSE](LICENSE) and [THIRD-PARTY.md](THIRD-PARTY.md) for the bundled components (libVLC, FFmpeg).
+The source code is GPL-2.0-or-later. From 3.6.0 the released `.exe` is distributed under GPL-3.0-or-later, because it bundles the Apache-2.0 Tesseract OCR engine and language data. See [LICENSE](LICENSE) and [THIRD-PARTY.md](THIRD-PARTY.md) for the bundled components (libVLC, FFmpeg, Tesseract, Leptonica).
 
 
 ## Project status and support
 
 TinyRedactionTool was created and security-reviewed with AI assistance.
 
-TinyRedactionTool’s own source code was written for this project and does not copy source code from other applications. It uses third-party components under their own licences (FFmpeg, libVLC, LibVLCSharp and .NET); see THIRD-PARTY.md. TRT draws its own icons and artwork.
+TinyRedactionTool’s own source code was written for this project and does not copy source code from other applications. It uses third-party components under their own licences (FFmpeg, libVLC, LibVLCSharp, Tesseract, Leptonica and .NET); see THIRD-PARTY.md. TRT draws its own icons and artwork.
 
 The repository and release files are provided **as is**.
 

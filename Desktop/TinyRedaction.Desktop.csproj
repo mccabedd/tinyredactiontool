@@ -21,6 +21,11 @@
   <ItemGroup><InternalsVisibleTo Include="TinyRedaction.Checks" /></ItemGroup>
   <ItemGroup><PackageReference Include="LibVLCSharp" Version="[3.10.2]" /></ItemGroup>
   <ItemGroup><Content Include="../native-runtime/**/*" Link="native/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" /><EmbeddedResource Include="../dependencies/native-manifest.json" LogicalName="native-manifest.json" /></ItemGroup>
+  <!-- 3.6.0 (M1): the OCR engine, staged and hash-pinned by Stage-Ocr.ps1. The wrapper is referenced directly (its
+       only package dependency, System.Reflection.Emit, is part of .NET 10); the natives and language packs travel as
+       content under ocr/ and are checked against ocr-manifest.json before first use. -->
+  <ItemGroup><Reference Include="Tesseract"><HintPath>../ocr-runtime/lib/Tesseract.dll</HintPath><Private>true</Private></Reference></ItemGroup>
+  <ItemGroup><Content Include="../ocr-runtime/x64/*" Link="ocr/x64/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" /><Content Include="../ocr-runtime/tessdata/*" Link="ocr/tessdata/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" /><EmbeddedResource Include="../dependencies/ocr-manifest.json" LogicalName="ocr-manifest.json" /></ItemGroup>
   <!-- 3.0.0 (David): the Help manual travels with TRT (Help › Help). -->
   <ItemGroup><Content Include="../docs/help/**/*" Exclude="../docs/help/images/places.json" Link="help/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <ItemGroup><Content Include="../tools/*.exe" Link="tools/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
