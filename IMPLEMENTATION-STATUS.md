@@ -9,9 +9,9 @@ Last updated: 29 November 2026.
 | Item | State |
 |---|---|
 | Latest published release | **3.5.2** (tag `v3.5.2`, commit 797d610, GitHub release "Latest") |
-| Version in development | **3.5.3: scrolling capture rebuilt.** Candidate 1 froze TRT (fixed dfa34ef); candidate 2 clipped a file list at the sides and lost its header (fixed eef5e11, with the wheel-end fix 9143b6a). Local, not pushed |
-| Release candidate | `release/3.5.3/TinyRedactionTool-3.5.3.exe`, third candidate (fixes eef5e11 and 9143b6a; built from the records commit after it; the folder is not committed). Candidates 1 (d6f38b2) and 2 (95d54bd) are withdrawn |
-| Waiting on | Owner's re-test of the third candidate and **explicit approval** to publish 3.5.3 |
+| Version in development | **3.5.3: scrolling capture rebuilt.** Candidate 1 froze TRT (fixed dfa34ef); candidate 2 clipped a file list at the sides and lost its header (fixed eef5e11, with the wheel-end fix 9143b6a); candidate 3 could not join web pages with animated pictures (fixed 27c7252). Local, not pushed |
+| Release candidate | `release/3.5.3/TinyRedactionTool-3.5.3.exe`, fourth candidate (fix 27c7252 for animated pictures on web pages; built from the records commit after it; the folder is not committed). Candidates 1 (d6f38b2), 2 (95d54bd) and 3 (8236d98) are withdrawn |
+| Waiting on | Owner's re-test of the fourth candidate and **explicit approval** to publish 3.5.3 |
 | Next | 3.6.0 (OCR and Grab & Translate). **Not started**: needs the owner's approval after 3.5.3 is settled |
 
 ## Roadmap (spec package `Instructions/package`, not committed)
@@ -53,8 +53,8 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 
 ## How to build and check
 
-- Focused checks: `--release-353-only` (66, about 56 s), `--release-352-only` (417). Real-screen scroll test: `--scroll-live` (8 checks, including the product path from a UI thread; needs an unlocked desktop and nobody using the mouse).
-- Full suite: delete `artifacts/3.5.1/bin/TinyRedaction.Checks/debug/theme.preference`, then run `TinyRedaction.Checks.dll G:\TRT\test-output` with `DOTNET_ROOT=G:\TRT\.sdk`. 3.5.3: 2059 passed (candidate 3).
+- Focused checks: `--release-353-only` (71, about 56 s), `--release-352-only` (417). Real-screen scroll test: `--scroll-live` (8 checks, including the product path from a UI thread; needs an unlocked desktop and nobody using the mouse).
+- Full suite: delete `artifacts/3.5.1/bin/TinyRedaction.Checks/debug/theme.preference`, then run `TinyRedaction.Checks.dll G:\TRT\test-output` with `DOTNET_ROOT=G:\TRT\.sdk`. 3.5.3: 2064 passed (candidate 4).
 - Live probe of any window: `--scroll-probe-353 x y w h atx aty` (output folder first); `TRT_PROBE_WHEEL=1` for the wheel alone, `TRT_PROBE_STEP=1` for one step with a map of the part that scrolls.
 - Candidate: `Package-Standalone.ps1` (→ `standalone/<version>/`), then copy to `release/<version>/` with `git archive` source zip (excluding `history/` and `Instructions/`), `SHA256SUMS-v<version>.txt` and `RELEASE-NOTES-<version>.md`.
 - Each new version: change `Directory.Build.props`, the editor title (`MainWindow.xaml`), `MainWindow.AboutText`, and the two version checks in `Checks/Release300Checks.cs`.
@@ -64,6 +64,7 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 
 - **29 Nov 2026**: owner's hand test of candidate 2: a Directory Opus folder list came out clipped at the sides and without its column header (FastStone kept them). Causes: the row lit under the pointer, columns that read the same on every row, 16-pixel tile edges, and no header kept above a non-web pane. Fixed (eef5e11): the pointer is moved off the window during an automatic capture, the part that scrolls is found and widened to the pixel, and a still header is kept once. 4 new checks; `--release-353-only` 65, `--scroll-live` 8, full suite 2058. Live on the owner's Opus: Completed, full width, header, 320 rows once. Third candidate built.
 - **29 Nov 2026**: owner asked to fix the Opus wheel-only ending first: at the end of the list Opus redraws a patch on a step that moves nothing, and the engine went back a step it never took (AlignmentFailed, 3 of 6 runs, picture complete). Fixed (9143b6a); new check fails on the old engine. Live: 5 of 5 EndInferred. `--release-353-only` 66, `--scroll-live` 8, full suite 2059. Third candidate rebuilt with it.
+- **29 Nov 2026**: owner's hand test of candidate 3: web pages kept ending with Keep / Continue Manually / Discard. Cause: an animated picture (GIF, video) changed between screens, so the join scored 0.91 against 0.95 (and every step waited 2 s). Not the scroll speed. Fixed (27c7252): animations are found by where they change, marked live and left out of joins. 5 new checks; `--release-353-only` 71, `--scroll-live` 8, full suite 2064. Live Firefox: Wikipedia "Scrolling" 4 of 4, "GIF" 8 of 9 (one unexplained AlignmentFailed); Opus unchanged. Fourth candidate built.
 - **29 Nov 2026**: owner's hand test: the first candidate froze TRT on every scrolling capture (Esc dead, Task Manager needed). Cause: a UI-thread deadlock when attaching UI Automation, missed because the checks ran the engine off the UI thread. Fixed (dfa34ef): no blocking on the caller's thread; the capture runs on a worker. Four new live checks run the product path from a WPF UI thread, including a real Esc; they fail on the old code. `--scroll-live` 8 passed, `--release-353-only` 61, full suite 2054. Second candidate built.
 
 - **29 Nov 2026**: 3.5.3 candidate built from d6f38b2 into `release/3.5.3` (exe, source zip, SHA256SUMS, release notes); the exe reports 3.5.3+d6f38b2 and starts. This status file was created.

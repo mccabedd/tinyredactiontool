@@ -1,8 +1,15 @@
 # Verification: 3.5.3, 29 November 2026
 
-Status: **`--release-353-only` 66 passed. `--scroll-live` 8 passed. Full suite: 2059 passed, none failed** (3.5.2: 1993). Build: 0 errors, 0 warnings (Debug). 3.5.2's evidence is in test-history/TEST-RESULTS-3.5.2.md. The requirement-by-requirement record, with what was not run, is docs/TRACEABILITY-3.5.3.md.
+Status: **`--release-353-only` 71 passed. `--scroll-live` 8 passed. Full suite: 2064 passed, none failed** (3.5.2: 1993). Build: 0 errors, 0 warnings (Debug). 3.5.2's evidence is in test-history/TEST-RESULTS-3.5.2.md. The requirement-by-requirement record, with what was not run, is docs/TRACEABILITY-3.5.3.md.
 
 Environment: Windows 11 Pro 10.0.26200 over Remote Desktop (unlocked), one 1920 × 1080 monitor at 100 %, .NET SDK 10.0.403 (repository `.sdk`), x64.
+
+## Third fix (owner's hand test of candidate 3: web pages ended "Keep, Continue Manually, Discard")
+- **Web pages with an animated picture (a GIF, a video) could not be joined.** Reproduced on Firefox, Wikipedia "Scrolling" (it has an animated GIF), 1200 × 1000: 3 of 3 runs ended at the first step, best distance found (204 px, unique: runner-up 0.12) but scored 0.91 against the 0.95 needed, because the GIF had changed between the two screens. The scroll speed was not the cause: every step also waited the full 2 s, because the GIF kept the screen from ever looking still.
+- Fix (27c7252): the settler tells an animation from scrolling by where it changes (the same small part of the screen, look after look, at most a third of it), marks those 8-pixel blocks as live on the screen, and judges rest on the rest of the screen; the joiner leaves live blocks out. Nothing was slowed down; steps on such pages now take about 0.2 s instead of 2 s.
+- New checks (`--release-353-only`, now 71): an animated picture does not hold a step up and is marked live, and only where it is; an animation alone after a scroll that moved nothing is reported as no motion; two screens with the animation join at the right distance once it is left out (without the fix: Failed, 0.438); full captures of an animated page with UI Automation (Completed) and the wheel (EndInferred), compared row by row. The full-capture checks were NOT RUN against the old engine.
+- **Live, Firefox** (mouse wheel, end inferred, product path via `--scroll-probe-353`): Wikipedia "Scrolling": 4 of 4 runs after the fix, 784 × 5490, 12 joins, scores 0.996 or more, about 9 s; checked by eye at top, middle and end: the GIF once, the text continuous. Wikipedia "GIF" (several animated GIFs, 30,904 px tall): 8 of 9 runs EndInferred, 755 × 30904, 74 joins, about 38 s, checked by eye at three places. The 9th, the first run right after the page was opened, ended AlignmentFailed at join 42 (picture kept up to there); it was not repeated in 8 later runs and its trace was not kept, so its cause is not known (most likely parts of the page still loading).
+- Directory Opus again (no regression): UI Automation Completed; wheel alone 3 of 3 EndInferred, 455 × 6038 (the folder had changed since candidate 3).
 
 ## Second fix (owner's hand test of candidate 2: a file list clipped at the side)
 - **Candidate 2 cut a Directory Opus folder list down to the middle**: the chevron and icon columns on the left, the end of the last column on the right and the column header were missing; FastStone Capture kept them. Causes: (1) the row under the pointer is lit in the first picture and not after the scroll, which spoiled the first join and the search for the part that scrolls; (2) columns that read the same on every row ("empty", "File Folder", the icons) look unmoved after a scroll of whole rows, and they stopped the part from widening; (3) the part was found in 16-pixel tiles, so the tile with the last column and the scroll bar was dropped; (4) a header that stays put above a list (not a web page) was not kept.
@@ -33,7 +40,7 @@ Environment: Windows 11 Pro 10.0.26200 over Remote Desktop (unlocked), one 1920 
 
   Peak working memory in the live runs: about 20 MiB.
 - On the synthetic look-alike rows (true scroll 130 px), the 3.2 joiner answered 10 px; 3.5.3 reports Ambiguous without a position and the right 130 px with one.
-- Full suite (`TinyRedaction.Checks.dll G:\TRT\test-output`): 2059 passed (candidate 2: 2054 in 3 min 33 s), including the 3.5.3 checks; every earlier check still passes. Two earlier checks pin the version number and were moved from 3.5.2 to 3.5.3 (Release300Checks).
+- Full suite (`TinyRedaction.Checks.dll G:\TRT\test-output`): 2064 passed (candidate 2: 2054 in 3 min 33 s), including the 3.5.3 checks; every earlier check still passes. Two earlier checks pin the version number and were moved from 3.5.2 to 3.5.3 (Release300Checks).
 
 ## Known limits of the automated runs
 - The live check moves the real pointer and sends real wheel input; it needs an unlocked desktop and nobody using the mouse.
