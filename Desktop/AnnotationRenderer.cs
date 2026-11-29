@@ -75,6 +75,15 @@ public static class AnnotationRenderer
             path.Freeze(); dc.DrawGeometry(null, penLine, path);
             return;
         }
+        if (a.Closed)
+        {
+            // A closed outline (3.5.2, a polygon applied with Fill None): joined all round, no ends.
+            var ring = new Pen(brush, stroke) { DashStyle = dash, LineJoin = a.Join == AnnotationJoin.Round ? PenLineJoin.Round : PenLineJoin.Miter, MiterLimit = 4, DashCap = PenLineCap.Flat }; ring.Freeze();
+            var figure = new StreamGeometry();
+            using (var context = figure.Open()) { context.BeginFigure(points[0], false, true); context.PolyLineTo(points.Skip(1).ToArray(), true, true); }
+            figure.Freeze(); dc.DrawGeometry(null, ring, figure);
+            return;
+        }
         // Baseline arrowheads: filled triangles; the shaft stops 75% of the way into the head.
         var headLength = Math.Max(6 * scale, 4 * stroke); var headWidth = Math.Max(5 * scale, 3 * stroke);
         bool arrowStart = a.Ends is AnnotationEnds.ArrowStart or AnnotationEnds.ArrowBoth, arrowEnd = a.Ends is AnnotationEnds.ArrowEnd or AnnotationEnds.ArrowBoth;

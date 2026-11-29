@@ -15,6 +15,7 @@ internal static class Release352Checks
         Selection(check);
         StrokeModel(output, check);
         StrokeRendering(output, check);
+        NoFill(output, check);
         // Blocks this (UI) thread, which has no synchronisation context here, so the window checks after it stay on it.
         StrokeExport(tools, output, check).GetAwaiter().GetResult();
     }
@@ -116,6 +117,56 @@ internal static class Release352Checks
         Rejects(c => c.StrokeDash = (AnnotationDash)99, "an unknown dash style");
         Rejects(c => c.StrokeColor = null, "a stroke width without a colour");
         Rejects(c => { c.StrokeColor = null; c.StrokeWidth = 0; }, "a dash style without a stroke");
+    }
+
+    // S02 (D1, D2): Fill None makes an outline annotation, never a redaction; tracked or keyframed video shapes refuse it.
+    private static void NoFill(string output, Action<bool, string> check)
+    {
+        var media = Still(output); var bounds = new MediaRect(60, 30, 70, 50);
+        Annotation? Convert(Region r) => NoFillShape.ToAnnotation(r, bounds, W, H);
+        var box = Convert(Shape(RegionShape.Rectangle, RedactionEffect.Opaque, bounds, 7, AnnotationDash.DashDot, 5.4, 30));
+        check(box is { Kind: AnnotationKind.Rectangle, Rotation: 30, Color: "#FF0000", Width: 5, Dash: AnnotationDash.DashDot, Order: 7, Closed: false } && box.Box == bounds,
+            "3.5.2: a rectangle with Fill None becomes a turned rectangle outline in the stroke's colour, width and dash (S02)");
+        var oval = Convert(Shape(RegionShape.Oval, RedactionEffect.Opaque, bounds, 2));
+        check(oval is { Kind: AnnotationKind.Oval } && oval.Box == bounds, "3.5.2: an oval with Fill None becomes an oval outline (S02)");
+        var turned = Convert(Shape(RegionShape.Polygon, RedactionEffect.Opaque, bounds, 3, rotation: 90))!;
+        var centre = ShapeTurn.Centre(bounds); var expected = ShapeTurn.Rotate(new(60, 30), centre, 90);
+        check(turned is { Kind: AnnotationKind.Polyline, Closed: true, Ends: AnnotationEnds.None, Rotation: 0 } && turned.Points.Count == 3 &&
+              Math.Abs(turned.Points[0].X - expected.X) < 1e-9 && Math.Abs(turned.Points[0].Y - expected.Y) < 1e-9,
+            "3.5.2: a polygon with Fill None becomes a closed polyline through its turned corners (S02, D2)");
+        var project = new RedactionProject { Media = media }; project.Annotations.AddRange([box!, oval!, turned]);
+        var saved = ProjectStore.Serialize(project); var back = ProjectStore.Deserialize(saved);
+        try { ProjectStore.Validate(back); check(back.Regions.Count == 0 && back.Annotations.Count(a => a.Closed) == 1, "3.5.2: no-fill outlines are saved as annotations (never redactions) and pass validation (S02)"); }
+        catch (InvalidDataException ex) { check(false, "3.5.2: no-fill outlines pass validation (S02): " + ex.Message); }
+        var open = new RedactionProject { Media = media }; open.Annotations.Add(new Annotation { Kind = AnnotationKind.Polyline, Points = [new(1, 1), new(5, 5)] });
+        check(!ProjectStore.Serialize(open).Contains("Closed", StringComparison.Ordinal) && saved.Contains("\"Closed\"", StringComparison.Ordinal), "3.5.2: Closed is saved only for closed outlines, so older projects are unchanged (S02, D2)");
+        void Rejects(Action<Annotation> change, string name)
+        {
+            var candidate = ProjectStore.Deserialize(saved); change(candidate.Annotations.First(a => a.Closed));
+            try { ProjectStore.Validate(candidate); check(false, "3.5.2: validation rejects " + name + " (S02)"); }
+            catch (InvalidDataException) { check(true, "3.5.2: validation rejects " + name + " (S02)"); }
+        }
+        Rejects(a => a.Ends = AnnotationEnds.ArrowEnd, "a closed outline with arrow ends");
+        Rejects(a => a.Points.RemoveAt(0), "a closed outline with two points");
+        Rejects(a => a.Kind = AnnotationKind.Freehand, "a closed pen drawing");
+        var styled = ProjectStore.Deserialize(saved).Annotations.First(a => a.Closed); styled.CopyStyleFrom(new Annotation { Ends = AnnotationEnds.DotBoth, Color = "#0000FF" });
+        check(styled.Ends == AnnotationEnds.None && styled.Color == "#0000FF", "3.5.2: restyling a closed outline keeps it without ends (S02)");
+        var bare = Shape(RegionShape.Rectangle, RedactionEffect.Opaque, bounds, 1); bare.StrokeColor = null; bare.StrokeWidth = 0;
+        check(Convert(bare) == null, "3.5.2: Fill None with no stroke makes nothing (S02)");
+
+        // D1: a keyframed or tracked video shape cannot become an outline.
+        var keyed = Shape(RegionShape.Rectangle, RedactionEffect.Opaque, bounds, 1); keyed.Start = 0; keyed.End = 5; keyed.PutManual(4, new(70, 40, 70, 50));
+        var tracked = Shape(RegionShape.Rectangle, RedactionEffect.Opaque, bounds, 1); tracked.Tracking.Add(new TrackingSegment(0, 5, default, ""));
+        check(!NoFillShape.CanConvert(keyed) && Convert(keyed) == null && !NoFillShape.CanConvert(tracked) && Convert(tracked) == null,
+            "3.5.2: Fill None is refused for a keyframed or tracked video redaction (S02, D1)");
+        var timed = Shape(RegionShape.Oval, RedactionEffect.Opaque, bounds, 4); timed.Start = 1.5; timed.End = 3.25;
+        check(Convert(timed) is { Start: 1.5, End: 3.25 }, "3.5.2: a static video shape with Fill None keeps its exact time range (S02, D1)");
+
+        // The closing side is drawn: (102, 80) back to (60, 30) passes through (81, 55).
+        var source = Picture();
+        Annotation Ring(bool closed) => new() { Kind = AnnotationKind.Polyline, Closed = closed, Points = [new(60, 30), new(130, 40), new(102, 80)], Width = 4, Color = "#FF0000", Order = 1 };
+        byte[] Draw(Annotation a) { var p = new RedactionProject { Media = media }; p.Annotations.Add(a); return Pixels(EffectRenderer.Render(source, p, 0, null, default, AnnotationRaster.Create(p, W, H))); }
+        check(Is(Draw(Ring(true)), (55 * W + 81) * 4, 0, 0, 255) && !Is(Draw(Ring(false)), (55 * W + 81) * 4, 0, 0, 255), "3.5.2: a closed outline draws its closing side (S02, D2)");
     }
 
     // S05: validated still exports with a later stroke crossing an earlier box (the strict colour check must allow it).

@@ -47,6 +47,11 @@ public sealed class Annotation
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Picture { get; set; }
 
+    // 3.5.2 (specs/01 §04, decision D2): a Polyline drawn as a closed outline (the last point joins the first), made
+    // when a polygon is applied with Fill None. Closed outlines carry no arrow or dot ends. Omitted when false.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Closed { get; set; }
+
     // Text, Rectangle, Oval and Picture are placed by Box; the others by Points.
     [JsonIgnore] public bool UsesBox => Kind is AnnotationKind.Text or AnnotationKind.Rectangle or AnnotationKind.Oval or AnnotationKind.Picture;
     public override string ToString() => Kind switch
@@ -74,7 +79,7 @@ public sealed class Annotation
     // Style shared by new annotations of every kind; geometry, text and timing are not copied.
     public void CopyStyleFrom(Annotation other)
     {
-        Color = other.Color; Width = other.Width; Dash = other.Dash; Ends = other.Ends; Join = other.Join;
+        Color = other.Color; Width = other.Width; Dash = other.Dash; Ends = Closed ? AnnotationEnds.None : other.Ends; Join = other.Join;
         FontFamily = other.FontFamily; FontSize = other.FontSize; Bold = other.Bold; Italic = other.Italic; Align = other.Align;
     }
     public bool SameStyle(Annotation other) =>
@@ -96,7 +101,8 @@ public static class AnnotationRules
                 !Annotation.ValidColor(a.Color) || a.Width is < Annotation.MinWidth or > Annotation.MaxWidth || a.Order < 0 ||
                 !double.IsFinite(a.Start) || !double.IsFinite(a.End) || a.Start < 0 || a.End < a.Start || a.End > media.Duration ||
                 !media.IsVideo && (a.Start != 0 || a.End != 0) || !double.IsFinite(a.Rotation) || Math.Abs(a.Rotation) >= 360 || a.Rotation != 0 && !a.UsesBox ||
-                a.Picture != null && a.Kind != AnnotationKind.Picture)
+                a.Picture != null && a.Kind != AnnotationKind.Picture ||
+                a.Closed && (a.Kind != AnnotationKind.Polyline || a.Ends != AnnotationEnds.None || a.Points.Count < 3))
                 throw new InvalidDataException("Invalid annotation parameters.");
             if (a.Kind == AnnotationKind.Text)
             {

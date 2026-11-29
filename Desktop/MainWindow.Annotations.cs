@@ -51,7 +51,7 @@ public partial class MainWindow
             var style = selected ?? Preview.AnnotationStyle;
             AnnotationOptionsLabel.Text = KindName(k) + (selected == null ? " (new)" : "");
             LineOptions.Visibility = k == AnnotationKind.Text ? Visibility.Collapsed : Visibility.Visible;
-            EndsOptions.Visibility = k is AnnotationKind.Line or AnnotationKind.Polyline ? Visibility.Visible : Visibility.Collapsed;
+            EndsOptions.Visibility = k is AnnotationKind.Line or AnnotationKind.Polyline && selected?.Closed != true ? Visibility.Visible : Visibility.Collapsed;
             JoinOptions.Visibility = k == AnnotationKind.Polyline ? Visibility.Visible : Visibility.Collapsed;
             TextOptions.Visibility = k == AnnotationKind.Text ? Visibility.Visible : Visibility.Collapsed;
             AnnotationColorFill.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(style.Color));
