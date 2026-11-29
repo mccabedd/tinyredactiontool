@@ -9,9 +9,9 @@ Last updated: 29 November 2026.
 | Item | State |
 |---|---|
 | Latest published release | **3.5.2** (tag `v3.5.2`, commit 797d610, GitHub release "Latest") |
-| Version in development | **3.5.3: scrolling capture rebuilt.** Implemented and verified; commit d6f38b2 (local, not pushed) |
-| Release candidate | `release/3.5.3/TinyRedactionTool-3.5.3.exe` (built from d6f38b2; SHA-256 `D0804BC7…3B282`; the folder is not committed) |
-| Waiting on | Owner's hand test and **explicit approval** to publish 3.5.3 |
+| Version in development | **3.5.3: scrolling capture rebuilt.** First candidate froze TRT (owner's hand test); fixed in dfa34ef (local, not pushed) |
+| Release candidate | `release/3.5.3/TinyRedactionTool-3.5.3.exe`, second candidate (fix dfa34ef; built from the records commit after it; the folder is not committed). The first candidate (d6f38b2) is withdrawn |
+| Waiting on | Owner's re-test of the second candidate and **explicit approval** to publish 3.5.3 |
 | Next | 3.6.0 (OCR and Grab & Translate). **Not started**: needs the owner's approval after 3.5.3 is settled |
 
 ## Roadmap (spec package `Instructions/package`, not committed)
@@ -53,13 +53,15 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 
 ## How to build and check
 
-- Focused checks: `--release-353-only` (61, about 55 s), `--release-352-only` (417). Real-screen scroll test: `--scroll-live` (needs an unlocked desktop and nobody using the mouse).
+- Focused checks: `--release-353-only` (61, about 55 s), `--release-352-only` (417). Real-screen scroll test: `--scroll-live` (8 checks, including the product path from a UI thread; needs an unlocked desktop and nobody using the mouse).
 - Full suite: delete `artifacts/3.5.1/bin/TinyRedaction.Checks/debug/theme.preference`, then run `TinyRedaction.Checks.dll G:\TRT\test-output` with `DOTNET_ROOT=G:\TRT\.sdk`. 3.5.3: 2054 passed in 3 min 33 s.
 - Candidate: `Package-Standalone.ps1` (→ `standalone/<version>/`), then copy to `release/<version>/` with `git archive` source zip (excluding `history/` and `Instructions/`), `SHA256SUMS-v<version>.txt` and `RELEASE-NOTES-<version>.md`.
 - Each new version: change `Directory.Build.props`, the editor title (`MainWindow.xaml`), `MainWindow.AboutText`, and the two version checks in `Checks/Release300Checks.cs`.
 - Release (only with approval): docs commit marking the version published → Package-Standalone → lightweight tag on that commit → push → GitHub release with the exe, SHA256SUMS and SOURCE.zip.
 
 ## Log
+
+- **29 Nov 2026**: owner's hand test: the first candidate froze TRT on every scrolling capture (Esc dead, Task Manager needed). Cause: a UI-thread deadlock when attaching UI Automation, missed because the checks ran the engine off the UI thread. Fixed (dfa34ef): no blocking on the caller's thread; the capture runs on a worker. Four new live checks run the product path from a WPF UI thread, including a real Esc; they fail on the old code. `--scroll-live` 8 passed, `--release-353-only` 61, full suite 2054. Second candidate built.
 
 - **29 Nov 2026**: 3.5.3 candidate built from d6f38b2 into `release/3.5.3` (exe, source zip, SHA256SUMS, release notes); the exe reports 3.5.3+d6f38b2 and starts. This status file was created.
 - **29 Nov 2026**: 3.5.3 implemented (d6f38b2): new engine in `Desktop/Scrolling`, prompt, by-hand mode; 61 synthetic and 4 live checks; full suite 2054 passed.
