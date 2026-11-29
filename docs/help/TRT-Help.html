@@ -144,7 +144,7 @@
  <li>Open the editor and click <img class="icon" src="images/icons/openbutton.png" alt="Open"> <span class="ui">Open</span>. Choose a picture.</li>
  <li>Check that <img class="icon" src="images/icons/rectangletool.png" alt="Rectangle"> <span class="ui">Rectangle</span> and <img class="icon" src="images/icons/opaquetool.png" alt="Solid Fill"> <span class="ui">Solid Fill</span> are pressed (they are when TRT starts).</li>
  <li>Drag over the thing you want to hide. A black box appears over it.</li>
- <li>A small window appears under the box. Click <span class="ui">Redact</span> (or just click somewhere else on the picture).</li>
+ <li>A small window appears under the box. Click <span class="ui">Apply</span> (or just click somewhere else on the picture).</li>
  <li>Do the same for everything else you want to hide.</li>
  <li>Click <img class="icon" src="images/icons/exportbutton.png" alt="Save As"> <span class="ui">Save As</span> and choose a name for the new file. TRT saves it and checks it. That new file is the one to share.</li>
 </ol>
@@ -224,9 +224,14 @@
  <li><span class="ui">Solid</span>, <span class="ui">Blur</span> and <span class="ui">Pixelate</span> change the fill of this redaction.</li>
  <li>The colour square is the <span class="ui">Redaction Colour</span>. <span class="ui">Auto</span> matches the colour around the redaction (black text on light blue is covered with light blue), again each time you move or size it. <img class="icon" src="images/icons/eyedropperbutton.png" alt="Eyedropper" onerror="this.remove()"> <span class="ui">Eyedropper</span> picks a colour from the picture yourself. Choosing a colour turns Auto off. <span class="ui">Settings › Editor</span> decides whether Auto starts ticked (it starts off).</li>
  <li>For Blur and Pixelate you also get <span class="ui">Default</span> or <span class="ui">Aggressive</span>, and a <span class="ui">Strength</span> from 1 to 10.</li>
- <li><span class="ui">Delete</span> removes this redaction.</li>
- <li><span class="ui">Redact</span> accepts it. Clicking anywhere else does the same.</li>
+ <li><b>Fill and stroke</b>: two overlapping squares, like a drawing program's. The <b>fill</b> is what covers the area (Solid, Blur or Pixelate); the <b>stroke</b> is an optional line round its edge. Click a square to bring it to the front; double-click it to choose its colour. With the stroke in front you also get its <b>width</b> and <b>line style</b> (solid, dashed, dotted and so on).</li>
+ <li><span class="ui">None</span> takes away the one in front. <b>A shape with no fill hides nothing</b>: it becomes an outline (a note, not a redaction), drawn round the area. A shape always keeps a fill or a stroke. A redaction that follows something moving, or has keyframes, keeps its fill.</li>
+ <li><span class="ui">⇄</span> (<b>Swap</b>) trades the fill and stroke colours. It needs a Solid fill: Blur and Pixelate have no colour, so Swap is off for them and never turns them into Solid.</li>
+ <li><span class="ui">◐</span> switches between two <b>profiles</b> for new shapes. <b>Safe</b> is a black solid fill with no stroke, and TRT always starts in Safe. <b>Annotation</b> is no fill and a red stroke, for drawing outlines round things. Each profile remembers your changes (colours, effect, width, line style); switching changes only shapes you draw next, never ones already drawn.</li>
+ <li><span class="ui">Delete</span> removes this redaction, with its stroke.</li>
+ <li><span class="ui">Apply</span> accepts it. Clicking anywhere else does the same.</li>
 </ul>
+<div class="box warn"><b>Only a fill hides anything.</b>An outline (no fill) is a note drawn on top: whatever is inside it can still be read. TRT never counts an outline as a redaction. If your organisation turns off Blur and Pixelate, they stay off here too.</div>
 <figure><img src="images/editor-selected.png" alt="A selected redaction with its window"><figcaption>The black box is selected: it has small squares on its edges, and its window is underneath.</figcaption></figure>
 <h3>Clearing</h3>
 <ul>
@@ -284,7 +289,7 @@
 
 <h2 id="crop">Crop, resize, rotate and flip</h2>
 <table class="tools">
- <tr><td><img class="icon" src="images/icons/croptool.png" alt=""> Crop</td><td>Drag the area to keep, then click <span class="ui">Confirm Crop</span> (or press <kbd>Enter</kbd>). <span class="ui">Cancel Crop</span> stops. You can remove the crop later with <span class="ui">Draw › Remove Crop</span>. This works on <b>videos</b> too: every frame is cut to the same area when you save.</td></tr>
+ <tr><td><img class="icon" src="images/icons/croptool.png" alt=""> Crop</td><td>The crop box starts round the whole picture, with eight squares on its corners and edges. Drag the squares in to the area to keep (or drag a new box), then click <span class="ui">Confirm Crop</span> (or press <kbd>Enter</kbd>). <span class="ui">Cancel Crop</span> stops. You can remove the crop later with <span class="ui">Draw › Remove Crop</span>. This works on <b>videos</b> too: every frame is cut to the same area when you save.</td></tr>
  <tr><td><img class="icon" src="images/icons/resizebutton.png" alt=""> Resize</td><td>Makes the picture bigger or smaller. Your shapes and notes are resized with it.</td></tr>
  <tr><td><img class="icon" src="images/icons/rotateclockwisebutton.png" alt=""> <img class="icon" src="images/icons/rotatecounterclockwisebutton.png" alt=""> Rotate</td><td>Turns the whole picture or video a quarter turn right or left.</td></tr>
  <tr><td><img class="icon" src="images/icons/fliphorizontalbutton.png" alt=""> <img class="icon" src="images/icons/flipverticalbutton.png" alt=""> Flip</td><td>Mirrors the picture (in <span class="ui">Edit › Rotate Image or Video</span>; the buttons are hidden at first).</td></tr>
@@ -404,7 +409,7 @@
 <h2 id="capture">The capture bar</h2>
 <p>The capture bar takes screenshots. The screen freezes, you choose what to capture, and the picture opens in the editor, ready to redact.</p>
 <table class="tools">
- <tr><td><img class="icon" src="images/icons/bar-capture-rectangular-region.png" alt=""></td><td><b>Rectangular region</b>: drag a box around part of the screen.</td></tr>
+ <tr><td><img class="icon" src="images/icons/bar-capture-rectangular-region.png" alt=""></td><td><b>Rectangular region</b>: drag a box around part of the screen, or click one corner and then the opposite corner. <kbd>Esc</kbd> cancels.</td></tr>
  <tr><td><img class="icon" src="images/icons/bar-capture-freehand-region.png" alt=""></td><td><b>Freehand region</b>: draw around any shape.</td></tr>
  <tr><td><img class="icon" src="images/icons/bar-capture-active-window.png" alt=""></td><td><b>Active window</b>: the window in front.</td></tr>
  <tr><td><img class="icon" src="images/icons/bar-capture-window-or-object.png" alt=""></td><td><b>Window or object</b>: point at a window or a part of one (it is outlined in red), then click.</td></tr>

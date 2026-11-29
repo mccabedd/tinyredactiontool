@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.5.2 (not yet released)
+- **Fill and stroke in the redaction window.** Two overlapping squares, as in a drawing program: the fill (Solid, Blur or Pixelate) and an optional stroke round the edge, with its own colour, width (1 to 20 pixels) and every existing line style. Click a square to bring it to the front, double-click it to choose its colour. The stroke is drawn outside the fill and never thins it; it is part of the redaction (moved, deleted, undone, saved and exported with it, in the same order and on the same frames).
+- **None.** Taking away the stroke gives a plain redaction as before. Taking away the fill turns the shape into an outline: a note drawn on top, **not a redaction** (it hides nothing and is never counted as one). A polygon becomes a closed outline. A shape always keeps a fill or a stroke. A video redaction that is tracked or has keyframes keeps its fill (an outline stays in one place); a still box on a video becomes an outline over the same time.
+- **Swap (⇄)** trades the fill and stroke colours, as one Undo step. Blur and Pixelate have no colour, so Swap is off for them (its tooltip says why) and never turns them into Solid.
+- **Two profiles (◐) for new shapes.** Safe: black solid fill, no stroke. Annotation: no fill, red 4-pixel stroke. Each remembers its own changes in settings.json. TRT always starts in Safe with a black fill and no stroke; switching never changes shapes already drawn. The toolbar's Solid, Blur and Pixelate tools work as before.
+- The redaction window's **Redact** button is now **Apply**.
+- **Crop** starts with the whole picture selected, with eight handles; drag them in to the area to keep. Confirm Crop is off until the box changes, and Esc cancels.
+- **Rectangular region** screenshots: drag as before, or click one corner and then the opposite one. A double click, a tiny movement or a box with no size captures nothing; Esc or switching away cancels.
+- Organisations that turn off Blur and Pixelate (DisableVisualObscuration) keep them off in the new controls too: a saved Blur or Pixelate profile gives Solid, and an outline can only be filled with Solid.
+- Projects: a redaction's stroke is saved only when it has one, so older projects open unchanged and projects without strokes are saved exactly as before (the project format version stays 1). An outline is an ordinary annotation (a closed polygon outline adds `"Closed": true`).
+
 ## 3.5.1 (November 2026)
 - **Check for Updates now installs the update itself**: TRT closes, puts the new version in place of the old one (same name and folder, so shortcuts keep working) and opens again as the new version. In 3.4.0 and 3.5.0 the packaged TRT wrongly decided it couldn't replace itself, so it only downloaded the new version into a temporary folder and left the rest to you. (Those two versions still behave that way once more: the update to 3.5.1 has to be put in place by hand; after that, updates install themselves.)
 - After an update, the new version deletes the previous one (`.old`) and the download, as notepad.md does.
@@ -108,4 +119,4 @@ A complete rewrite of TinyRedactionTool in C# and WPF (.NET 10). It keeps v2.5.1
 - An illustrated Help manual (Help › Help, or F1) in TRT's own Help window, with a contents list, in the app's theme. No web browser is needed.
 
 ### Requirements
-- Windows x64 with the .NET 10 Desktop Runtime. v2.5.1 remains available for computers without it.
+- Windows x64 with the .NET 10 Desktop Runtime. v2.5.1 remains available for computers without it.

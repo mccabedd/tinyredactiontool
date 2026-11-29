@@ -144,7 +144,7 @@ Some tooltips change with the situation; those show each variant. `{…}` stands
 | 89  | Strength                      | Strength 1–10 (Default mode)                                                                                                                                                                                                                                                                                  | Strength (1–10)                                  |
 | 90  | Enable Tracking               | Tracking: TRT tracks the subject as it moves, from this frame on, and moves the box with it. Play it through afterwards to check the box stays on the subject. (blank line) Leave it unticked for a box that stays in one place: play on, click the redaction where it should end, and choose Stop Redaction. | Move the box with the subject from this frame on |
 | 91  | Enable Tracking (last frame)  | Nothing to track: this is the last frame of the redaction.                                                                                                                                                                                                                                                    | —                                                |
-| 92  | Redact (picture)              | Accept this redaction (same as clicking outside it)                                                                                                                                                                                                                                                           | Accept this redaction                            |
+| 92  | Apply (picture)               | Accept this redaction (same as clicking outside it)                                                                                                                                                                                                                                                           | Accept this redaction                            |
 | 93  | Done                          | Accept this redaction as it is                                                                                                                                                                                                                                                                                | Accept this redaction                            |
 | 94  | Start Redaction (tracking)    | Start the redaction here and track the subject from this frame                                                                                                                                                                                                                                                | Start here and track the subject                 |
 | 95  | Start Redaction (no tracking) | Start the redaction here. The box stays in this place until you choose Stop Redaction on a later frame (or to the end of the video).                                                                                                                                                                          | Start here; the box stays until Stop Redaction   |
@@ -278,3 +278,19 @@ tooltip in list items, so neither is listed separately.
 | Flatten Image (side panel) | Make the Layers Part of the Image |
 | Begin Here (annotation window, videos) | Show It from This Frame |
 | End Here (annotation window, videos) | Show It Up to This Frame |
+
+## 3.5.2: region popup fill and stroke
+
+| Control | Tooltip |
+|---|---|
+| Apply (picture) | Accept This Redaction |
+| Apply (new outline) | Keep This Outline (an Annotation, Not a Redaction) |
+| Fill swatch | Fill: #RRGGBB. Double-click to choose the colour. / Fill: Blur / Fill: Pixelate / Fill: None (it is an outline annotation, not a redaction). Double-click to choose a fill colour. |
+| Stroke swatch | Stroke: #RRGGBB, N px. Double-click to choose the colour. / Stroke: None. Double-click to choose a stroke colour. |
+| None (stroke in front) | Stroke None / The stroke stays: a shape needs a fill or a stroke. |
+| None (fill in front) | Fill None: the shape becomes an outline (it is an outline annotation, not a redaction) / The fill stays: a shape needs a fill or a stroke. Give it a stroke first. |
+| None (tracked or keyframed video redaction) | Fill None is not available for a tracked or keyframed video redaction: an outline annotation keeps one fixed position. |
+| ⇄ Swap | Swap Fill and Stroke / Swap needs a Solid fill: Blur and Pixelate have no colour to swap. |
+| ◐ / ◑ Profile | Safe Profile (click for Annotation) / Annotation Profile (click for Safe) |
+| Stroke width | Stroke Width |
+| Stroke style | Stroke Style |
