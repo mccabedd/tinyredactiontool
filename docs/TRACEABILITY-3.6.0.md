@@ -88,7 +88,7 @@ Check names are the lines printed by `--release-360-only` (215 checks: M2, M3, M
 
 ## Not done in 3.6.0 (for the owner)
 
-- Candidate 1 built from 0065b87; the owner's hand test found the language fault above. Candidate 2 (`release/3.6.0`, not committed) awaits the owner's hand test.
+- Candidate 1 built from 0065b87; the owner's hand test found the language fault above. Candidate 2 (c2c27dd, `release/3.6.0-candidate-2`, not committed; exe SHA-256 `7B9D110C…9C84`) awaits the owner's hand test.
 - Real online services (Google, Google Cloud, LibreTranslate, an OpenAI-compatible server) were never called; only mock servers.
 - Offline models left out of the catalogue (en-de, ru-en, zh-en, fr-en, en-zh, no-en, pt-en), see the M3 log entry.
 - Hand tests: the live capture-bar drag, video-frame OCR, Grab & Translate by a person.
