@@ -84,6 +84,12 @@ internal static class Program
             // the packaged .exe; the checks can't, as they run before packaging).
             var singleAt = Array.IndexOf(args, "--single-file-probe");
             if (singleAt >= 0 && singleAt + 1 < args.Length) { Console.WriteLine($"Can replace itself: {Updater.IsSingleFileProgram(args[singleAt + 1])}"); return 0; }
+            if (args.Contains("--release-352-only"))
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                Release352Checks.Run(output, Check); CropUiChecks.Run(output, Check);
+                Console.WriteLine($"{passed} checks passed."); return 0;
+            }
             if (args.Contains("--release-350-only"))
             {
                 new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
@@ -197,6 +203,7 @@ internal static class Program
             using (var release330Tools = new MediaTools()) Release330Checks.Run(release330Tools, output, Check);
             Release340Checks.Run(output, Check);
             Release350Checks.Run(output, Check);
+            Release352Checks.Run(output, Check);
             if (args.Contains("--still-only"))
             {
                 EyedropperUiChecks.Run(output, Check);

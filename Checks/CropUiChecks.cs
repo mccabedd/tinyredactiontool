@@ -39,13 +39,30 @@ internal static class CropUiChecks
             preview.ResetViewport(); window.UpdateLayout(); preview.Fit(); preview.UpdateLayout();
             check(cropTool.IsEnabled && remove.Visibility != Visibility.Visible, "Crop tool is available for a still image");
             cropTool.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            check(preview.Tool == "Crop" && confirm.Visibility == Visibility.Visible && !confirm.IsEnabled, "Crop tool shows Confirm crop, disabled until a rectangle is drawn");
+            check(preview.Tool == "Crop" && confirm.Visibility == Visibility.Visible && !confirm.IsEnabled, "Crop tool shows Confirm crop, disabled while the whole picture is selected");
+            // 3.5.2 C01: activating Crop selects the whole picture with eight handles; nothing changes until Confirm.
+            check(preview.CropDraft == new MediaRect(0, 0, width, height) && preview.Project.Crop == null, "3.5.2: Crop starts with the whole picture selected (C01)");
+            check(preview.CropHandleCount == 8, "3.5.2: the starting crop selection has eight handles (C01)");
 
             var scale = Math.Min(preview.ActualWidth / width, preview.ActualHeight / height);
             Point At(double x, double y) => new((preview.ActualWidth - width * scale) / 2 + x * scale, (preview.ActualHeight - height * scale) / 2 + y * scale);
             check(preview.BeginCrop(At(40, 20)), "dragging on the image starts a crop rectangle");
             preview.DragCrop(At(160.4, 80.6)); preview.EndCrop();
             check(preview.CropDraft is { } d1 && Math.Abs(d1.X - 40) < .01 && Math.Abs(d1.Width - 120.4) < .01 && confirm.IsEnabled, "crop rectangle follows the drag and enables Confirm crop");
+            // 3.5.2 C02: a drag in any direction gives the same rectangle; a gesture under one pixel keeps the last one.
+            var kept = preview.CropDraft;
+            preview.BeginCrop(At(100, 50)); preview.DragCrop(At(100.2, 50.3)); preview.EndCrop();
+            check(preview.CropDraft is { } moved && Math.Abs(moved.X - 40.2) < .01, "a small drag inside moves the crop rectangle");
+            preview.CropDraft = kept;
+            preview.ResetCropDraft();
+            preview.BeginCrop(At(160.4, 80.6)); preview.DragCrop(At(40, 20)); preview.EndCrop();
+            check(preview.CropDraft is { } reverse && Math.Abs(reverse.X - 40) < .01 && Math.Abs(reverse.Width - 120.4) < .01 && Math.Abs(reverse.Height - 60.6) < .01, "3.5.2: a reverse drag gives the same crop rectangle (C02)");
+            var before = preview.CropDraft;
+            preview.BeginCrop(At(160.4, 80.6)); preview.DragCrop(At(40, 80.6)); preview.EndCrop();
+            check(preview.CropDraft == before, "3.5.2: a handle dragged onto the opposite edge keeps the last valid rectangle (C02)");
+            preview.BeginCrop(At(90, 0)); preview.EndCrop();
+            check(preview.CropDraft == before, "3.5.2: a click that makes no rectangle keeps the current one (C02)");
+            check(preview.Project.Crop == null, "3.5.2: the picture is unchanged until Confirm crop (C02)");
             check(preview.Project.Crop == null, "drawing a crop does not change the image until confirmed");
             // 0.21.4 (David): Confirm and Cancel in their own window under the crop rectangle, not in the options bar.
             window.UpdateLayout();

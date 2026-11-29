@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using TinyRedaction.Core;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 
@@ -24,6 +25,9 @@ internal sealed class CaptureOverlay : Forms.Form
     private Drawing.Point anchor, pointer;
     private bool dragging, pointerKnown;
     private Drawing.Rectangle selection;
+    // 3.5.2: Rectangle uses the shared drag or click-click gesture (Core/RectangleSelection).
+    private readonly RectangleSelection? gesture;
+    private bool Sizing => gesture?.IsSizing ?? dragging;
     private Drawing.Rectangle? hover;
     private float scale = 1;
     private Drawing.Font? font;
@@ -43,6 +47,7 @@ internal sealed class CaptureOverlay : Forms.Form
     public CaptureOverlay(Drawing.Bitmap frozen, Drawing.Rectangle virtualScreen, SelectionKind selectionKind, IReadOnlyList<ScreenCapture.WindowTarget>? targets, string instructions)
     {
         desktop = frozen; screen = virtualScreen; kind = selectionKind; windows = targets ?? []; hint = instructions;
+        if (kind == SelectionKind.Rectangle) gesture = new(Forms.SystemInformation.DragSize.Width, Forms.SystemInformation.DragSize.Height);
         dimmed = new Drawing.Bitmap(desktop);
         using (var g = Drawing.Graphics.FromImage(dimmed)) using (var shade = new Drawing.SolidBrush(Drawing.Color.FromArgb(105, 0, 0, 0))) g.FillRectangle(shade, 0, 0, dimmed.Width, dimmed.Height);
         var monitor = ScreenCapture.MonitorAt(ScreenCapture.CursorPosition);
@@ -67,7 +72,7 @@ internal sealed class CaptureOverlay : Forms.Form
     }
     protected override void OnKeyDown(Forms.KeyEventArgs e)
     {
-        if (e.KeyCode == Forms.Keys.Escape) { DialogResult = Forms.DialogResult.Cancel; e.Handled = true; }
+        if (e.KeyCode == Forms.Keys.Escape) { gesture?.Cancel(); DialogResult = Forms.DialogResult.Cancel; e.Handled = true; }
         base.OnKeyDown(e);
     }
     protected override void OnMouseDown(Forms.MouseEventArgs e)
@@ -75,6 +80,11 @@ internal sealed class CaptureOverlay : Forms.Form
         base.OnMouseDown(e);
         if (e.Button == Forms.MouseButtons.Right) { DialogResult = Forms.DialogResult.Cancel; return; }
         if (e.Button != Forms.MouseButtons.Left || kind is SelectionKind.Window or SelectionKind.Object) return;
+        if (gesture != null)
+        {
+            var at = Clamp(e.Location); gesture.Down(at.X, at.Y); Capture = true;
+            Track(at); return;
+        }
         anchor = Clamp(e.Location); dragging = true; Capture = true;
         selection = Drawing.Rectangle.Empty; outline.Clear(); outline.Add(anchor);
         Track(anchor);
@@ -91,6 +101,14 @@ internal sealed class CaptureOverlay : Forms.Form
             if (hover is { } picked) Finish(picked);
             return;
         }
+        if (gesture != null)
+        {
+            var at = Clamp(e.Location); Track(at);
+            var committed = gesture.Up(at.X, at.Y); Capture = false;
+            if (committed && gesture.Result is { } r) Finish(new(r.X, r.Y, r.Width, r.Height));
+            else { SyncSelection(); Invalidate(); }
+            return;
+        }
         if (!dragging) return;
         dragging = false; Capture = false; Track(Clamp(e.Location));
         if (kind == SelectionKind.Freehand)
@@ -102,9 +120,25 @@ internal sealed class CaptureOverlay : Forms.Form
         else if (selection.Width < 2 || selection.Height < 2) { selection = Drawing.Rectangle.Empty; Invalidate(); }
         else Finish(selection);
     }
+    // Client pixels to screen pixels; the virtual screen may start left of or above the main monitor (negative origin).
+    internal static Drawing.Rectangle ToScreen(Drawing.Rectangle client, Drawing.Rectangle virtualScreen) =>
+        new(client.X + virtualScreen.X, client.Y + virtualScreen.Y, client.Width, client.Height);
+    private void SyncSelection() => selection = gesture?.Rectangle is { } r ? new(r.X, r.Y, r.Width, r.Height) : Drawing.Rectangle.Empty;
+    // Losing the pointer mid-press drops that press; losing focus (another window comes forward) cancels, so nothing
+    // is captured by accident.
+    protected override void OnMouseCaptureChanged(EventArgs e)
+    {
+        base.OnMouseCaptureChanged(e);
+        if (gesture != null && !Capture && !gesture.IsFinished && Forms.Control.MouseButtons.HasFlag(Forms.MouseButtons.Left)) { gesture.CaptureLost(); SyncSelection(); Invalidate(); }
+    }
+    protected override void OnDeactivate(EventArgs e)
+    {
+        base.OnDeactivate(e);
+        if (gesture != null && DialogResult == Forms.DialogResult.None && Visible) { gesture.Cancel(); DialogResult = Forms.DialogResult.Cancel; }
+    }
     private void Finish(Drawing.Rectangle client)
     {
-        SelectedRegion = new(client.X + screen.X, client.Y + screen.Y, client.Width, client.Height);
+        SelectedRegion = ToScreen(client, screen);
         SelectedWebPane = hoverWebPane && hover == client;
         DialogResult = Forms.DialogResult.OK;
     }
@@ -114,7 +148,7 @@ internal sealed class CaptureOverlay : Forms.Form
     internal void Track(Drawing.Point p)
     {
         pointer = p; pointerKnown = true;
-        if (dragging && kind == SelectionKind.Rectangle) selection = ScreenCapture.Normalize(anchor, new(p.X + 1, p.Y + 1));
+        if (gesture != null) { gesture.Move(p.X, p.Y); SyncSelection(); }
         if (dragging && kind == SelectionKind.Freehand && (outline.Count == 0 || Math.Abs(outline[^1].X - p.X) + Math.Abs(outline[^1].Y - p.Y) >= 2)) outline.Add(p);
         if (kind is SelectionKind.Window or SelectionKind.Object)
         {
@@ -155,7 +189,7 @@ internal sealed class CaptureOverlay : Forms.Form
         if (hover is { } h) yield return Inflate(h, margin);
         if (outline.Count > 0) yield return Inflate(ScreenCapture.Bounds(outline), margin);
         if (!pointerKnown) yield break;
-        if (kind is SelectionKind.Rectangle && !dragging)
+        if (kind is SelectionKind.Rectangle && !Sizing)
         { yield return new(0, pointer.Y - 2, screen.Width, 5); yield return new(pointer.X - 2, 0, 5, screen.Height); }
         if (kind is SelectionKind.Rectangle or SelectionKind.Freehand) yield return Inflate(MagnifierArea(), 4);
         yield return Inflate(HintBox(), 4);
@@ -198,7 +232,7 @@ internal sealed class CaptureOverlay : Forms.Form
             if (!dragging) g.DrawLine(pen, outline[^1], outline[0]);
             g.SmoothingMode = Drawing.Drawing2D.SmoothingMode.None;
         }
-        if (pointerKnown && kind == SelectionKind.Rectangle && !dragging)
+        if (pointerKnown && kind == SelectionKind.Rectangle && !Sizing)
         {
             using var pen = new Drawing.Pen(Drawing.Color.FromArgb(220, 255, 255, 255), 1) { DashStyle = Drawing.Drawing2D.DashStyle.Dash };
             g.DrawLine(pen, 0, pointer.Y, screen.Width, pointer.Y); g.DrawLine(pen, pointer.X, 0, pointer.X, screen.Height);
@@ -221,7 +255,7 @@ internal sealed class CaptureOverlay : Forms.Form
         using (var cross = new Drawing.Pen(Drawing.Color.FromArgb(200, 30, 144, 255), Math.Max(1, cell / 3)))
         { g.DrawLine(cross, centre, lens.Y, centre, lens.Bottom); g.DrawLine(cross, lens.X, lens.Y + size / 2f, lens.Right, lens.Y + size / 2f); }
         g.DrawRectangle(Drawing.Pens.White, lens.X, lens.Y, size - 1, size - 1);
-        var text = dragging && kind == SelectionKind.Rectangle ? $"{selection.Width} × {selection.Height}" : $"{pointer.X + screen.X}, {pointer.Y + screen.Y}";
+        var text = Sizing && kind == SelectionKind.Rectangle ? $"{selection.Width} × {selection.Height}" : $"{pointer.X + screen.X}, {pointer.Y + screen.Y}";
         var label = new Drawing.Rectangle(lens.X, lens.Bottom, size, area.Height - size);
         g.FillRectangle(Drawing.Brushes.Black, label);
         Forms.TextRenderer.DrawText(g, text, font, label, Drawing.Color.White, Forms.TextFormatFlags.HorizontalCenter | Forms.TextFormatFlags.VerticalCenter);

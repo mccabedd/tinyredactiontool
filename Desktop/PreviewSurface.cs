@@ -55,6 +55,11 @@ public sealed partial class PreviewSurface : FrameworkElement
     }
     public event Action? CropDraftChanged;
     public event Action? CropConfirmRequested;
+    public event Action? CropCancelRequested;
+    // 3.5.2 (specs/01): activating Crop starts with the whole current picture selected, with eight handles.
+    public void ResetCropDraft() => CropDraft = Project.Media == null ? null : View;
+    public bool CropDraftIsWhole => CropDraft is { } d && d == View;
+    internal int CropHandleCount => CropDraft is { } d ? Handles(d, RegionShape.Rectangle).Count : 0;
     private MediaRect? cropDraft;
     private string? cropKind;
     private MediaPoint cropStart;
@@ -601,7 +606,8 @@ public sealed partial class PreviewSurface : FrameworkElement
         if (CropDraft is { } draft)
         {
             var hit = Handles(draft, RegionShape.Rectangle).FirstOrDefault(h => Math.Abs(h.Value.X - screen.X) <= 8 && Math.Abs(h.Value.Y - screen.Y) <= 8).Key;
-            if (hit != null) kind = hit; else if (draft.Contains(s)) kind = "Move";
+            // 3.5.2: the draft starts as the whole picture, which cannot move; dragging inside it draws a new rectangle.
+            if (hit != null) kind = hit; else if (draft.Contains(s) && draft != bounds) kind = "Move";
         }
         if (kind == "New" && !bounds.Contains(s)) return false;
         cropOriginal = CropDraft; cropStart = s;
@@ -637,8 +643,9 @@ public sealed partial class PreviewSurface : FrameworkElement
     }
     internal void EndCrop()
     {
+        // 3.5.2: a gesture that leaves less than one source pixel keeps the rectangle it started from.
+        if (cropDraft is { } d && (d.Width < 1 || d.Height < 1)) cropDraft = cropOriginal;
         cropKind = null; cropOriginal = null;
-        if (cropDraft is { } d && (d.Width < 1 || d.Height < 1)) cropDraft = null;
         CropDraftChanged?.Invoke(); InvalidateVisual();
     }
     private Cursor CropCursor(Point screen)
@@ -665,7 +672,7 @@ public sealed partial class PreviewSurface : FrameworkElement
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) { EyedropperActive = false; polygon.Clear(); if (Tool == "Crop") CropDraft = null; ClearMultiSelection(); InvalidateVisual(); }
+        if (e.Key == Key.Escape) { EyedropperActive = false; polygon.Clear(); if (Tool == "Crop") CropCancelRequested?.Invoke(); ClearMultiSelection(); InvalidateVisual(); }
         if (e.Key == Key.Enter) { if (Tool == "Crop") CropConfirmRequested?.Invoke(); else CompletePolygon(); }
         base.OnKeyDown(e);
     }

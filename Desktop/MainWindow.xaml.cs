@@ -63,6 +63,7 @@ public partial class MainWindow : Window
         Preview.EyedropperEnded += UpdateColorControls;
         Preview.CropDraftChanged += UpdateCropControls;
         Preview.CropConfirmRequested += ConfirmCropDraft;
+        Preview.CropCancelRequested += CancelCropDraft;
         Preview.PictureClicked += ToggleAnimation; Closed += (_, _) => StopAnimation(); // 0.28.0: animated GIFs.
         SourceInitialized += (_, _) => RestorePlacement(); StateChanged += (_, _) => TrackShownState(); // 3.0.0: opens as last closed.
         // Keep the playhead with the presented image, even when rendering keeps
@@ -409,7 +410,7 @@ public partial class MainWindow : Window
         CropTool.SetResourceReference(BackgroundProperty, cropping ? "ToolSelected" : "Surface");
         CropTool.SetResourceReference(ForegroundProperty, cropping ? "ToolSelectedText" : "Foreground");
         ConfirmCropButton.Visibility = cropping ? Visibility.Visible : Visibility.Collapsed;
-        ConfirmCropButton.IsEnabled = !busy && cropping && Preview.CropDraft is { } d && CropFor(d) != null;
+        ConfirmCropButton.IsEnabled = !busy && cropping && Preview.CropDraft is { } d && !Preview.CropDraftIsWhole && CropFor(d) != null;
         RemoveCropButton.Visibility = still && Project.Crop != null ? Visibility.Visible : Visibility.Collapsed;
         RemoveCropButton.IsEnabled = !busy;
         RemoveCropMenuItem.IsEnabled = !busy && still && Project.Crop != null;
@@ -418,7 +419,7 @@ public partial class MainWindow : Window
     private void ConfirmCrop(object sender, RoutedEventArgs e) => ConfirmCropDraft();
     internal void ConfirmCropDraft()
     {
-        if (busy || Preview.Tool != "Crop" || Project.Media is not { } media || Preview.CropDraft is not { } draft) return;
+        if (busy || Preview.Tool != "Crop" || Project.Media is not { } media || Preview.CropDraft is not { } draft || Preview.CropDraftIsWhole) return;
         if (CropFor(draft) is not { } rect) return;
         history.Checkpoint(Project);
         Project.Crop = rect;
@@ -663,9 +664,10 @@ public partial class MainWindow : Window
         if (tool == "Crop" && Project.Media == null) { Status.Text = "Open an image or video to crop it."; return; }
         if (tool == "Crop" && (playing || Preview.UsePlayer)) Pause(); // A video is cropped on a still frame.
         Preview.EyedropperActive = false; Preview.CropDraft = null; Preview.ClearMultiSelection(); Preview.Tool = tool; Preview.Cursor = tool == "Pan" ? CustomCursors.OpenHand : null;
+        if (tool == "Crop") Preview.ResetCropDraft();
         Hint(tool switch
         {
-            "Crop" => "Crop · Drag a rectangle; adjust its eight handles or drag inside it. Confirm crop (Enter) applies; Esc cancels.",
+            "Crop" => "Crop · The whole picture is selected: drag its eight handles, or drag a new rectangle and move it. Confirm crop (Enter) applies; Esc cancels.",
             "Text" => "Text · Drag a box, then type. Ctrl+Enter or a click outside finishes. Double-click a text to edit it.",
             "Line" => "Line · Drag to draw; Shift snaps to 45°. Choose arrow ends in the options bar.",
             "Polyline" => "Polyline · Hold the button and drag; changing direction adds a right-angled corner. Release to finish.",
