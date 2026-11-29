@@ -146,6 +146,9 @@ public sealed class AppSettings
     public bool HideOptionsBar { get; set; } = true; // 0.27.0: David's default.
     // 3.2.0 (David): new Solid Fill redactions match the colour around them (Auto in the redaction window). Off to start.
     public bool AutoRedactionColour { get; set; }
+    // 3.5.2 (specs/01 §02): the region popup's two style profiles (RedactionProfile). TRT starts in Safe every time.
+    public RedactionProfile SafeProfile { get; set; } = RedactionProfile.Safe();
+    public RedactionProfile AnnotationProfile { get; set; } = RedactionProfile.Annotation();
     // 3.2.0 (David): the line width new outlines, ellipses, lines and arrows, polylines and pen strokes start with (was 6).
     public const int MinLineWidth = 1, MaxLineWidth = 20, DefaultLineWidth = 4;
     public int LineWidth { get; set; } = DefaultLineWidth;
@@ -183,6 +186,8 @@ public sealed class AppSettings
             // 0.26.0: any height the bar was dragged to, within NavigationBar's limits.
             if (loaded.NavBarThumbnailSize is < MinNavBarSize or > MaxNavBarSize) loaded.NavBarThumbnailSize = DefaultNavBarSize;
             if (loaded.LineWidth is < MinLineWidth or > MaxLineWidth) loaded.LineWidth = DefaultLineWidth;
+            loaded.SafeProfile = (loaded.SafeProfile ?? RedactionProfile.Safe()).Cleaned(RedactionProfile.Safe());
+            loaded.AnnotationProfile = (loaded.AnnotationProfile ?? RedactionProfile.Annotation()).Cleaned(RedactionProfile.Annotation());
             loaded.EditorToolbar = CleanToolbar(loaded.EditorToolbar);
             loaded.EditorHiddenButtons = (loaded.EditorHiddenButtons ?? [.. DefaultHiddenEditorButtons]).Where(EditorButtonIds.Contains).Distinct().ToList();
             if (ParseKey(loaded.PreviousPictureKey) == null) loaded.PreviousPictureKey = DefaultPreviousKey;
@@ -203,7 +208,7 @@ public sealed class AppSettings
         try { File.WriteAllText(Path, ToJson()); return true; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
-    public AppSettings Copy() { var copy = (AppSettings)MemberwiseClone(); copy.BarButtons = [.. BarButtons]; copy.EditorToolbar = [.. EditorToolbar]; copy.EditorHiddenButtons = [.. EditorHiddenButtons]; return copy; }
+    public AppSettings Copy() { var copy = (AppSettings)MemberwiseClone(); copy.BarButtons = [.. BarButtons]; copy.EditorToolbar = [.. EditorToolbar]; copy.EditorHiddenButtons = [.. EditorHiddenButtons]; copy.SafeProfile = SafeProfile.Copy(); copy.AnnotationProfile = AnnotationProfile.Copy(); return copy; }
 
     // "Ctrl+Shift+PrintScreen" <-> modifiers and key. A shortcut needs Ctrl or Alt, except
     // Print Screen and F1-F24 on their own; Windows-key combinations are reserved by Windows.

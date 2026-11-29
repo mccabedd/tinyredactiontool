@@ -34,4 +34,31 @@ public static class NoFillShape
         a.Rotation = r.Rotation;
         return a;
     }
+
+    // Whether an outline can be filled again (a rectangle, oval or closed polyline, made by Fill None).
+    public static bool CanFill(Annotation a) => a.Kind is AnnotationKind.Rectangle or AnnotationKind.Oval || a.Kind == AnnotationKind.Polyline && a.Closed && a.Points.Count >= 3;
+    // The reverse, while a no-fill shape is still being made: the outline becomes a redaction with template's fill
+    // (effect, colour, strength) and the outline's colour, width and dash as its stroke. It keeps the outline's
+    // identity, creation order and time range. Null when a is not such an outline.
+    public static Region? ToRegion(Annotation a, Region template)
+    {
+        if (!CanFill(a)) return null;
+        var r = new Region
+        {
+            Id = a.Id, Name = template.Name, Effect = template.Effect, Color = template.Color, AutoColor = template.AutoColor, Strength = template.Strength,
+            Aggressive = template.Aggressive, ShowDecorations = template.ShowDecorations, CoverageMargin = template.CoverageMargin,
+            Order = a.Order, Start = a.Start, End = a.End, StrokeColor = a.Color, StrokeWidth = a.Width, StrokeDash = a.Dash
+        };
+        MediaRect bounds;
+        if (a.Kind == AnnotationKind.Polyline)
+        {
+            var x = a.Points.Min(p => p.X); var y = a.Points.Min(p => p.Y);
+            var w = Math.Max(1, a.Points.Max(p => p.X) - x); var h = Math.Max(1, a.Points.Max(p => p.Y) - y);
+            r.Shape = RegionShape.Polygon; r.Polygon = a.Points.Select(p => new MediaPoint((p.X - x) / w, (p.Y - y) / h)).ToList();
+            bounds = new(x, y, w, h);
+        }
+        else { r.Shape = a.Kind == AnnotationKind.Oval ? RegionShape.Oval : RegionShape.Rectangle; r.Rotation = a.Rotation; bounds = a.Box; }
+        r.PutManual(a.Start, bounds);
+        return r;
+    }
 }

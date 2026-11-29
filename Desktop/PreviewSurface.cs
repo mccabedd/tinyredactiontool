@@ -28,6 +28,14 @@ public sealed partial class PreviewSurface : FrameworkElement
     public string DrawingColor { get; set; } = "#000000";
     // 3.2.0 (David): new Solid Fill redactions match the background around them (Settings › Editor sets the start).
     public bool DrawingAutoColor { get; set; }
+    // 3.5.2 (specs/01): the stroke new shapes get (null colour: none), and Fill None, which makes the shape an outline
+    // annotation once drawn (NoFillShapeDrawn; it is drawn as an outline only while it is being dragged out).
+    public string? DrawingStrokeColor { get; set; }
+    public double DrawingStrokeWidth { get; set; } = RedactionProfile.DefaultStrokeWidth;
+    public AnnotationDash DrawingStrokeDash { get; set; }
+    public bool DrawingNoFill { get; set; }
+    public event Action<Region>? NoFillShapeDrawn;
+    private bool OutlineDraft(Region r) => creating && DrawingNoFill && r == Selected;
     internal bool AllowVisualObscuration { get; set; } = true;
     public double Time { get; set; }
     public event Action? BeforeEdit;
@@ -194,7 +202,7 @@ public sealed partial class PreviewSurface : FrameworkElement
         dc.PushClip(new RectangleGeometry(Screen(view)));
         var input = UsePlayer && playbackImage != null ? playbackImage : Image;
         // 3.5.2: a stroke is drawn by the shared renderer too, so the preview has the export's exact pixels.
-        var composed = Project.Regions.Any(r => Active(r) && (r.Effect != RedactionEffect.Opaque || r.HasStroke) && !SeeThrough(r));
+        var composed = Project.Regions.Any(r => Active(r) && (r.Effect != RedactionEffect.Opaque || r.HasStroke) && !SeeThrough(r) && !OutlineDraft(r));
         // Transparent parts of a picture (a freehand capture, 0.22.1) show a checkerboard, as in other editors.
         if (input != null && !UsePlayer && Project.Media is { IsVideo: false }) dc.DrawRectangle(Transparency.Checkerboard, null, mediaRect);
         if (input != null)
@@ -207,7 +215,7 @@ public sealed partial class PreviewSurface : FrameworkElement
                 {
                     // See-through redactions are left out of the preview picture and drawn faintly below.
                     var shown = Project;
-                    if (Project.Regions.Any(SeeThrough)) { shown = ProjectStore.Deserialize(ProjectStore.Serialize(Project)); shown.Regions.RemoveAll(c => Project.Regions.Any(r => r.Id == c.Id && SeeThrough(r))); }
+                    if (Project.Regions.Any(r => SeeThrough(r) || OutlineDraft(r))) { shown = ProjectStore.Deserialize(ProjectStore.Serialize(Project)); shown.Regions.RemoveAll(c => Project.Regions.Any(r => r.Id == c.Id && (SeeThrough(r) || OutlineDraft(r)))); }
                     effectImage = EffectRenderer.Render(input, shown, Time, Timeline); effectInput = input; effectState = state; effectVersion = version;
                 }
                 dc.DrawImage(effectImage, mediaRect);
@@ -217,7 +225,13 @@ public sealed partial class PreviewSurface : FrameworkElement
         foreach (var r in Project.Regions.Where(Active))
         {
             var geometry = ShapeGeometry(r, r.GeometryAt(Math.Clamp(Time, r.Start, r.End)));
-            if (SeeThrough(r))
+            if (OutlineDraft(r))
+            {
+                // A Fill None shape being dragged out: only its outline, as it will be drawn (never a redaction).
+                var ink = new SolidColorBrush((Color)ColorConverter.ConvertFromString(r.StrokeColor ?? "#FF0000"));
+                dc.DrawGeometry(null, new Pen(ink, Math.Max(1, r.StrokeWidth) * scale) { DashStyle = AnnotationRenderer.FlatDash(r.StrokeDash) }, geometry);
+            }
+            else if (SeeThrough(r))
             {
                 // 0.22.0 (David): a box that stays put (no tracking) on a video is see-through while it plays and
                 // while it is selected, so the end of what it should hide can be seen. Export is never affected.
@@ -569,7 +583,10 @@ public sealed partial class PreviewSurface : FrameworkElement
         if (panStart != null) Cursor = Tool == "Pan" ? CustomCursors.OpenHand : null;
         var hadGesture = gesture != null;
         gesture = null; panStart = null; handle = null; pendingCreate = false; ReleaseMouseCapture();
+        var drawnOutline = creating && DrawingNoFill && Selected is { } shape && Project.Regions.Contains(shape) ? shape : null;
         if (editing) { editing = false; Edited?.Invoke(); }
+        creating = false;
+        if (drawnOutline != null) NoFillShapeDrawn?.Invoke(drawnOutline);
         if (hadGesture) GestureEnded?.Invoke();
     }
     // Returns true when a colour was sampled. While live playback is shown the click
@@ -670,6 +687,7 @@ public sealed partial class PreviewSurface : FrameworkElement
         region.Polygon = polygon.Select(p => new MediaPoint((p.X - x) / w, (p.Y - y) / h)).ToList();
         region.PutManual(Time, new(x, y, w, h)); Project.Regions.Add(region); Selected = region; polygon.Clear();
         SelectionChanged?.Invoke(region); Edited?.Invoke(); InvalidateVisual();
+        if (DrawingNoFill) NoFillShapeDrawn?.Invoke(region);
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -682,6 +700,7 @@ public sealed partial class PreviewSurface : FrameworkElement
         Name = $"Region {Project.Regions.Count + 1}", Shape = shape, Start = Time, End = Project.Media?.Duration ?? 0,
         Effect = AllowVisualObscuration ? DrawingEffect : RedactionEffect.Opaque, Strength = DrawingStrength, Aggressive = DrawingAggressive, Color = DrawingColor,
         AutoColor = DrawingAutoColor, // 3.2.0: takes the colour around it (MainWindow.ApplyAutoColour).
+        StrokeColor = DrawingStrokeColor, StrokeWidth = DrawingStrokeColor == null ? 0 : DrawingStrokeWidth, StrokeDash = DrawingStrokeColor == null ? AnnotationDash.Solid : DrawingStrokeDash,
         // Creation order shared with annotations: a later redaction covers earlier annotations.
         Order = AnnotationRules.NextOrder(Project)
     };

@@ -85,7 +85,7 @@ internal static class LayoutSettingsChecks
             check(export.IsEnabled && (string)export.ToolTip == "Save As a New File (Ctrl+Shift+S)", "with followed ranges, Save As is available straight away (no Review step)");
             preview.Selected = region; RefreshWindow();
             check(Find<Border>("RegionPopup").IsVisible && window.FindName("PopupReview") == null, "the redaction popup has no Review button");
-            check(!Find<Button>("PopupFollow").IsVisible && (string)Find<Button>("PopupRedact").Content == "Redact", "on a still image the popup keeps a single Redact button");
+            check(!Find<Button>("PopupFollow").IsVisible && (string)Find<Button>("PopupRedact").Content == "Apply", "on a still image the popup keeps a single Apply button (3.5.2: Apply replaces Redact)");
             preview.Selected = null; preview.Project.Regions.Clear(); RefreshWindow();
 
             // Line / Polyline window.

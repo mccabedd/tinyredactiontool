@@ -50,6 +50,7 @@ public partial class MainWindow
         Settings = settings;
         // 3.2.0 (David): Settings › Editor: the line width and Auto colour new shapes start with.
         Preview.AnnotationStyle.Width = settings.LineWidth; Preview.DrawingAutoColor = settings.AutoRedactionColour;
+        LoadProfiles(settings); // 3.5.2: the Safe and Annotation profiles, read at launch only.
         if (SelectedAnnotation == null && AnnotationWidth != null) { updatingAnnotationUi = true; AnnotationWidth.Value = settings.LineWidth; updatingAnnotationUi = false; }
         UpdateColorControls();
         var vertical = settings.VerticalToolbar; var small = settings.SmallIcons;
@@ -139,7 +140,7 @@ public partial class MainWindow
         var a = SelectedAnnotation;
         var video = Project.Media?.IsVideo == true && Preview.Timeline != null;
         // A text has its own window for editing; on a video it gets this one too, for Begin Here and End Here (3.0.0).
-        if (a is null || a.Kind == AnnotationKind.Text && !video || busy || playing || Preview.UsePlayer || regionGestureActive ||
+        if (a is null || a.Id == pendingOutline || a.Kind == AnnotationKind.Text && !video || busy || playing || Preview.UsePlayer || regionGestureActive ||
             TextEditorPanel.Visibility == Visibility.Visible || !Preview.IsShown(a))
         { LinePopup.Visibility = Visibility.Collapsed; return; }
         LinePopupTitle.Text = KindName(a.Kind);

@@ -20,6 +20,8 @@ internal static class Program
         try
         {
             var output = Path.GetFullPath(args.Length == 0 ? "test-output" : args[0]); Directory.CreateDirectory(output);
+            // 3.5.2: style changes save settings.json, so every run starts from (and writes to) its own settings file.
+            AppSettings.Path = Path.Combine(output, "checks-settings.json"); if (File.Exists(AppSettings.Path)) File.Delete(AppSettings.Path);
             if (args.Contains("--scene-change-only")) { SynchronizationContext.SetSynchronizationContext(null); await MovingTextChecks.Run(Path.GetFullPath(args[1]), Check, true); return 0; }
             if (args.Contains("--moving-playback-only")) { SynchronizationContext.SetSynchronizationContext(null); await MovingTextChecks.Playback(Path.GetFullPath(args[1]), Check); return 0; }
             if (args.Contains("--moving-text-only")) { SynchronizationContext.SetSynchronizationContext(null); await MovingTextChecks.Run(Path.GetFullPath(args[1]), Check); return 0; }

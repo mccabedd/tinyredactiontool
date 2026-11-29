@@ -461,12 +461,12 @@ public partial class MainWindow : Window
         if (Preview.Selected is { Effect: RedactionEffect.Opaque } region && Project.Regions.Contains(region))
         {
             if (region.Color != colour || region.AutoColor) { history.Checkpoint(Project); region.Color = colour; region.AutoColor = false; }
-            Preview.DrawingColor = colour; Preview.DrawingAutoColor = false; Refresh();
+            Preview.DrawingColor = colour; Preview.DrawingAutoColor = false; StoreProfile(); Refresh();
             Status.Text = $"{verb} {colour} · applied to {region.Name}. Undo restores the previous colour.";
         }
         else
         {
-            Preview.DrawingColor = colour; Preview.DrawingAutoColor = false; UpdateColorControls();
+            Preview.DrawingColor = colour; Preview.DrawingAutoColor = false; StoreProfile(); UpdateColorControls(); UpdateStyleControls();
             Status.Text = $"{verb} {colour} · used for new Solid Fill redactions.";
         }
     }
@@ -528,9 +528,12 @@ public partial class MainWindow : Window
         if (playing || Preview.UsePlayer || seekWork != null) { Refresh(); return; }
         var effect = (RedactionEffect)Math.Max(0, EffectChoice.SelectedIndex);
         if (policy.DisableVisualObscuration && effect != RedactionEffect.Opaque) { Refresh(); return; }
+        // 3.5.2: choosing a fill effect for new shapes ends Fill None.
+        if (effect != Preview.DrawingEffect) Preview.DrawingNoFill = false;
         Preview.DrawingEffect = effect; Preview.DrawingAggressive = EffectMode.SelectedIndex == 1; Preview.DrawingStrength = (int)Math.Round(EffectStrength.Value);
         if (Preview.Selected is { } region)
         { history.Checkpoint(Project); region.Effect = effect; region.Aggressive = Preview.DrawingAggressive; region.Strength = Preview.DrawingStrength; }
+        StoreProfile(); // 3.5.2: kept in the active profile.
         Refresh();
     }
     private async void SelectEffectTool(object sender, RoutedEventArgs e)
@@ -540,6 +543,9 @@ public partial class MainWindow : Window
         { Pause(); await SeekExact(Time); if (Preview.UsePlayer || seekWork != null) return; }
         var effect = Enum.Parse<RedactionEffect>((string)((Button)sender).Tag);
         if (policy.DisableVisualObscuration && effect != RedactionEffect.Opaque) return;
+        // 3.5.2: on an outline just made with Fill None, the effect fills it (one Undo step).
+        if (PendingOutline is { } outline) { FillOutline(outline, effect); return; }
+        Preview.DrawingNoFill = false; // the toolbar tools always give a fill (D3)
         updating = true; EffectChoice.SelectedIndex = (int)effect; updating = false;
         ChangeEffect();
         if (Preview.DrawingEffect != effect) return;
@@ -551,7 +557,7 @@ public partial class MainWindow : Window
     {
         foreach (var button in new[] { OpaqueTool, BlurTool, PixelateTool, PopupOpaque, PopupBlur, PopupPixelate })
         {
-            var selected = (string)button.Tag == Preview.DrawingEffect.ToString();
+            var selected = (string)button.Tag == Preview.DrawingEffect.ToString() && !(PendingOutline != null && button.Name.StartsWith("Popup", StringComparison.Ordinal));
             button.SetResourceReference(BackgroundProperty, selected ? "ToolSelected" : "Surface");
             button.SetResourceReference(ForegroundProperty, selected ? "ToolSelectedText" : "Foreground");
         }

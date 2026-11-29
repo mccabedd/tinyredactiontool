@@ -19,15 +19,22 @@ public partial class MainWindow
         Preview.GestureEnded += () => { regionGestureActive = false; PositionRegionPopup(); };
         Preview.ViewportChanged += PositionRegionPopup;
         Preview.SizeChanged += (_, _) => PositionRegionPopup();
+        InitializeRedactionStyle();
     }
     internal void PositionRegionPopup()
     {
         if (RegionPopup == null) return;
         PositionLinePopup(); PositionCropPopup();
         var region = Preview.Selected;
+        // 3.5.2: an outline just made with Fill None keeps this window while it stays selected.
+        if (SelectedAnnotation?.Id != pendingOutline) pendingOutline = null;
+        var outline = PendingOutline;
+        if (outline != null && !busy && !playing && !Preview.UsePlayer && !regionGestureActive && TextEditorPanel.Visibility != Visibility.Visible && Preview.IsShown(outline) && Project.Media != null)
+        { ShowOutlinePopup(outline); return; }
         if (region == null || !Project.Regions.Contains(region) || busy || playing || Preview.UsePlayer || regionGestureActive ||
             TextEditorPanel.Visibility == Visibility.Visible || !Preview.IsShown(region) || Project.Media == null)
         { RegionPopup.Visibility = Visibility.Collapsed; return; }
+        UpdateStyleControls();
         var opaque = region.Effect == Core.RedactionEffect.Opaque;
         PopupColorOption.Visibility = opaque ? Visibility.Visible : Visibility.Collapsed;
         PopupStrengthOption.Visibility = opaque ? Visibility.Collapsed : Visibility.Visible;
@@ -45,7 +52,7 @@ public partial class MainWindow
             ? "Keep the Box in One Place Instead of Tracking"
             : "Nothing to track: this is the last frame of the redaction.";
         var tracking = TrackingChosen;
-        PopupRedact.Content = !video ? "Redact" : followed || !atStart ? "Done" : "Start Redaction";
+        PopupRedact.Content = !video ? "Apply" : followed || !atStart ? "Done" : "Start Redaction";
         PopupRedact.ToolTip = !video ? "Accept This Redaction" :
             followed || !atStart ? "Accept This Redaction" :
             tracking ? "Start Here and Track the Subject" :
@@ -56,7 +63,21 @@ public partial class MainWindow
         PopupFollow.ToolTip = PopupFollow.IsEnabled ? "Track Again from This Frame" : "Nothing to track: this is the redaction's last frame.";
         RegionPopup.Visibility = Visibility.Visible;
         RegionPopup.UpdateLayout();
-        var bounds = Preview.RegionScreenBounds(region);
+        PlaceRegionPopup(Preview.RegionScreenBounds(region));
+    }
+    // The pending outline (3.5.2): fill, stroke, profile, Delete and Apply; no colour, strength or video options.
+    private void ShowOutlinePopup(Core.Annotation outline)
+    {
+        UpdateStyleControls();
+        PopupColorOption.Visibility = Visibility.Collapsed; PopupStrengthOption.Visibility = Visibility.Collapsed;
+        PopupTrack.Visibility = Visibility.Collapsed; PopupStop.Visibility = Visibility.Collapsed; PopupFollow.Visibility = Visibility.Collapsed;
+        PopupRedact.Content = "Apply"; PopupRedact.ToolTip = "Keep This Outline (an Annotation, Not a Redaction)";
+        RegionPopup.Visibility = Visibility.Visible;
+        RegionPopup.UpdateLayout();
+        PlaceRegionPopup(Preview.ScreenRect(outline.Bounds()));
+    }
+    private void PlaceRegionPopup(Rect bounds)
+    {
         var width = RegionPopup.ActualWidth; var height = RegionPopup.ActualHeight;
         var layerWidth = TextEditorLayer.ActualWidth; var layerHeight = TextEditorLayer.ActualHeight;
         // Below the shape; above it when there is no room; otherwise inside the bottom edge.
@@ -73,7 +94,10 @@ public partial class MainWindow
     // Start Redaction runs the tracking unless Enable Manual Redaction is ticked.
     private async void AcceptRegion(object sender, RoutedEventArgs e)
     {
-        if (busy || Preview.Selected == null) return;
+        if (busy) return;
+        if (PendingOutline != null)
+        { pendingOutline = null; Preview.SelectAnnotation(null); Refresh(); Status.Text = "Outline applied. It is an annotation, not a redaction: it hides nothing."; return; }
+        if (Preview.Selected == null) return;
         if (TrackingChosen) { await FollowSelectedSubject(); return; }
         var started = (string)PopupRedact.Content == "Start Redaction";
         Preview.Selected = null; Refresh();
