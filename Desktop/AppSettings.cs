@@ -172,6 +172,20 @@ public sealed class AppSettings
     public string OcrLanguage { get; set; } = AutomaticOcrLanguage;
     public bool OcrCopyText { get; set; } = true;
     public bool OcrEnlargeSmallText { get; set; } = true;
+    // 3.6.0 (specs/03 M3) Settings › Translation. Offline is the default provider; online providers need the network
+    // switch, which starts off. Review before sending starts on. API keys are never here (CredentialStore).
+    public string TranslationProvider { get; set; } = Translation.ProviderIds.Offline;
+    public bool TranslationNetworkEnabled { get; set; }
+    public bool TranslationReviewBeforeSend { get; set; } = true;
+    public bool TranslationCopyText { get; set; } = true;
+    public string TranslationSource { get; set; } = Translation.TranslationLanguages.Automatic;
+    public string TranslationTarget { get; set; } = "en";
+    public string? LibreTranslateEndpoint { get; set; }
+    public string? OpenAiEndpoint { get; set; }
+    public string? OpenAiModel { get; set; }
+    public bool TranslationAllowLoopbackHttp { get; set; }
+    // Settings › Components: a local folder of the user's choosing for optional components (null: the usual place).
+    public string? ComponentFolder { get; set; }
 
     internal static string Path { get; set; } = System.IO.Path.Combine(ProgramFolder, "settings.json");
     // The folder people see the program in. A standalone .exe unpacks itself to a temporary folder
@@ -220,6 +234,11 @@ public sealed class AppSettings
             }
             loaded.KnownBarButtons = [.. BarButtonIds];
             if (!Ocr.OcrLanguages.IsValidSetting(loaded.OcrLanguage)) loaded.OcrLanguage = AutomaticOcrLanguage;
+            if (!Translation.ProviderIds.All.Contains(loaded.TranslationProvider)) loaded.TranslationProvider = Translation.ProviderIds.Offline;
+            if (!Translation.TranslationLanguages.IsSource(loaded.TranslationSource)) loaded.TranslationSource = Translation.TranslationLanguages.Automatic;
+            if (!Translation.TranslationLanguages.IsTarget(loaded.TranslationTarget)) loaded.TranslationTarget = "en";
+            if (loaded.OpenAiModel is { Length: > 200 }) loaded.OpenAiModel = null;
+            foreach (var text in new[] { loaded.LibreTranslateEndpoint, loaded.OpenAiEndpoint, loaded.ComponentFolder }) if (text is { Length: > 2048 }) { loaded.LibreTranslateEndpoint = loaded.OpenAiEndpoint = loaded.ComponentFolder = null; break; }
             loaded.StripWidth = Math.Clamp(loaded.StripWidth, MinStripWidth, MaxStripWidth);
             loaded.StripPositionPercent = Math.Clamp(loaded.StripPositionPercent, 0, 100);
             if (loaded.BarShortcut is not "" && ParseShortcut(loaded.BarShortcut) == null) loaded.BarShortcut = DefaultBarShortcut;

@@ -23,3 +23,4 @@ release/
 dependencies/tessdata/
 dependencies/vc143-crt/
 ocr-runtime/
+.models-dev/

@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using TinyRedaction.Core;
+using TinyRedaction.Desktop.Translation;
 
 namespace TinyRedaction.Desktop;
 
@@ -23,6 +24,7 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         ShowOcrSettings(current, policy ?? new ManagedPolicy());
+        ShowTranslationSettings(current, policy ?? new ManagedPolicy());
         // 0.24.1 (David: settings cut off out of reach): a tab taller than the window scrolls instead (the Toolbar tab's
         // list scrolls itself).
         foreach (var tab in Tabs.Items.OfType<TabItem>())
@@ -291,6 +293,7 @@ public partial class SettingsWindow : Window
         if (OcrCopyBox.IsEnabled) Result.OcrCopyText = OcrCopyBox.IsChecked == true; // Under policy the user's own choice is kept.
         Result.OcrEnlargeSmallText = OcrEnlargeBox.IsChecked == true;
         Result.StripWidth = (int)Math.Round(StripWidthSlider.Value);
+        CollectTranslation();
         return Result;
     }
     private void Accept(object sender, RoutedEventArgs e) { Collect(); DialogResult = true; }
@@ -318,6 +321,197 @@ public partial class SettingsWindow : Window
         if (notes.Count > 0) { OcrPolicyNote.Text = string.Join(" ", notes); OcrPolicyNote.Visibility = Visibility.Visible; }
     }
 
+    // ---- 3.6.0 (specs/03 M3): the Translation and Components tabs. ----
+    private ManagedPolicy settingsPolicy = new();
+    private CancellationTokenSource? componentDownload;
+    internal Func<TranslationModel, bool>? ConfirmComponentInstall { get; set; } // Checks answer without the dialog.
+    private string ChosenProvider => TranslationProviderChoice.SelectedItem is ComboBoxItem { Tag: string id } ? id : ProviderIds.Offline;
+    private readonly Dictionary<string, string> endpoints = [];
+    private string shownProvider = ProviderIds.Offline;
+    private bool translationShown;
+    private void ShowTranslationSettings(AppSettings current, ManagedPolicy policy)
+    {
+        settingsPolicy = policy;
+        foreach (var id in ProviderIds.All) TranslationProviderChoice.Items.Add(new ComboBoxItem { Content = ProviderIds.Name(id), Tag = id });
+        TranslationProviderChoice.SelectedItem = TranslationProviderChoice.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == current.TranslationProvider) ?? TranslationProviderChoice.Items[0];
+        TranslationSourceChoice.Items.Add(new ComboBoxItem { Content = "Automatic", Tag = TranslationLanguages.Automatic });
+        foreach (var (code, name) in TranslationLanguages.All)
+        {
+            TranslationSourceChoice.Items.Add(new ComboBoxItem { Content = name, Tag = code });
+            TranslationTargetChoice.Items.Add(new ComboBoxItem { Content = name, Tag = code });
+        }
+        TranslationSourceChoice.SelectedItem = TranslationSourceChoice.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == current.TranslationSource) ?? TranslationSourceChoice.Items[0];
+        TranslationTargetChoice.SelectedItem = TranslationTargetChoice.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == current.TranslationTarget) ?? TranslationTargetChoice.Items[0];
+        TranslationNetworkBox.IsChecked = current.TranslationNetworkEnabled && !policy.DisableOnlineTranslation && !policy.DisableTranslation;
+        TranslationNetworkBox.IsEnabled = !policy.DisableOnlineTranslation && !policy.DisableTranslation;
+        TranslationReviewBox.IsChecked = current.TranslationReviewBeforeSend;
+        TranslationCopyBox.IsChecked = current.TranslationCopyText && !policy.DisableAutomaticOcrClipboard;
+        TranslationCopyBox.IsEnabled = !policy.DisableAutomaticOcrClipboard;
+        TranslationLoopbackBox.IsChecked = current.TranslationAllowLoopbackHttp;
+        endpoints[ProviderIds.LibreTranslate] = current.LibreTranslateEndpoint ?? "";
+        endpoints[ProviderIds.OpenAi] = current.OpenAiEndpoint ?? "";
+        TranslationModelBox.Text = current.OpenAiModel ?? "";
+        shownProvider = ChosenProvider; translationShown = true; ShowProviderDetails();
+        var notes = new List<string>();
+        if (policy.DisableTranslation) notes.Add(TranslationAuthorization.Blocked);
+        else if (policy.DisableOnlineTranslation) notes.Add(TranslationAuthorization.OnlineBlocked);
+        if (policy.DisableAutomaticOcrClipboard) notes.Add("Your organisation's policy stops TRT copying translations to the clipboard automatically.");
+        if (notes.Count > 0) { TranslationPolicyNote.Text = string.Join(" ", notes); TranslationPolicyNote.Visibility = Visibility.Visible; }
+        ComponentFolderBox.Text = current.ComponentFolder ?? "";
+        ComponentFolderBox.LostFocus += (_, _) => ShowComponents();
+        if (policy.DisableExternalModelDownloads) { ComponentsPolicyNote.Text = TranslationAuthorization.DownloadsBlocked; ComponentsPolicyNote.Visibility = Visibility.Visible; }
+        ShowComponents();
+    }
+    private void TranslationProviderChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!translationShown) return;
+        endpoints[shownProvider] = TranslationEndpointBox.Text.Trim();
+        shownProvider = ChosenProvider; ShowProviderDetails();
+    }
+    private void TranslationNetworkChanged(object sender, RoutedEventArgs e) => ShowProviderDetails();
+    // Shows only what the chosen service uses, and says plainly where the text goes.
+    private void ShowProviderDetails()
+    {
+        var id = ChosenProvider;
+        var online = id != ProviderIds.Offline;
+        var hasEndpoint = id is ProviderIds.LibreTranslate or ProviderIds.OpenAi;
+        var hasKey = id is ProviderIds.GoogleCloud or ProviderIds.LibreTranslate or ProviderIds.OpenAi;
+        TranslationServiceHeading.Visibility = online && id != ProviderIds.GoogleFree ? Visibility.Visible : Visibility.Collapsed;
+        TranslationEndpointRow.Visibility = TranslationLoopbackBox.Visibility = hasEndpoint ? Visibility.Visible : Visibility.Collapsed;
+        TranslationModelRow.Visibility = id == ProviderIds.OpenAi ? Visibility.Visible : Visibility.Collapsed;
+        TranslationKeyRow.Visibility = TranslationKeyStatus.Visibility = hasKey ? Visibility.Visible : Visibility.Collapsed;
+        TranslationEndpointBox.Text = endpoints.TryGetValue(id, out var endpoint) ? endpoint : "";
+        TranslationKeyBox.Password = "";
+        ShowKeyStatus();
+        TranslationTestResult.Text = "";
+        TranslationDisclosure.Text = id switch
+        {
+            ProviderIds.Offline => "Offline: the text is translated on this PC with the installed models (see the Components tab). Nothing is sent anywhere.",
+            ProviderIds.GoogleFree => "Google Translate (unofficial, free): the text is sent to translate.googleapis.com. This is not an official Google service for apps; it may stop working or limit you without warning, and Google's terms apply.",
+            ProviderIds.GoogleCloud => "Google Cloud Translation: the text is sent to translation.googleapis.com with your key, under your Google Cloud account and its terms and charges.",
+            ProviderIds.LibreTranslate => "LibreTranslate: the text is sent to the server address above. Use a server you trust, ideally your own.",
+            _ => "OpenAI-Compatible: the text is sent to the server address above, for the model named. Use a server you trust; a server on this PC keeps the text here.",
+        } + (online ? " Only the text is sent, never the picture, and TRT keeps no copy." : "");
+        if (online && TranslationNetworkBox.IsChecked != true) TranslationDisclosure.Text += " Internet translation is off, so this service won't be used until you allow it above.";
+        TranslationTestButton.IsEnabled = !settingsPolicy.DisableTranslation && (!online || TranslationNetworkBox.IsChecked == true);
+    }
+    private void ShowKeyStatus()
+    {
+        var id = ChosenProvider;
+        bool has; try { has = CredentialStore.Has(id); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { has = false; }
+        TranslationKeyStatus.Text = has ? "A key is saved for this service, encrypted for your Windows account. It isn't shown again." : id == ProviderIds.GoogleCloud ? "No key is saved. Google Cloud needs one." : "No key is saved. It is optional for this service.";
+        TranslationKeyRemove.IsEnabled = has;
+        TranslationKeySave.Content = has ? "Replace Key" : "Save Key";
+    }
+    private void SaveTranslationKey(object sender, RoutedEventArgs e)
+    {
+        var key = TranslationKeyBox.Password.Trim();
+        TranslationKeyBox.Password = "";
+        if (key.Length == 0) { TranslationKeyStatus.Text = "Type or paste the key first."; return; }
+        try { CredentialStore.Save(ChosenProvider, key); ShowKeyStatus(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception) { TranslationKeyStatus.Text = "Couldn't save the key: " + ex.Message; }
+    }
+    private void RemoveTranslationKey(object sender, RoutedEventArgs e)
+    {
+        try { CredentialStore.Remove(ChosenProvider); ShowKeyStatus(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { TranslationKeyStatus.Text = "Couldn't remove the key: " + ex.Message; }
+    }
+    private void CollectTranslation()
+    {
+        endpoints[shownProvider] = TranslationEndpointBox.Text.Trim();
+        Result.TranslationProvider = ChosenProvider;
+        if (TranslationNetworkBox.IsEnabled) Result.TranslationNetworkEnabled = TranslationNetworkBox.IsChecked == true;
+        if (TranslationSourceChoice.SelectedItem is ComboBoxItem { Tag: string source }) Result.TranslationSource = source;
+        if (TranslationTargetChoice.SelectedItem is ComboBoxItem { Tag: string target }) Result.TranslationTarget = target;
+        Result.TranslationReviewBeforeSend = TranslationReviewBox.IsChecked == true;
+        if (TranslationCopyBox.IsEnabled) Result.TranslationCopyText = TranslationCopyBox.IsChecked == true;
+        Result.TranslationAllowLoopbackHttp = TranslationLoopbackBox.IsChecked == true;
+        Result.LibreTranslateEndpoint = Blank(endpoints.GetValueOrDefault(ProviderIds.LibreTranslate));
+        Result.OpenAiEndpoint = Blank(endpoints.GetValueOrDefault(ProviderIds.OpenAi));
+        Result.OpenAiModel = Blank(TranslationModelBox.Text.Trim());
+        Result.ComponentFolder = Blank(ComponentFolderBox.Text.Trim());
+        static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s;
+    }
+    private async void TestTranslation(object sender, RoutedEventArgs e)
+    {
+        var settings = Collect().Copy();
+        TranslationTestButton.IsEnabled = false;
+        string message;
+        try
+        {
+            TranslationTestResult.Text = "Testing…";
+            using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+            message = await TranslationService.TestAsync(settingsPolicy, settings, cancel.Token);
+        }
+        catch (OperationCanceledException) { message = "The test took too long and was stopped."; }
+        catch (Exception ex) when (ex is TranslationException or UnauthorizedAccessException or IOException) { message = ex.Message; }
+        ShowProviderDetails();
+        TranslationTestResult.Text = message;
+    }
+
+    private sealed record ComponentRow(TranslationModel Model, bool Installed)
+    {
+        public override string ToString() => $"{Model.Title} · {Model.Size / 1_000_000:N0} MB · {Model.Licence} · {(Installed ? "Installed" : "Not Installed")}";
+    }
+    private ComponentStore.Location ComponentLocation()
+    {
+        var custom = ComponentFolderBox.Text.Trim();
+        return ComponentStore.Resolve(custom.Length == 0 ? null : custom);
+    }
+    private void ShowComponents()
+    {
+        var location = ComponentLocation();
+        ComponentsLocation.Text = $"Where: {location.Kind}, {location.Path}." + (location.Problem is { } problem ? " " + problem : "");
+        var selected = (ComponentList.SelectedItem as ComponentRow)?.Model.Id;
+        ComponentList.Items.Clear();
+        foreach (var model in TranslationCatalog.Models)
+        {
+            bool installed; try { installed = ComponentStore.IsInstalled(location.Path, model); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { installed = false; }
+            var row = new ComponentRow(model, installed);
+            ComponentList.Items.Add(row);
+            if (model.Id == selected) ComponentList.SelectedItem = row;
+        }
+        ComponentSelected(this, null);
+    }
+    private void ComponentSelected(object sender, SelectionChangedEventArgs? e)
+    {
+        var row = ComponentList.SelectedItem as ComponentRow;
+        var busy = componentDownload != null;
+        ComponentInstallButton.IsEnabled = row is { Installed: false } && !busy && !settingsPolicy.DisableExternalModelDownloads;
+        ComponentRemoveButton.IsEnabled = row is { Installed: true } && !busy;
+        ComponentCancelButton.IsEnabled = busy;
+    }
+    private void InstallComponent(object sender, RoutedEventArgs e) { if (ComponentList.SelectedItem is ComponentRow row) _ = InstallComponentAsync(row.Model); }
+    internal async Task InstallComponentAsync(TranslationModel model)
+    {
+        if (componentDownload != null) return;
+        var ok = ConfirmComponentInstall?.Invoke(model) ?? MessageBox.Show(this,
+            $"Download the {model.Title} translation model?\n\nAbout {model.Size / 1_000_000:N0} MB from Hugging Face ({model.Repository}), licence {model.Licence}. TRT checks every file against its pinned SHA-256 hash and keeps nothing that doesn't match.\n\nTRT connects only to download the model; nothing about you or your pictures is sent.",
+            "Install Component", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
+        if (!ok) return;
+        var root = ComponentLocation().Path;
+        componentDownload = new CancellationTokenSource();
+        ComponentProgress.Value = 0; ComponentProgress.Visibility = Visibility.Visible;
+        ComponentStatus.Text = $"Downloading the {model.Title} model…";
+        ComponentSelected(this, null);
+        try
+        {
+            await new ComponentInstaller(TranslationService.TestHandler).InstallAsync(root, model, settingsPolicy, new Progress<double>(v => ComponentProgress.Value = v), componentDownload.Token);
+            ComponentStatus.Text = $"The {model.Title} model is installed.";
+        }
+        catch (OperationCanceledException) { ComponentStatus.Text = "The download was cancelled. Nothing was kept."; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Net.Http.HttpRequestException) { ComponentStatus.Text = "The model couldn't be installed: " + ex.Message; }
+        finally { componentDownload.Dispose(); componentDownload = null; ComponentProgress.Visibility = Visibility.Collapsed; ShowComponents(); }
+    }
+    private void CancelComponent(object sender, RoutedEventArgs e) => componentDownload?.Cancel();
+    private void RemoveComponent(object sender, RoutedEventArgs e)
+    {
+        if (ComponentList.SelectedItem is not ComponentRow { Installed: true } row) return;
+        try { OfflineEngine.Sweep(all: true); ComponentStore.Remove(ComponentLocation().Path, row.Model); ComponentStatus.Text = $"The {row.Model.Title} model was removed."; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ComponentStatus.Text = "The model couldn't be removed: " + ex.Message; }
+        ShowComponents();
+    }
+    protected override void OnClosed(EventArgs e) { componentDownload?.Cancel(); base.OnClosed(e); }
 
     // ---- Export / import (0.22.0, David): the settings as a .json file. The Windows startup entry, the
     // right-click menu and the theme are not in it (they belong to this PC's Windows user). ----

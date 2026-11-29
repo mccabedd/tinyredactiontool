@@ -9,10 +9,10 @@ Last updated: 29 November 2026.
 | Item | State |
 |---|---|
 | Latest published release | **3.5.3: scrolling capture rebuilt** (tag `v3.5.3`, the release commit, GitHub release "Latest"). Owner approved publication on 29 November 2026 after the fourth candidate. Candidates 1 to 3 had a freeze (dfa34ef), file-list clipping (eef5e11, 9143b6a) and animated web pages (27c7252) fixed |
-| Version in development | **3.6.0: OCR and Grab & Translate.** Approved to start 29 November 2026. M1 (engine and packaging) and M2 (OCR UX and output) done; version number now 3.6.0 |
+| Version in development | **3.6.0: OCR and Grab & Translate.** Approved to start 29 November 2026. M1 (engine and packaging), M2 (OCR UX and output) and M3 (translation providers and components) done; version number now 3.6.0 |
 | Release candidate | None (3.5.3 published) |
 | Waiting on | Nothing (licence texts downloaded with permission and shipped) |
-| Next | M3 (providers), M4 (reconstruction), M5 (acceptance) |
+| Next | M4 (Grab & Translate reconstruction), M5 (acceptance) |
 
 ## Roadmap (spec package `Instructions/package`, not committed)
 
@@ -65,6 +65,12 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 
 ## Log
 
+- **29 Nov 2026**: M3 done (translation providers and components), local commit. Made overnight under the owner's standing instruction to take the recommended option; for the owner to review:
+  - **Offline engine (auto-decided, recommended option):** TRT runs OPUS-MT (Marian) models with its own C# inference code (`Desktop/Translation/Marian.cs`: safetensors reader, SentencePiece tokenizer from `source.spm`/`target.spm`, encoder-decoder transformer, greedy decoding, sentence by sentence). No ONNX Runtime, CTranslate2, Python or GPU, so no new native dependency or licence. Pairs without a direct model pivot through English. Measured on the real is-en model (T02): load about 1.1 s, three short translations about 3.1 s, correct output ("Góðan daginn." gives "Good morning.").
+  - **Catalogue:** 19 Helsinki-NLP models (Apache-2.0 per their Hugging Face cards), pinned to commits with SHA-256 per file, embedded from `dependencies/translation-catalog.json`. **Left out, for the owner:** en-de, ru-en and zh-en (no licence on the card); fr-en (different file layout); en-zh (no safetensors); no-en and pt-en (repository refused access, 401). So German, Russian and Chinese work only one way, French only from English, Norwegian and Portuguese not offline.
+  - Online providers: Google (free, unofficial), Google Cloud (key), LibreTranslate, OpenAI-compatible. HTTPS only (HTTP to loopback by opt-in), no redirects, no cookies, size and time limits, retries only for 408/429/5xx, errors never include text, key or server text. Network off by default; policy DisableTranslation, DisableOnlineTranslation and DisableExternalModelDownloads are checked before any request. Keys in DPAPI files per provider, never in settings.
+  - Settings: new Translation and Components tabs. Help has a "Translation and components" section; THIRD-PARTY.md lists OPUS-MT.
+  - Checks: `Release360M3Checks` (fake server for every provider, installer with fake Hugging Face, policy, keys, UI, T02 on the real model when it is in `.models-dev`, which is gitignored). `--release-360-only` 160 passed. Full suite NOT RUN at this step (planned at M5).
 - **29 Nov 2026**: owner chose Title Case for the OCR tooltip: now "OCR: Capture Text from a Selection" on the capture bar and the toolbar; the Release027 exemption is removed. `--release-360-only` 58 passed; the full suite was not rerun for this wording change (owner's call).
 - **29 Nov 2026**: M2 done (OCR UX and output), local commit. OCR button on the capture bar after Screen Recorder and on the editor toolbar before Crop (tooltip "OCR: Capture text from a selection"). Both read frozen pixels only: the screen frozen before the selection, or the editor's composited picture (redactions, annotations, crop; the paused video frame) frozen when the selection is made, made stale by any change. Confirm/Cancel and the language under the selection; Esc cancels; progress with Cancel. Result: a new tab, white picture, black 16 DIP (12 pt) editable text, split into items of at most 10,000 characters with nothing cut; uncertain words shaded; plain text copied unless Settings › OCR or `disableAutomaticOcrClipboard` says no; cancel, failure and an empty result change neither tabs nor clipboard. Managed policy schema 2 adds `disableOcr`, `disableTranslation`, `disableOnlineTranslation`, `disableAutomaticOcrClipboard`, `disableExternalModelDownloads` (fail closed; schema 1 refuses them). Help has an OCR section and the Windows clipboard history/sync disclosure. 58 checks in `--release-360-only`; full suite 2123 passed. Flagged to owner: the spec's sentence-case tooltip conflicts with the Title Case house rule (Release027Checks exempts that exact string). NOT RUN: a hand test of the live capture-bar path with a real drag; cancelling mid-recognition (Cancel abandons the engine run, it does not stop it); the language box in the capture screen interactively; repackaging.
 

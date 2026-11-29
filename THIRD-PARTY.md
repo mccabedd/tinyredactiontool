@@ -47,6 +47,10 @@ From 3.6.0, the released `.exe` is distributed under **GPL-3.0-or-later** (owner
 - The full licence texts travel with the program in its `licenses` folder (and in this repository's `licenses/`): GPL-3.0 (https://www.gnu.org/licenses/gpl-3.0.txt), Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0.txt), Leptonica (leptonica-license.txt at tag 1.82.0), zlib (LICENSE at v1.2.13), libpng (LICENSE at v1.6.37), libjpeg-turbo (LICENSE.md and README.ijg at 2.1.4), libtiff (COPYRIGHT at v4.4.0).
 - Tesseract's network code is only its ScrollView debugging viewer, which is off unless a debugging setting turns it on; TRT never does.
 
+## OPUS-MT translation models (3.6.0: optional, downloaded, not included)
+
+Offline translation uses OPUS-MT models by the Language Technology Research Group at the University of Helsinki (Helsinki-NLP), Apache License 2.0 (`licenses/Apache-2.0.txt`). They are not in the .exe: the user installs each one in Settings > Components, from huggingface.co/Helsinki-NLP, pinned to a commit and checked against the SHA-256 hashes in `dependencies/translation-catalog.json` (made by `tools/Make-TranslationCatalog.py`). TRT runs them with its own C# code (no ONNX, Python or GPU). Only models whose Hugging Face card states Apache-2.0 are listed.
+
 ## Tracking
 
 The appearance matcher is TRT's own implementation of standard zero-mean normalised correlation with a local scale and position search. It does not link or ship OpenCV or any model.

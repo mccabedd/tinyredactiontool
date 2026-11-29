@@ -116,6 +116,7 @@
  <a href="#scrolling">Scrolling capture</a>
  <a href="#recorder">Recording the screen</a>
  <a href="#ocr">Reading text from the screen or a picture (OCR)</a>
+ <a href="#translation">Translation and components</a>
  <a href="#ruler">The screen ruler</a>
  <strong>More</strong>
  <a href="#privacy">Privacy and Remove History</a>
@@ -475,11 +476,28 @@
 <h3>The clipboard</h3>
 <p>Unless you turn it off in <span class="ui">Settings › OCR</span> (or your organisation does), the text read is also copied to the clipboard as plain text. Nothing is copied if you cancel or nothing is found. <b>If Windows clipboard history or "Sync across your devices" is on</b>, Windows keeps what is copied in its history and may send it to your other devices; TRT can't stop that. Turn off copying in Settings › OCR, or those Windows features (Windows Settings › System › Clipboard), when the text is private.</p>
 
+<h2 id="translation">Translation and components</h2>
+<p>TRT can translate the text it reads. Choose how in <span class="ui">Settings › Translation</span>:</p>
+<table>
+ <tr><th>Service</th><th>What happens to your text</th></tr>
+ <tr><td>Offline (on This PC)</td><td>The default. Translated on your computer by a model you install once in <span class="ui">Settings › Components</span>. Nothing is sent anywhere. Pairs without a direct model go through English when both models are installed (for example Icelandic → English → French).</td></tr>
+ <tr><td>Google Translate (Free, Unofficial)</td><td>Sent to Google's free web address. It needs no key, but Google may limit or change it at any time.</td></tr>
+ <tr><td>Google Cloud Translation (Your Key)</td><td>Sent to Google Cloud with your own API key, under your Google Cloud account's terms.</td></tr>
+ <tr><td>LibreTranslate Server</td><td>Sent to the LibreTranslate server whose address you enter (your own, or a public one), with a key if it needs one.</td></tr>
+ <tr><td>OpenAI-Compatible Server</td><td>Sent to the server whose address and model you enter: a service such as OpenAI, or a program on your own computer such as Ollama or LM Studio. TRT asks it only to translate and uses the answer only if it matches exactly.</td></tr>
+</table>
+<p><b>Nothing goes online unless you say so.</b> A service on the internet is used only when you choose it <i>and</i> tick <span class="ui">Allow Translation Services on the Internet</span>. With <span class="ui">Show Me the Text Before It Is Translated</span> ticked (the default), you see exactly which text will be sent, and where, before anything leaves your computer. Only the text is sent, never the picture. TRT talks to services over HTTPS only; plain HTTP is allowed only to a server on your own computer, and only if you tick <span class="ui">Allow Plain HTTP to a Server on This PC</span>. <span class="ui">Test Connection</span> sends just the words "Good morning".</p>
+<p><b>Keys</b> are kept encrypted for your Windows account (not in TRT's settings file, and not in a saved settings file). <span class="ui">Remove Key</span> deletes one.</p>
+<h3>Components: offline translation models</h3>
+<p><span class="ui">Settings › Components</span> lists the models TRT can install, one per direction (for example Icelandic to English), each about 300 MB. Choose one and click <span class="ui">Install</span>. TRT downloads it from Hugging Face, checks every file against the fingerprint built into TRT, and only then puts it in place; if anything doesn't match, or you click <span class="ui">Cancel Download</span>, nothing is kept and any copy you already had stays as it was. <span class="ui">Remove</span> deletes a model. The models are OPUS-MT models by the University of Helsinki (Apache License 2.0).</p>
+<p>The tab says where models are kept: in a <span class="ui">components</span> folder beside TRT when you run TRT from a folder you can write to (portable use), otherwise in your Windows profile (Local AppData). You can choose another folder on this computer; network folders can't be used.</p>
+<p>If your organisation manages TRT, it can turn off translation, online translation, or model downloads; Settings then says so.</p>
+
 <h2 id="ruler">The screen ruler</h2>
 <p><span class="ui">Screen Ruler</span> (in the capture bar's menu) puts a ruler on the screen to measure things in pixels. Drag it to move it, drag its end to make it longer, and use its buttons to turn it or to measure an area, a distance or an angle. Right-click it for more choices.</p>
 
 <h2 id="privacy">Privacy and Remove History</h2>
-<p>TRT works only on your computer. It doesn't upload files (OCR reads text on your computer too), doesn't phone home, and doesn't keep a list of the files you open. The only time it connects to the internet is when you click <span class="ui">Check for Updates</span> (see <a href="#updates">Updates</a>).</p>
+<p>TRT works only on your computer. It doesn't upload files (OCR reads text on your computer too), doesn't phone home, and doesn't keep a list of the files you open. It connects to the internet only when you click <span class="ui">Check for Updates</span> (see <a href="#updates">Updates</a>), when you install a translation model, and when you translate with an online service you have allowed (see <a href="#translation">Translation and components</a>). Offline translation, the default, sends nothing.</p>
 <p>A few things are kept while TRT runs: screenshots and working copies in a private temporary folder, the last folder you saved to, and the folders Windows remembers for TRT's Open and Save windows. TRT wipes the temporary files when you quit. Because TRT often keeps running by the clock, you can clear them <b>whenever you like</b>:</p>
 <ul>
  <li><span class="ui">File › Remove History…</span> in the editor, or</li>
@@ -511,6 +529,8 @@
  <tr><td>Capture Bar</td><td>Which buttons the bar shows and in what order, the red tab, and what the bar's ✕ does.</td></tr>
  <tr><td>Editor</td><td>Small icons, a toolbar on the left, showing or hiding the options bar, the line width new outlines, lines and pen strokes start with (4 pixels to begin with), whether Auto redaction colour starts ticked, and what a click on the notification-area icon does.</td></tr>
  <tr><td>OCR</td><td>The language OCR starts with (Automatic or one you choose), which languages are installed, whether the text read is copied to the clipboard, and whether small text is enlarged before reading.</td></tr>
+ <tr><td>Translation</td><td>How text is translated (offline, the default, or a service you choose), whether online services may be used, the languages translation starts with, whether you see the text before it is sent, copying the translation to the clipboard, and each service's address and key. See <a href="#translation">Translation and components</a>.</td></tr>
+ <tr><td>Components</td><td>Install or remove offline translation models, and where they are kept.</td></tr>
  <tr><td>Slideshow</td><td>How long each picture shows, the navigation bar, and the <span class="ui">Nav Bar Height</span>.</td></tr>
  <tr><td>Toolbar</td><td>Which buttons the editor's toolbar shows, their order, and which sit on the right. <span class="ui">Add Separator</span> puts in a line between groups; <span class="ui">Add Spacer</span> puts in a blank gap the size of a button.</td></tr>
 </table>

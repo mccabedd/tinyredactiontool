@@ -40,7 +40,7 @@ internal static class Release018Checks
         // ---- Settings: five tabs, the new choices, four shortcuts. ----
         var settings = new SettingsWindow(new AppSettings { ShowCaptureBar = false, StripAtSetPlace = true, StripPositionPercent = 80, HideOptionsBar = true, BarShortcut = "" });
         var tabs = ((TabControl)settings.FindName("Tabs")).Items.Cast<TabItem>().Select(t => (string)t.Header).ToList();
-        check(tabs.SequenceEqual(["General", "Shortcuts", "Capture", "Capture Bar", "Editor", "OCR", "Slideshow", "Toolbar"]), "Settings is arranged in tabs: General, Shortcuts, Capture, Capture bar, Editor, (3.6.0) OCR, (0.25.0) Slideshow and (0.24.1) Toolbar");
+        check(tabs.SequenceEqual(["General", "Shortcuts", "Capture", "Capture Bar", "Editor", "OCR", "Translation", "Components", "Slideshow", "Toolbar"]), "Settings is arranged in tabs: General, Shortcuts, Capture, Capture bar, Editor, (3.6.0) OCR, (0.25.0) Slideshow and (0.24.1) Toolbar");
         check(((CheckBox)settings.FindName("ShowBarBox")).IsChecked == false && ((RadioButton)settings.FindName("StripSetPlaceBox")).IsChecked == true && ((Slider)settings.FindName("StripPositionSlider")).Value == 80 &&
               ((CheckBox)settings.FindName("HideOptionsBarBox")).IsChecked == true && ((TextBox)settings.FindName("BarShortcutBox")).Text == "None" && ((TextBox)settings.FindName("EditorShortcutBox")).Text == "Ctrl+Alt+E",
             "Settings shows the capture bar switch, the red tab's place, the options bar choice and the two new shortcuts");

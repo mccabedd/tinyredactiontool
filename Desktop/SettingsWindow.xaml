@@ -166,6 +166,77 @@
      <TextBlock Text="Everything is read on this PC. Nothing is sent anywhere, and nothing read is kept in a log, cache or temporary file." TextWrapping="Wrap" FontSize="11" Margin="0,10,0,0"/>
     </StackPanel>
    </TabItem>
+   <!-- 3.6.0 (specs/03 M3): translation. Offline (installed models) is the default; the internet services are off until
+        the user turns them on here, and a managed policy can stop them. Keys are kept with Windows DPAPI, never shown again. -->
+   <TabItem Header="Translation">
+    <StackPanel>
+     <TextBlock Text="Translation" Style="{StaticResource PanelHeading}" Margin="0,0,0,6"/>
+     <TextBlock x:Name="TranslationPolicyNote" Visibility="Collapsed" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,6"/>
+     <StackPanel Orientation="Horizontal" Margin="0,2">
+      <TextBlock Text="Translate With" VerticalAlignment="Center" Width="96"/>
+      <ComboBox x:Name="TranslationProviderChoice" Width="300" SelectionChanged="TranslationProviderChanged"/>
+     </StackPanel>
+     <CheckBox x:Name="TranslationNetworkBox" Content="Allow Translation Services on the Internet" Margin="0,6,0,2" Click="TranslationNetworkChanged"/>
+     <TextBlock Text="Off, TRT translates only with the offline models on this PC and never connects to a translation service." TextWrapping="Wrap" FontSize="11" Margin="20,0,0,0"/>
+     <StackPanel Orientation="Horizontal" Margin="0,8,0,2">
+      <TextBlock Text="From" VerticalAlignment="Center" Width="96"/>
+      <ComboBox x:Name="TranslationSourceChoice" Width="160"/>
+      <TextBlock Text="To" VerticalAlignment="Center" Margin="16,0,8,0"/>
+      <ComboBox x:Name="TranslationTargetChoice" Width="160"/>
+     </StackPanel>
+     <CheckBox x:Name="TranslationReviewBox" Content="Show Me the Text Before It Is Translated" Margin="0,8,0,2"/>
+     <CheckBox x:Name="TranslationCopyBox" Content="Copy the Translation to the Clipboard" Margin="0,2"/>
+     <TextBlock x:Name="TranslationServiceHeading" Text="Service Settings" Style="{StaticResource PanelHeading}" Margin="0,12,0,6"/>
+     <StackPanel x:Name="TranslationEndpointRow" Orientation="Horizontal" Margin="0,2">
+      <TextBlock Text="Server Address" VerticalAlignment="Center" Width="96"/>
+      <TextBox x:Name="TranslationEndpointBox" Width="360"/>
+     </StackPanel>
+     <StackPanel x:Name="TranslationModelRow" Orientation="Horizontal" Margin="0,2">
+      <TextBlock Text="Model" VerticalAlignment="Center" Width="96"/>
+      <TextBox x:Name="TranslationModelBox" Width="200"/>
+     </StackPanel>
+     <CheckBox x:Name="TranslationLoopbackBox" Content="Allow Plain HTTP to a Server on This PC" Margin="96,2,0,2"/>
+     <StackPanel x:Name="TranslationKeyRow" Orientation="Horizontal" Margin="0,4,0,2">
+      <TextBlock Text="Key" VerticalAlignment="Center" Width="96"/>
+      <PasswordBox x:Name="TranslationKeyBox" Width="200"/>
+      <Button x:Name="TranslationKeySave" Content="Save Key" Margin="8,0,0,0" Padding="8,2" Click="SaveTranslationKey"/>
+      <Button x:Name="TranslationKeyRemove" Content="Remove Key" Margin="4,0,0,0" Padding="8,2" Click="RemoveTranslationKey"/>
+     </StackPanel>
+     <TextBlock x:Name="TranslationKeyStatus" TextWrapping="Wrap" FontSize="11" Margin="96,0,0,0"/>
+     <StackPanel Orientation="Horizontal" Margin="0,8,0,2">
+      <Button x:Name="TranslationTestButton" Content="Test Connection" Padding="8,2" Click="TestTranslation" ToolTip="Translates “Good Morning” Only; None of Your Text Is Sent"/>
+      <TextBlock x:Name="TranslationTestResult" TextWrapping="Wrap" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="440"/>
+     </StackPanel>
+     <TextBlock x:Name="TranslationDisclosure" TextWrapping="Wrap" FontSize="11" Margin="0,8,0,0"/>
+    </StackPanel>
+   </TabItem>
+   <!-- 3.6.0 (specs/03 M3): optional downloads (the offline translation models), where they go, and what they are. -->
+   <TabItem Header="Components">
+    <DockPanel>
+     <StackPanel DockPanel.Dock="Top">
+      <TextBlock Text="Components" Style="{StaticResource PanelHeading}" Margin="0,0,0,6"/>
+      <TextBlock x:Name="ComponentsPolicyNote" Visibility="Collapsed" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,6"/>
+      <TextBlock x:Name="ComponentsLocation" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
+      <StackPanel Orientation="Horizontal" Margin="0,2">
+       <TextBlock Text="Custom Folder" VerticalAlignment="Center" Width="96"/>
+       <TextBox x:Name="ComponentFolderBox" Width="380"/>
+      </StackPanel>
+      <TextBlock Text="Leave it empty to use the usual place. A network folder or a link can't be used." TextWrapping="Wrap" FontSize="11" Margin="96,0,0,6"/>
+      <TextBlock Text="Offline Translation Models" Style="{StaticResource PanelHeading}" Margin="0,6,0,4"/>
+      <TextBlock Text="OPUS-MT models by the University of Helsinki (Apache-2.0), downloaded from Hugging Face only when you choose Install and checked against pinned SHA-256 hashes. Each is about 300 MB." TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
+     </StackPanel>
+     <StackPanel DockPanel.Dock="Bottom">
+      <ProgressBar x:Name="ComponentProgress" Height="8" Margin="0,6,0,0" Visibility="Collapsed" Maximum="1"/>
+      <TextBlock x:Name="ComponentStatus" TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0"/>
+     </StackPanel>
+     <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
+      <Button x:Name="ComponentInstallButton" Content="Install" MinWidth="96" Margin="0,0,0,4" Padding="8,3" Click="InstallComponent"/>
+      <Button x:Name="ComponentRemoveButton" Content="Remove" MinWidth="96" Margin="0,0,0,4" Padding="8,3" Click="RemoveComponent"/>
+      <Button x:Name="ComponentCancelButton" Content="Cancel Download" MinWidth="96" Margin="0,0,0,4" Padding="8,3" Click="CancelComponent" IsEnabled="False"/>
+     </StackPanel>
+     <ListBox x:Name="ComponentList" SelectionChanged="ComponentSelected"/>
+    </DockPanel>
+   </TabItem>
    <!-- 0.25.0 (David): the slideshow (0.23.0, moved from Editor) and the navigation bar. -->
 
    <TabItem Header="Slideshow">
