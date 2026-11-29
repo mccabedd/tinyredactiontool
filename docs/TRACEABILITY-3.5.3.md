@@ -49,4 +49,4 @@ Check names below are the `3.5.3 …` lines printed by `--release-353-only` (syn
 | Never mark incomplete as complete | `VerifiedComplete` only for Completed | Every ending check asserts its status |
 
 ## Version
-- 3.5.3 in `Directory.Build.props`, the editor title and About. README names `TinyRedactionTool-3.5.3.exe`; nothing is published.
+- 3.5.3 in `Directory.Build.props`, the editor title and About. README names `TinyRedactionTool-3.5.3.exe`.

@@ -53,5 +53,5 @@ Environment: Windows 11 Pro 10.0.26200 over Remote Desktop (unlocked), one 1920 
 - The fixed program used by a person on real windows: the product path is checked from a UI thread against the test window, but the browsers, Explorer and PDF viewer where the freeze was reported have not been re-tried with the fix.
 - A person using the prompt and scrolling by hand on a real window: the prompt and by-hand mode were checked synthetically and the prompt window was built and inspected by the checks, not used by a person.
 
-## Package
-- None. 3.5.3 is not packaged, tagged or published; that needs the owner's approval.
+## Release
+- The owner hand-tested the packaged candidates (four; the first three were fixed after their findings) and approved publication on 29 November 2026. Tag `v3.5.3`; the GitHub release has the .exe, `SHA256SUMS-v3.5.3.txt` and the source zip.
