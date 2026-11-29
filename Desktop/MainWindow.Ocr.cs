@@ -14,10 +14,12 @@ public partial class MainWindow
 {
     // Edits is the project (redactions, annotations, crop) the pixels were composited from; an undo or any other change
     // after the selection makes the snapshot stale.
-    private sealed record OcrSnapshot(BitmapSource Pixels, string Media, double Time, MediaRect Area, string Edits);
+    // Protected (translate only) is the redaction coverage in the pixels, which Grab & Translate never repaints.
+    private sealed record OcrSnapshot(BitmapSource Pixels, string Media, double Time, MediaRect Area, string Edits, bool[]? Protected = null);
     private OcrSnapshot? ocrSnapshot;
     private bool freezingOcr;
     internal BitmapSource? OcrSnapshotPixels => ocrSnapshot?.Pixels; // Checks.
+    internal bool[]? OcrSnapshotProtected => ocrSnapshot?.Protected; // Checks.
     internal string OcrSourceLanguage { get => (OcrLanguageBox.SelectedItem as ComboBoxItem)?.Tag as string ?? AppSettings.AutomaticOcrLanguage; set => SelectOcrLanguage(value); }
     private string? OcrRoot => captures?.OcrRootOverride;
 
@@ -27,19 +29,25 @@ public partial class MainWindow
         Preview.OcrConfirmRequested += () => _ = ConfirmOcrAsync();
         Preview.OcrCancelRequested += CancelOcrDraft;
         OcrTool.Visibility = policy.DisableOcr ? Visibility.Collapsed : Visibility.Visible;
+        TranslateTool.Visibility = TranslateMenuItem.Visibility = policy.DisableOcr || policy.DisableTranslation ? Visibility.Collapsed : Visibility.Visible;
     }
     private void UpdateOcrControls()
     {
         OcrTool.IsEnabled = !busy && !policy.DisableOcr && Project.Media != null;
-        if (!OcrTool.IsEnabled && Preview.Tool == "Ocr" && !busy) LeaveOcr();
+        TranslateTool.IsEnabled = OcrTool.IsEnabled && !policy.DisableTranslation;
+        if (Preview.Tool == "Ocr" && !busy && !(ocrTranslate ? TranslateTool : OcrTool).IsEnabled) LeaveOcr();
         var on = Preview.Tool == "Ocr";
-        OcrTool.SetResourceReference(BackgroundProperty, on ? "ToolSelected" : "Surface");
-        OcrTool.SetResourceReference(ForegroundProperty, on ? "ToolSelectedText" : "Foreground");
+        foreach (var (button, selected) in new[] { (OcrTool, on && !ocrTranslate), (TranslateTool, on && ocrTranslate) })
+        {
+            button.SetResourceReference(BackgroundProperty, selected ? "ToolSelected" : "Surface");
+            button.SetResourceReference(ForegroundProperty, selected ? "ToolSelectedText" : "Foreground");
+        }
+        UpdateTranslateControls();
         PositionOcrPopup();
     }
     private void LeaveOcr()
     {
-        ocrSnapshot = null; Preview.ResetOcr();
+        ocrSnapshot = null; Preview.ResetOcr(); ocrTranslate = false;
         if (Preview.Tool == "Ocr") { Preview.Tool = "Rectangle"; Preview.Cursor = null; }
         OcrPopup.Visibility = Visibility.Collapsed;
     }
@@ -65,20 +73,29 @@ public partial class MainWindow
         var project = ProjectStore.Deserialize(edits);
         project.Export.KeepAudio = false;
         var time = Time; var map = Preview.Timeline;
-        BitmapSource? picture = null;
+        var translate = ocrTranslate;
+        BitmapSource? picture = null, coverage = null;
         await RunWork(async token =>
         {
             // Fail closed: the same checks as Copy and Export; if they refuse, nothing is read.
             if (project.Regions.Count > 0 || project.Annotations.Count > 0 || project.Crop != null) ExportGate.Check(project, policy);
             picture = await Task.Run(() => RenderForCopy(frame, project, media.IsVideo ? time : 0, media.IsVideo ? map : null, token), token);
-        }, "OCR cancelled. Nothing was read.", "Preparing OCR");
+            if (translate && project.Regions.Count > 0)
+                coverage = await Task.Run(() => RenderForCopy(CoverageBase(frame), CoverageProject(project), media.IsVideo ? time : 0, media.IsVideo ? map : null, token), token);
+        }, translate ? "Translation cancelled. Nothing was read or sent." : "OCR cancelled. Nothing was read.", translate ? "Preparing to Translate" : "Preparing OCR");
         if (picture == null || AreaInCopy(area, project.Crop, picture.PixelWidth, picture.PixelHeight) is not { } part) return null;
         var cut = new CroppedBitmap(picture, part);
         var pixels = new byte[checked(part.Width * part.Height * 4)];
         cut.CopyPixels(pixels, part.Width * 4, 0);
         var frozen = BitmapSource.Create(part.Width, part.Height, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, pixels, part.Width * 4);
         frozen.Freeze();
-        return new(frozen, media.Path, time, area, edits);
+        bool[]? protect = null;
+        if (translate && project.Regions.Count > 0)
+        {
+            if (coverage == null || coverage.PixelWidth != picture.PixelWidth || coverage.PixelHeight != picture.PixelHeight) return null; // Fail closed.
+            protect = CoverageMask(coverage, part);
+        }
+        return new(frozen, media.Path, time, area, edits, protect);
     }
     private bool Authorized()
     {
@@ -111,6 +128,7 @@ public partial class MainWindow
         var wanted = captures?.Settings.OcrLanguage ?? AppSettings.AutomaticOcrLanguage;
         OcrLanguageBox.Items.Clear();
         SelectOcrLanguage(wanted);
+        FillTranslateTargets();
     }
     private void SelectOcrLanguage(string setting)
     {
@@ -123,8 +141,9 @@ public partial class MainWindow
     internal void CancelOcrDraft()
     {
         if (busy || Preview.Tool != "Ocr") return;
+        var translate = ocrTranslate;
         LeaveOcr(); UpdateToolButtons(); UpdateOcrControls(); Preview.Focus();
-        Status.Text = "OCR cancelled. Nothing was read or copied.";
+        Status.Text = translate ? "Translation cancelled. Nothing was read or sent." : "OCR cancelled. Nothing was read or copied.";
     }
     internal async Task<bool> ConfirmOcrAsync()
     {
@@ -136,8 +155,11 @@ public partial class MainWindow
         }
         if (captures == null) { Status.Text = "OCR needs the capture part of TRT, which is not running."; return false; }
         var language = OcrSourceLanguage;
+        var translate = ocrTranslate; var target = TranslateTarget;
         LeaveOcr(); UpdateToolButtons(); UpdateOcrControls();
-        return await captures.ReadTextAsync(this, snapshot.Pixels, language);
+        if (!translate) return await captures.ReadTextAsync(this, snapshot.Pixels, language);
+        if (target != captures.Settings.TranslationTarget) { captures.Settings.TranslationTarget = target; captures.Settings.Save(); }
+        return await captures.TranslateTextAsync(this, snapshot.Pixels, snapshot.Protected, language, target);
     }
     // Runs OCR work with the editor's progress window and its Cancel button; the text shown follows the progress.
     internal async Task RunOcrWorkAsync(Func<IProgress<string>, CancellationToken, Task> work)

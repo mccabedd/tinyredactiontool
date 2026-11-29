@@ -37,7 +37,7 @@ public sealed class AppSettings
         "TrimToolButton", "AppendToolButton", "|",
         "OpaqueTool", "BlurTool", "PixelateTool", "|",
         "DrawRectangleTool", "DrawOvalTool", "TextTool", "LineTool", "PolylineTool", "FreehandTool", "|", // 3.2.0 (David): Outline, Ellipse, Text, Line, Polyline, Pen.
-        "OcrTool", "CropTool", "ResizeButton", "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "|",
+        "OcrTool", "TranslateTool", "CropTool", "ResizeButton", "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "|",
         "ZoomInButton", "ZoomOutButton", "FitButton", "FitWidthButton", "ActualSizeButton", "FullScreenButton", "PanTool", "SlideshowButton", "NavBarButton", "|",
         ">", "FileInfoButton", "|", "ToolClearRedactions", "ToolClearAnnotations", "ClearScreenButton", "|", "SettingsButton", "PanelButton",
     ];
@@ -82,8 +82,9 @@ public sealed class AppSettings
         }
         if (!seen.Contains(ToolbarRightSide)) result.Add(ToolbarRightSide);
         // Buttons the saved list doesn't have (added in a later version) go just before the button that follows them by
-        // default (3.6.0: OCR before Crop), or else after the one before them.
-        foreach (var (id, index) in DefaultEditorToolbar.Select((id, i) => (id, i)))
+        // default (3.6.0: OCR and Translate before Crop), or else after the one before them. Taken last first, so new
+        // neighbours (OCR, then Translate) each find the one after them already placed.
+        foreach (var (id, index) in DefaultEditorToolbar.Select((id, i) => (id, i)).Reverse())
         {
             if (!known.Contains(id) || seen.Contains(id)) continue;
             var next = index + 1 < DefaultEditorToolbar.Length ? DefaultEditorToolbar[index + 1] : null;
@@ -129,7 +130,7 @@ public sealed class AppSettings
     public double? BarTop { get; set; }
     // 0.14.0: which capture bar buttons show, in their order (the Menu button always shows, last), and
     // the width of the red tab the bar hides into at the top of the screen.
-    public static readonly string[] BarButtonIds = ["ActiveWindow", "WindowObject", "Region", "Freehand", "FullScreen", "Scrolling", "Recorder", "Ocr", "Ruler", "Editor", "Output"];
+    public static readonly string[] BarButtonIds = ["ActiveWindow", "WindowObject", "Region", "Freehand", "FullScreen", "Scrolling", "Recorder", "Ocr", "Translate", "Ruler", "Editor", "Output"];
     // 3.6.0: the buttons a settings file from before 3.6.0 knew about. A button missing from BarButtons is hidden, so a
     // new one would never appear for people who already had settings; KnownBarButtons (saved from 3.6.0) tells "hidden"
     // apart from "didn't exist yet", and a button that didn't exist yet is shown in its default place.
@@ -137,8 +138,8 @@ public sealed class AppSettings
     public List<string> KnownBarButtons { get; set; } = [.. BarButtonIds];
     public const int MinStripWidth = 30, MaxStripWidth = 600, DefaultStripWidth = 30; // 3.1.3: David's default (was 60).
     // 0.27.0 (David's settings file): his order, without the Ruler (Settings › Capture bar shows it again).
-    // 3.6.0 (specs/03 M2): OCR straight after the Screen Recorder.
-    public static readonly string[] DefaultBarButtons = ["Region", "Freehand", "ActiveWindow", "WindowObject", "FullScreen", "Scrolling", "Recorder", "Ocr", "Editor", "Output"];
+    // 3.6.0 (specs/03 M2, M4): OCR straight after the Screen Recorder, then Translate (Grab & Translate).
+    public static readonly string[] DefaultBarButtons = ["Region", "Freehand", "ActiveWindow", "WindowObject", "FullScreen", "Scrolling", "Recorder", "Ocr", "Translate", "Editor", "Output"];
     public List<string> BarButtons { get; set; } = [.. DefaultBarButtons];
     public int StripWidth { get; set; } = DefaultStripWidth;
     public string? LastSaveFolder { get; set; }

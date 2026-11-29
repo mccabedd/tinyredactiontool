@@ -80,8 +80,14 @@ public partial class PreviewSurface
         int x = (int)area.X, y = (int)area.Y, right = (int)(area.X + area.Width) - 1, bottom = (int)(area.Y + area.Height) - 1;
         ocrGesture.Down(x, y); ocrGesture.Move(right, bottom); ocrGesture.Up(right, bottom); SyncOcr();
     }
+    /// <summary>3.6.0 (specs/03 M4): text Grab & Translate left as it was (not translated, by a redaction, on a busy
+    /// background, or too long), outlined on screen only: never drawn into the picture, copied or exported.</summary>
+    internal List<MediaRect> TranslationWarnings { get; } = [];
+    private static readonly Pen WarningPen = FrozenPen(new Pen(new SolidColorBrush(Color.FromRgb(255, 140, 0)), 2) { DashStyle = new DashStyle([3, 2], 0) });
+    private static Pen FrozenPen(Pen p) { p.Freeze(); return p; }
     private void DrawOcr(DrawingContext dc)
     {
+        foreach (var w in TranslationWarnings) dc.DrawRectangle(null, WarningPen, Screen(w));
         if (Tool != "Ocr" || ocrArea is not { } area) return;
         var all = Screen(View); var box = Screen(area);
         dc.DrawGeometry(new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)), null, new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(all), new RectangleGeometry(box)));

@@ -9,10 +9,10 @@ Last updated: 29 November 2026.
 | Item | State |
 |---|---|
 | Latest published release | **3.5.3: scrolling capture rebuilt** (tag `v3.5.3`, the release commit, GitHub release "Latest"). Owner approved publication on 29 November 2026 after the fourth candidate. Candidates 1 to 3 had a freeze (dfa34ef), file-list clipping (eef5e11, 9143b6a) and animated web pages (27c7252) fixed |
-| Version in development | **3.6.0: OCR and Grab & Translate.** Approved to start 29 November 2026. M1 (engine and packaging), M2 (OCR UX and output) and M3 (translation providers and components) done; version number now 3.6.0 |
+| Version in development | **3.6.0: OCR and Grab & Translate.** Approved to start 29 November 2026. M1 (engine and packaging), M2 (OCR UX and output), M3 (translation providers and components) and M4 (Grab & Translate) done; version number now 3.6.0 |
 | Release candidate | None (3.5.3 published) |
 | Waiting on | Nothing (licence texts downloaded with permission and shipped) |
-| Next | M4 (Grab & Translate reconstruction), M5 (acceptance) |
+| Next | M5 (acceptance) |
 
 ## Roadmap (spec package `Instructions/package`, not committed)
 
@@ -65,6 +65,16 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 
 ## Log
 
+- **29 Nov 2026**: M4 done (Grab & Translate), local commit. Made overnight under the owner's standing instruction to take the recommended option; for the owner to review:
+  - **Where:** Translate sits after OCR on the capture bar and between OCR and Crop on the editor toolbar. Tooltip in Title Case, "Translate: Capture and Translate Text Within an Image", following the owner's OCR choice (the spec writes it in sentence case). Menu item Grab & Translate; Edit › Flatten Translation in the result tab.
+  - **Flow:** the OCR selection (same frozen composited pixels), then Confirm Translation / Cancel Translation with the target language and the service shown; the service is checked (policy, network switch) before anything is read; OCR; pieces; review; translate; reconstruct; new tab. The source tab is never changed.
+  - **Review (auto-decided):** shown for offline translation too, so OCR mistakes can be corrected before translating; it follows "Show Me the Text Before It Is Translated". Each piece can be edited or left out; the review names the service and, when online, its address.
+  - **Pieces:** OCR lines are grouped into pieces (a label, a button, a paragraph): words far apart on a line are split; wrapped lines join only when the earlier line is long and they line up; hyphens at line ends are removed; Chinese and Japanese join without spaces.
+  - **Reconstruction (`Desktop/Translation/Reconstruction.cs`):** background from a ring round the piece that leaves out other text and redactions: a robust median when nearly uniform, a fitted plane when a smooth gradient, otherwise the piece is left alone. Glyph mask by colour distance from that background inside the word boxes (plus 2 px), with the anti-aliased fringe; if the mask runs into the edge of that area (a border, an icon) the piece is left alone. Text colour from the strongest ink, bold from ink density. The translation is fitted with the WPF text measurement used for export, shrinking down to 70 %, growing only into clear space; no automatic layout expansion. Only when everything for a piece succeeds are its glyph pixels repainted; every other pixel is identical to the input (checked).
+  - **Redactions (auto-decided):** their coverage is worked out by drawing every redaction solid black on white (so blur and pixelate count fully), frozen with the selection; text within 5 px of a redaction is never repainted.
+  - **Pieces left as they were** (not translated, left out, busy background, border, redaction, does not fit) keep their original pixels and get an orange dashed outline on screen only (never saved or copied); the copied text marks them "[Not translated]".
+  - **Known limitations:** no separate "restore original result" beyond normal undo of the result tab; no wrapping beyond the piece's own lines and the clear space below it; no suggested shorter translation; italic and rotation are not estimated.
+  - Checks: `Release360M4Checks` (pieces; drawn pictures on plain, gradient and noisy backgrounds, a border, a redaction, failures, too long; editor and capture bar end to end with the bundled OCR and a stand-in service, never the network; policy). `--release-360-only` 205 passed. One M2 check updated for the new toolbar order. Full suite NOT RUN at this step (planned at M5).
 - **29 Nov 2026**: M3 done (translation providers and components), local commit. Made overnight under the owner's standing instruction to take the recommended option; for the owner to review:
   - **Offline engine (auto-decided, recommended option):** TRT runs OPUS-MT (Marian) models with its own C# inference code (`Desktop/Translation/Marian.cs`: safetensors reader, SentencePiece tokenizer from `source.spm`/`target.spm`, encoder-decoder transformer, greedy decoding, sentence by sentence). No ONNX Runtime, CTranslate2, Python or GPU, so no new native dependency or licence. Pairs without a direct model pivot through English. Measured on the real is-en model (T02): load about 1.1 s, three short translations about 3.1 s, correct output ("Góðan daginn." gives "Good morning.").
   - **Catalogue:** 19 Helsinki-NLP models (Apache-2.0 per their Hugging Face cards), pinned to commits with SHA-256 per file, embedded from `dependencies/translation-catalog.json`. **Left out, for the owner:** en-de, ru-en and zh-en (no licence on the card); fr-en (different file layout); en-zh (no safetensors); no-en and pt-en (repository refused access, 401). So German, Russian and Chinese work only one way, French only from English, Norwegian and Portuguese not offline.

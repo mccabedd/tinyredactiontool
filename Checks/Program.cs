@@ -148,6 +148,7 @@ internal static class Program
                 new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
                 Release360M2Checks.Run(output, Check);
                 Release360M3Checks.Run(output, Check);
+                Release360M4Checks.Run(output, Check);
                 Console.WriteLine($"{passed} checks passed."); return 0;
             }
             if (args.Contains("--release-353-only"))
@@ -273,6 +274,7 @@ internal static class Program
             Release353Checks.Run(output, Check);
             Release360M2Checks.Run(output, Check);
             Release360M3Checks.Run(output, Check);
+            Release360M4Checks.Run(output, Check);
             if (args.Contains("--still-only"))
             {
                 EyedropperUiChecks.Run(output, Check);

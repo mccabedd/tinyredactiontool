@@ -75,6 +75,7 @@
      <MenuItem Header="Delete _Layer" InputGestureText="Del" Click="DeleteRegion"/>
      <Separator/>
      <MenuItem Header="_Flatten Image" Click="FlattenImage" IsEnabled="{Binding IsEnabled, ElementName=FlattenImageButton}"/>
+     <MenuItem x:Name="FlattenTranslationMenuItem" Header="Flatten _Translation" Click="FlattenTranslation" Visibility="Collapsed" IsEnabled="{Binding IsEnabled, ElementName=FlattenImageButton}" ToolTip="Make the Translated Text Part of the Picture"/>
     </MenuItem>
     <MenuItem Header="Clear _All Redactions" Click="ClearRegions"/>
     <!-- 0.27.0 (David): every toolbar button has a menu item. -->
@@ -129,6 +130,7 @@
     <MenuItem Header="Pe_n (Freehand)" Tag="FreehandTool" Click="MenuTool"/>
     <Separator/>
     <MenuItem Header="_OCR (Capture Text from a Selection)" Tag="OcrTool" Click="MenuTool" IsEnabled="{Binding IsEnabled, ElementName=OcrTool}"/>
+    <MenuItem x:Name="TranslateMenuItem" Header="Grab &amp; _Translate (Translate Text Within an Image)" Tag="TranslateTool" Click="MenuTool" IsEnabled="{Binding IsEnabled, ElementName=TranslateTool}"/>
     <MenuItem Header="_Crop" Tag="CropTool" Click="MenuTool" IsEnabled="{Binding IsEnabled, ElementName=CropTool}"/>
     <MenuItem Header="Co_nfirm Crop" InputGestureText="Enter" Click="ConfirmCrop" IsEnabled="{Binding IsEnabled, ElementName=ConfirmCropButton}"/>
     <MenuItem x:Name="RemoveCropMenuItem" Header="R_emove Crop" Click="RemoveCrop" IsEnabled="False"/>
@@ -204,6 +206,7 @@
     <Button x:Name="PolygonTool" Style="{StaticResource ToolButton}" Content="Polygon" Tag="Polygon" Click="SelectTool" ToolTip="Draw a Polygon Redaction" local:Toolbar.Icon="{StaticResource IconPolygon}" local:Toolbar.Accent="{StaticResource IconPolygon}" local:Toolbar.AccentBrush="{StaticResource AccentSolid}"/>
     <Button x:Name="PanTool" Style="{StaticResource ToolButton}" Content="Pan" Tag="Pan" Click="SelectTool" ToolTip="Move the View" local:Toolbar.Icon="{StaticResource IconPan}"/>
     <Button x:Name="OcrTool" Style="{StaticResource ToolButton}" Content="OCR" Tag="Ocr" Click="SelectTool" ToolTip="OCR: Capture Text from a Selection" local:Toolbar.Icon="{StaticResource IconOcr}"/>
+    <Button x:Name="TranslateTool" Style="{StaticResource ToolButton}" Content="Translate" Tag="Translate" Click="SelectTool" ToolTip="Translate: Capture and Translate Text Within an Image" local:Toolbar.Icon="{StaticResource IconTranslate}"/>
     <Button x:Name="CropTool" Style="{StaticResource ToolButton}" Content="Crop" Tag="Crop" Click="SelectTool" ToolTip="Crop" local:Toolbar.Icon="{StaticResource IconCrop}"/>
     <Button x:Name="ResizeButton" Style="{StaticResource ToolButton}" Content="Resize" Click="ResizePicture" ToolTip="Resize the Picture" local:Toolbar.Icon="{StaticResource IconResize}"/>
     <!-- Videos only (0.21.0, David): Trim shows or hides the trim row above the timeline; Append adds another video. -->
@@ -427,6 +430,12 @@
        <Button x:Name="ConfirmOcrButton" Content="Confirm OCR" Click="ConfirmOcr" Background="#2E7D32" Foreground="White" BorderBrush="#1B5E20" FontWeight="SemiBold" Padding="14,6" Margin="2" VerticalAlignment="Center" ToolTip="Read the Text in the Selection (Enter)"/>
        <Button x:Name="CancelOcrButton" Content="Cancel OCR" Click="CancelOcr" Background="#B3261E" Foreground="White" BorderBrush="#7F1A15" FontWeight="SemiBold" Padding="14,6" Margin="4,2,2,2" VerticalAlignment="Center" ToolTip="Stop (Esc)"/>
        <ComboBox x:Name="OcrLanguageBox" Margin="8,2,2,2" MinWidth="150" VerticalAlignment="Center" ToolTip="The Language of the Text"/>
+       <!-- 3.6.0 (specs/03 M4): Translate only: the language to translate to and the service used. -->
+       <StackPanel x:Name="TranslateTargetPanel" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
+        <TextBlock Text="to" Margin="6,0,2,0" VerticalAlignment="Center"/>
+        <ComboBox x:Name="TranslateTargetBox" Margin="2" MinWidth="140" VerticalAlignment="Center" ToolTip="The Language to Translate To"/>
+        <TextBlock x:Name="TranslateProviderText" Margin="8,0,2,0" VerticalAlignment="Center" Opacity="0.8" ToolTip="Change the Service in Settings › Translation"/>
+       </StackPanel>
       </StackPanel>
      </Border>
     </Canvas>

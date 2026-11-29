@@ -35,10 +35,12 @@ internal sealed partial class CaptureController
 
     // The capture bar's OCR: the screen is frozen first, an area chosen and confirmed on it, and only those frozen
     // pixels are read; TRT's own windows are hidden and the selection screen itself is never in them.
-    internal async Task CaptureOcrAsync()
+    internal Task CaptureOcrAsync() => CaptureTextAsync(false);
+    // 3.6.0 (specs/03 M4): Grab & Translate starts the same way; only what happens to the frozen pixels differs.
+    private async Task CaptureTextAsync(bool translate)
     {
         if (busy || quitting || disposed) return;
-        if (!OcrAllowed()) return;
+        if (!OcrAllowed() || translate && !TranslationAllowed()) return;
         if (recorder != null) { Notify("Stop recording first."); return; }
         if (editor is { CanTakeCapture: false }) { Notify("The editor is busy. Try again in a moment."); return; }
         busy = true; bar?.SetBusy(true);
@@ -47,7 +49,7 @@ internal sealed partial class CaptureController
         try
         {
             await Task.Delay(hidden.Count > 0 ? 250 : 40);
-            var (picture, chosen) = TakeOcrPicture();
+            var (picture, chosen) = TakeOcrPicture(translate);
             using (picture) if (picture != null) { pixels = ScreenCapture.ToBitmapSource(picture); language = chosen; }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { RestoreOwnWindows(hidden); hidden = []; Report("OCR", ex.Message); }
@@ -57,17 +59,19 @@ internal sealed partial class CaptureController
             if (pixels == null) return;
             if (language != Settings.OcrLanguage) { Settings.OcrLanguage = language; Settings.Save(); }
             var host = OpenEditor();
-            if (host.IsBusy) { Report("OCR", "The editor is busy, so the text was not read. Try again in a moment."); return; }
-            await ReadTextAsync(host, pixels, language);
+            if (host.IsBusy) { Report(translate ? "Translate" : "OCR", "The editor is busy, so the text was not read. Try again in a moment."); return; }
+            if (translate) await TranslateTextAsync(host, pixels, null, language, Settings.TranslationTarget);
+            else await ReadTextAsync(host, pixels, language);
         }
         finally { busy = false; bar?.SetBusy(false); }
     }
-    private (Drawing.Bitmap? Picture, string Language) TakeOcrPicture()
+    private (Drawing.Bitmap? Picture, string Language) TakeOcrPicture(bool translate)
     {
         using var dpi = new ScreenCapture.DpiScope();
         var screen = ScreenCapture.VirtualScreen;
         using var desktop = ScreenCapture.Grab(screen, false);
-        using var overlay = new CaptureOverlay(desktop, screen, SelectionKind.Rectangle, null, "OCR: drag round the text to read. Esc or right-click cancels.")
+        using var overlay = new CaptureOverlay(desktop, screen, SelectionKind.Rectangle, null,
+            translate ? "Translate: drag round the text to translate. Esc or right-click cancels." : "OCR: drag round the text to read. Esc or right-click cancels.")
         { OcrLanguages = OcrLanguages.Choices(OcrRootOverride), OcrLanguage = Settings.OcrLanguage };
         var answered = AnswerOcrOverlay != null ? AnswerOcrOverlay(overlay) : overlay.ShowDialog() == Forms.DialogResult.OK;
         if (!answered || overlay.SelectedRegion.Width < 2 || overlay.SelectedRegion.Height < 2) return (null, overlay.OcrLanguage);

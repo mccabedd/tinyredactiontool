@@ -116,6 +116,7 @@
  <a href="#scrolling">Scrolling capture</a>
  <a href="#recorder">Recording the screen</a>
  <a href="#ocr">Reading text from the screen or a picture (OCR)</a>
+ <a href="#translate">Grab &amp; Translate: translating text within a picture</a>
  <a href="#translation">Translation and components</a>
  <a href="#ruler">The screen ruler</a>
  <strong>More</strong>
@@ -475,6 +476,24 @@
 </ul>
 <h3>The clipboard</h3>
 <p>Unless you turn it off in <span class="ui">Settings › OCR</span> (or your organisation does), the text read is also copied to the clipboard as plain text. Nothing is copied if you cancel or nothing is found. <b>If Windows clipboard history or "Sync across your devices" is on</b>, Windows keeps what is copied in its history and may send it to your other devices; TRT can't stop that. Turn off copying in Settings › OCR, or those Windows features (Windows Settings › System › Clipboard), when the text is private.</p>
+
+<h2 id="translate">Grab &amp; Translate: translating text within a picture</h2>
+<p><span class="ui">Translate</span> reads the text in part of the screen, or in part of a picture or paused video, translates it, and opens a new tab with the same picture where the old text has been painted out and the translation written in its place as text you can edit. The picture you started from is never changed.</p>
+<ol class="steps">
+ <li>Click <span class="ui">Translate</span> on the capture bar (it reads the screen) or on the editor's toolbar, next to <span class="ui">OCR</span> (it reads the picture in the tab as you see it, with your redactions, notes and crop).</li>
+ <li>Drag round the text, or click two corners, as for OCR.</li>
+ <li>Under the selection, check the language of the text, the language to translate to, and the service shown (see <a href="#translation">Translation and components</a>). Click <span class="ui">Confirm Translation</span>, or <span class="ui">Cancel Translation</span> (or <kbd>Esc</kbd>) to stop without reading anything.</li>
+ <li>With <span class="ui">Show Me the Text Before It Is Translated</span> on (the default), TRT shows each piece of text it read and where it will go. Correct any piece, untick the ones to leave as they are, or click <span class="ui">Cancel Translation</span>: nothing is sent and no tab opens. Only the text is ever sent, never the picture.</li>
+ <li>The result opens in a new tab, the size of your selection. Each translation is an ordinary text item: double-click it to correct it, move or resize it, and undo as usual. The translated text is also copied to the clipboard (as for OCR), with any piece that was not translated marked "[Not translated]".</li>
+</ol>
+<ul>
+ <li>TRT paints out only the letters themselves, using the colour around them; everything else in the picture stays exactly as it was. Where it can't do that safely (text on a photo or pattern, text touching a border or an icon, text right next to one of your redactions, or a translation too long to fit even at a smaller size) it leaves that text as it was and outlines it in orange. The outline is only on screen; it is never saved or copied.</li>
+ <li>A redaction is never uncovered: text under or beside one is left alone.</li>
+ <li>Longer translations are made a little smaller to fit (down to 70 %). TRT doesn't move or enlarge anything else to make room.</li>
+ <li><span class="ui">Edit › Flatten Translation</span> (in the result tab) makes the translated text part of the picture. Saving, copying and exporting work as for any picture.</li>
+ <li>If no text is found, or nothing could be translated, TRT says so and opens no tab.</li>
+</ul>
+<p>Results are best on screenshots of programs and web pages: plain or gently shaded backgrounds and ordinary fonts. Don't expect a perfect result on photographs or elaborate layouts.</p>
 
 <h2 id="translation">Translation and components</h2>
 <p>TRT can translate the text it reads. Choose how in <span class="ui">Settings › Translation</span>:</p>
