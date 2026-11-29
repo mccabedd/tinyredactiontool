@@ -1,8 +1,14 @@
 # Verification: 3.5.3, 29 November 2026
 
-Status: **`--release-353-only` 61 passed. `--scroll-live` 8 passed. Full suite: 2054 passed, none failed** (3.5.2: 1993). Build: 0 errors, 0 warnings (Debug). 3.5.2's evidence is in test-history/TEST-RESULTS-3.5.2.md. The requirement-by-requirement record, with what was not run, is docs/TRACEABILITY-3.5.3.md.
+Status: **`--release-353-only` 65 passed. `--scroll-live` 8 passed. Full suite: 2058 passed, none failed** (3.5.2: 1993). Build: 0 errors, 0 warnings (Debug). 3.5.2's evidence is in test-history/TEST-RESULTS-3.5.2.md. The requirement-by-requirement record, with what was not run, is docs/TRACEABILITY-3.5.3.md.
 
 Environment: Windows 11 Pro 10.0.26200 over Remote Desktop (unlocked), one 1920 × 1080 monitor at 100 %, .NET SDK 10.0.403 (repository `.sdk`), x64.
+
+## Second fix (owner's hand test of candidate 2: a file list clipped at the side)
+- **Candidate 2 cut a Directory Opus folder list down to the middle**: the chevron and icon columns on the left, the end of the last column on the right and the column header were missing; FastStone Capture kept them. Causes: (1) the row under the pointer is lit in the first picture and not after the scroll, which spoiled the first join and the search for the part that scrolls; (2) columns that read the same on every row ("empty", "File Folder", the icons) look unmoved after a scroll of whole rows, and they stopped the part from widening; (3) the part was found in 16-pixel tiles, so the tile with the last column and the scroll bar was dropped; (4) a header that stays put above a list (not a web page) was not kept.
+- Fix (eef5e11): an automatic capture moves the pointer off the window before the first picture and puts it back afterwards; the part that scrolls is seeded from columns that moved down much of the picture; same-on-every-row columns no longer stop it widening; its sides go out to the pixel, up to the scroll bar or a divider line, leaving out a lit band; a still header right above it (up to 48 rows) is kept once.
+- New checks (`--release-353-only`, now 65): a synthetic dark file list (header, chevrons, icons, unique names, three same-on-every-row columns, scroll bar, a lit row under the pointer): the part takes in the chevrons and every column but not the scroll bar; the header is kept; a whole wheel capture comes out full width, header once, all 200 rows once (0 rows differ); the pointer is moved off before the first picture and put back. A first version of the side rule crossed a divider into a neighbouring pane; the full suite's earlier two-pane check caught it, and the rule now stops at a divider line.
+- **Live, the owner's Directory Opus** (folder "Shows", 320 folders, list 455 × 813, scroll bar about 13 px), with the product path from the probe (`--scroll-probe-353`): UI Automation **Completed**, 16 joins, 440 × 6117 in 5.9 s; header, chevrons and icons kept, rows 000–319 once each, every column up to the scroll bar (candidate 2, in the owner's report: the middle columns only, no header). The mouse wheel alone: 440 × 6117 with all rows; it ended **EndInferred** in 3 of 6 runs and **AlignmentFailed** in 3 (see Known limits).
 
 ## Candidate fix (after the owner's hand test)
 - **The first candidate (d6f38b2) froze TRT in every real use**: after "Scrolling… press Esc to stop" nothing scrolled, Esc did nothing, and only Task Manager ended TRT (owner's report, browsers, Explorer and a PDF viewer). Cause: attaching UI Automation waited, on TRT's UI thread, for work that needed that same thread to finish (a deadlock). The checks had driven the engine from a plain thread, where this cannot happen, so they passed.
@@ -27,15 +33,16 @@ Environment: Windows 11 Pro 10.0.26200 over Remote Desktop (unlocked), one 1920 
 
   Peak working memory in the live runs: about 20 MiB.
 - On the synthetic look-alike rows (true scroll 130 px), the 3.2 joiner answered 10 px; 3.5.3 reports Ambiguous without a position and the right 130 px with one.
-- Full suite (`TinyRedaction.Checks.dll G:\TRT\test-output`): 2054 passed in 3 min 33 s, including the 3.5.3 checks; every earlier check still passes. Two earlier checks pin the version number and were moved from 3.5.2 to 3.5.3 (Release300Checks).
+- Full suite (`TinyRedaction.Checks.dll G:\TRT\test-output`): 2058 passed (candidate 2: 2054 in 3 min 33 s), including the 3.5.3 checks; every earlier check still passes. Two earlier checks pin the version number and were moved from 3.5.2 to 3.5.3 (Release300Checks).
 
 ## Known limits of the automated runs
 - The live check moves the real pointer and sends real wheel input; it needs an unlocked desktop and nobody using the mouse.
 - The full suite writes `theme.preference` beside the checks program; delete it before a run.
+- Directory Opus with the mouse wheel alone (UI Automation not used): in 3 of 6 runs, after the last join, Opus redrew a small part of the list as TRT tried one more scroll, the check that scrolls back did not line up, and the capture ended AlignmentFailed rather than EndInferred. The picture was complete each time. TRT itself uses UI Automation for Opus, which ended Completed. Not fixed in this candidate.
 
 ## Not checked
 - FastStone Capture comparison (R10): installed, but there is no automated way to drive it through its interface on the same fixture without someone at the mouse. Not run.
-- Real browsers (Chromium, Firefox), the GitHub page, File Explorer and a PDF viewer (R06): not run. Support in them is not claimed.
+- Real browsers (Chromium, Firefox), the GitHub page, File Explorer and a PDF viewer (R06): not run by the checks. Support in them is not claimed. Directory Opus was run live (above).
 - High DPI, several monitors and negative coordinates (R09): not run (one monitor at 100 %).
 - The fixed program used by a person on real windows: the product path is checked from a UI thread against the test window, but the browsers, Explorer and PDF viewer where the freeze was reported have not been re-tried with the fix.
 - A person using the prompt and scrolling by hand on a real window: the prompt and by-hand mode were checked synthetically and the prompt window was built and inspected by the checks, not used by a person.
