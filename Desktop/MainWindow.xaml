@@ -203,7 +203,7 @@
     <Button x:Name="OvalTool" Style="{StaticResource ToolButton}" Content="Oval" Tag="Oval" Click="SelectTool" ToolTip="Draw an Oval Redaction" local:Toolbar.Icon="{StaticResource IconOval}" local:Toolbar.Accent="{StaticResource IconOval}" local:Toolbar.AccentBrush="{StaticResource AccentSolid}"/>
     <Button x:Name="PolygonTool" Style="{StaticResource ToolButton}" Content="Polygon" Tag="Polygon" Click="SelectTool" ToolTip="Draw a Polygon Redaction" local:Toolbar.Icon="{StaticResource IconPolygon}" local:Toolbar.Accent="{StaticResource IconPolygon}" local:Toolbar.AccentBrush="{StaticResource AccentSolid}"/>
     <Button x:Name="PanTool" Style="{StaticResource ToolButton}" Content="Pan" Tag="Pan" Click="SelectTool" ToolTip="Move the View" local:Toolbar.Icon="{StaticResource IconPan}"/>
-    <Button x:Name="OcrTool" Style="{StaticResource ToolButton}" Content="OCR" Tag="Ocr" Click="SelectTool" ToolTip="OCR: Capture text from a selection" local:Toolbar.Icon="{StaticResource IconOcr}"/>
+    <Button x:Name="OcrTool" Style="{StaticResource ToolButton}" Content="OCR" Tag="Ocr" Click="SelectTool" ToolTip="OCR: Capture Text from a Selection" local:Toolbar.Icon="{StaticResource IconOcr}"/>
     <Button x:Name="CropTool" Style="{StaticResource ToolButton}" Content="Crop" Tag="Crop" Click="SelectTool" ToolTip="Crop" local:Toolbar.Icon="{StaticResource IconCrop}"/>
     <Button x:Name="ResizeButton" Style="{StaticResource ToolButton}" Content="Resize" Click="ResizePicture" ToolTip="Resize the Picture" local:Toolbar.Icon="{StaticResource IconResize}"/>
     <!-- Videos only (0.21.0, David): Trim shows or hides the trim row above the timeline; Append adds another video. -->

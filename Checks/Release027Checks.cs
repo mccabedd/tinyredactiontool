@@ -173,9 +173,7 @@ internal static class Release027Checks
             check(items.Any(m => Equals(m.Tag, "Scrolling")) && items.Any(m => Header(m) == "Screen Ruler"), "the Capture menu has the capture bar's Scrolling Window and Ruler too");
 
             // ---- Title Case on the toolbar and in Settings ----
-            // 3.6.0: specs/03 M2 fixes the OCR tooltip's exact wording (sentence case), so it is exempt from Title Case.
-            static bool SpecWording(string t) => t == "OCR: Capture text from a selection";
-            var tips = AppSettings.EditorButtonIds.Select(id => (Button)editor.FindName(id)).Select(b => b.ToolTip as string ?? "").Where(t => t.Length > 0 && !SpecWording(t) && !Sentence(t) && LowerWords(t).Any()).ToList();
+            var tips = AppSettings.EditorButtonIds.Select(id => (Button)editor.FindName(id)).Select(b => b.ToolTip as string ?? "").Where(t => t.Length > 0 && !Sentence(t) && LowerWords(t).Any()).ToList();
             check(tips.Count == 0, $"toolbar tooltips are in Title Case ({string.Join(" | ", tips)})");
             var settings = new SettingsWindow(new AppSettings()) { Left = -20000, ShowActivated = false, ShowInTaskbar = false };
             settings.Show(); settings.UpdateLayout(); Pump();
@@ -190,7 +188,7 @@ internal static class Release027Checks
             settings.Close();
             check(lowerLabels.Count == 0, $"Settings labels are in Title Case ({string.Join(" | ", lowerLabels)})");
             var bar = controller.Bar!;
-            var barTips = Descendants<Button>(bar).Select(b => b.ToolTip as string ?? "").Where(t => t.Length > 0 && !SpecWording(t) && !Sentence(t) && LowerWords(t).Any()).ToList();
+            var barTips = Descendants<Button>(bar).Select(b => b.ToolTip as string ?? "").Where(t => t.Length > 0 && !Sentence(t) && LowerWords(t).Any()).ToList();
             check(barTips.Count == 0, $"capture bar tooltips are in Title Case, as David asked (Capture Active Window) ({string.Join(" | ", barTips)})");
 
             // ---- Add Image: off without a picture, on with one, off for a video ----

@@ -188,7 +188,7 @@ internal static class Release360M2Checks
             controller.Start();
             var bar = controller.Bar!; bar.Left = -20000; bar.UpdateLayout();
             var ocrButton = (Button)bar.FindName("OcrButton");
-            check(ocrButton.IsVisible && (string)ocrButton.ToolTip == "OCR: Capture text from a selection", "3.6.0 bar: the OCR button is shown, with its tooltip");
+            check(ocrButton.IsVisible && (string)ocrButton.ToolTip == "OCR: Capture Text from a Selection", "3.6.0 bar: the OCR button is shown, with its tooltip");
 
             // Cancelling the capture screen: nothing read, no tab, the clipboard untouched.
             Clipboard.SetText("before OCR");
@@ -205,7 +205,7 @@ internal static class Release360M2Checks
             T E<T>(string name) => (T)editor.FindName(name);
             var preview = E<PreviewSurface>("Preview"); var tool = E<Button>("OcrTool"); var popup = E<Border>("OcrPopup");
             var tools = ((Panel)tool.Parent).Children.OfType<Button>().ToList();
-            check(tool.IsEnabled && tool.IsVisible && (string)tool.ToolTip == "OCR: Capture text from a selection" && tools.IndexOf(tool) + 1 == tools.IndexOf(E<Button>("CropTool")),
+            check(tool.IsEnabled && tool.IsVisible && (string)tool.ToolTip == "OCR: Capture Text from a Selection" && tools.IndexOf(tool) + 1 == tools.IndexOf(E<Button>("CropTool")),
                 "3.6.0 editor: OCR is on the toolbar just before Crop, with its tooltip");
             controller.Settings.OcrLanguage = "eng";
             tool.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
