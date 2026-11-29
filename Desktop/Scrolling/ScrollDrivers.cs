@@ -21,7 +21,14 @@ internal static class ScrollDrivers
     internal static async Task<T?> OffThread<T>(Func<T> work, int milliseconds = 3000)
     {
         var task = Task.Run(work);
-        return await Task.WhenAny(task, Task.Delay(milliseconds)) == task ? await task : default;
+        return await Task.WhenAny(task, Task.Delay(milliseconds)).ConfigureAwait(false) == task ? await task.ConfigureAwait(false) : default;
+    }
+    // For the synchronous attach calls: waits on the worker without needing the caller's thread to come back to (3.5.3
+    // candidate fix: awaiting OffThread and blocking on it from the UI thread deadlocked the editor; the owner's report).
+    internal static T? OffThreadBlocking<T>(Func<T> work, int milliseconds = 3000)
+    {
+        var task = Task.Run(work);
+        return task.Wait(milliseconds) ? task.Result : default;
     }
 
     [DllImport("user32.dll")] internal static extern IntPtr WindowFromPoint(Drawing.Point point);
@@ -73,7 +80,7 @@ internal sealed class UiaDriver : IScrollDriver
     public bool? AtEnd => Percent is { } p ? p >= 99.95 : null;
     public static IScrollDriver? TryAttach(Drawing.Point at)
     {
-        var found = ScrollDrivers.OffThread(() =>
+        var found = ScrollDrivers.OffThreadBlocking(() =>
         {
             try
             {
@@ -93,7 +100,7 @@ internal sealed class UiaDriver : IScrollDriver
             }
             catch (Exception) { }
             return ((ScrollPattern?)null, 0.0);
-        }).GetAwaiter().GetResult();
+        });
         return found.Item1 is { } pattern ? new UiaDriver(pattern, found.Item2) : null;
     }
     private async Task<bool> MoveTo(double percent)

@@ -80,6 +80,7 @@ internal static class Release353Live
                 check(wheel.Status == ScrollStatus.EndInferred, $"3.5.3 R06 live: with the real mouse wheel the end is inferred ({wheel.Status}: {wheel.Reason})");
                 check(read.Exact, $"3.5.3 R06 live: wheel picture holds every line once, evenly spaced ({read.Summary})");
             }
+            ProductPath(window, viewer!, area, at, scale, output, check);
             // The 3.2 capture on the same window, for comparison only (decision 04.1).
             Top();
             var old = Stopwatch.StartNew();
@@ -96,6 +97,68 @@ internal static class Release353Live
             SynchronizationContext.SetSynchronizationContext(context);
         }
     }
+
+    // The product's own path, from a WPF UI thread with its dispatcher context, as TRT runs it. The first 3.5.3 candidate
+    // froze here (owner's report: the notice showed, nothing scrolled, Esc did nothing, only Task Manager ended TRT): the
+    // checks above drove the engine from a plain thread, where the UI-thread deadlock could not happen.
+    private static void ProductPath(Window window, ScrollViewer viewer, Drawing.Rectangle area, Drawing.Point at, double scale, string output, Action<bool, string> check)
+    {
+        void Top() { window.Dispatcher.Invoke(() => viewer.ScrollToTop()); Thread.Sleep(400); }
+        Dispatcher? trt = null; using var up = new ManualResetEventSlim();
+        var ui = new Thread(() =>
+        {
+            trt = Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(trt));
+            up.Set(); Dispatcher.Run();
+        });
+        ui.SetApartmentState(ApartmentState.STA); ui.IsBackground = true; ui.Start(); up.Wait();
+        var stuck = false;
+        try
+        {
+            Top();
+            var attach = trt!.InvokeAsync(() => { using var d = UiaDriver.TryAttach(at); return d != null; }).Task;
+            stuck = !attach.Wait(10_000);
+            check(!stuck && attach.Result, $"3.5.3 live: UI Automation attaches from TRT's UI thread without freezing it ({(stuck ? "the UI thread froze" : attach.Result ? "attached" : "no scroll pattern")})");
+            if (stuck) return; // The UI thread is gone for good; leave it alone.
+
+            // Runs the product's capture from the UI thread; meanwhile the UI thread must keep answering.
+            (ScrollResult? Result, ScrollSession? Session, long Ms, long WorstUiMs) Run(int escAfterMs)
+            {
+                Top();
+                ScrollSession? session = null; var watch = Stopwatch.StartNew();
+                var run = trt.InvokeAsync(() => { session = CaptureController.NewScrollSession(area, at, false, _ => { }); return CaptureController.RunScrollingAsync(session, at); }).Task.Unwrap();
+                long worst = 0; var pressed = false;
+                while (!run.Wait(100) && watch.ElapsedMilliseconds < 90_000)
+                {
+                    var ping = Stopwatch.StartNew();
+                    if (!trt.InvokeAsync(() => { }).Task.Wait(5_000)) { stuck = true; return (null, session, watch.ElapsedMilliseconds, ping.ElapsedMilliseconds); }
+                    worst = Math.Max(worst, ping.ElapsedMilliseconds);
+                    if (escAfterMs > 0 && !pressed && watch.ElapsedMilliseconds > escAfterMs)
+                    {
+                        pressed = true; watch.Restart(); // From here: how long Esc takes to stop it.
+                        keybd_event(0x1B, 0, 0, UIntPtr.Zero); Thread.Sleep(400); keybd_event(0x1B, 0, 2, UIntPtr.Zero);
+                    }
+                }
+                return (run.IsCompleted ? run.Result : null, session, watch.ElapsedMilliseconds, worst);
+            }
+
+            var full = Run(0);
+            using (var picture = full.Session?.Picture())
+            {
+                var read = Read(picture, scale); Save(picture, output, "scroll-live-product.png");
+                Console.WriteLine($"3.5.3 live product path: {full.Result?.Status} by {full.Result?.Strategy}, {full.Result?.Joins} joins, {full.Ms} ms, slowest UI answer {full.WorstUiMs} ms; {read.Summary}");
+                check(full.Result?.Status == ScrollStatus.Completed && read.Exact, $"3.5.3 live: started from TRT's UI thread, the capture scrolls and ends verified with every line once ({full.Result?.Status}; {read.Summary})");
+                check(!stuck && full.WorstUiMs < 1000, $"3.5.3 live: TRT's UI thread keeps answering during the capture (slowest {full.WorstUiMs} ms)");
+            }
+            if (stuck) return;
+            var esc = Run(2500);
+            esc.Session?.Picture()?.Dispose();
+            Console.WriteLine($"3.5.3 live product path, Esc: {esc.Result?.Status} ({esc.Result?.Reason}), {esc.Result?.Joins} joins, stopped {esc.Ms} ms after Esc went down");
+            check(esc.Result?.Status == ScrollStatus.Cancelled && esc.Ms < 3000, $"3.5.3 live: a real Esc stops a capture started from TRT's UI thread ({esc.Result?.Status}, {esc.Ms} ms after Esc)");
+        }
+        finally { if (!stuck) trt?.InvokeShutdown(); }
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 
     private static void Save(Drawing.Bitmap? bitmap, string output, string name)
     {

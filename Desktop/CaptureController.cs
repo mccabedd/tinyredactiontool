@@ -457,17 +457,13 @@ internal sealed partial class CaptureController : IDisposable
         if (area.Width < 16 || area.Height < 32) throw new InvalidOperationException("That area is too small to scroll.");
         await Task.Delay(150);
         var at = area.Contains(clicked) ? clicked : new Drawing.Point(area.X + area.Width / 2, area.Y + area.Height / 2);
-        var session = new ScrollSession(new ScreenFrameSource(area), WindowTarget3.At(at), new ScrollOptions
-        {
-            StopRequested = ScrollingCapture.EscapePressed, ScrollPoint = new(at.X - area.X, at.Y - area.Y), KeepPaneTop = webPane,
-            Notify = text => CaptureToast.Show(text, 3),
-        });
+        var session = NewScrollSession(area, at, webPane, text => CaptureToast.Show(text, 3));
         ScrollResult result;
-        if (byHand) result = await session.ContinueManuallyAsync();
+        if (byHand) result = await Task.Run(session.ContinueManuallyAsync);
         else
         {
             CaptureToast.Show("Scrolling… press Esc to stop", 60);
-            result = await session.RunAutoAsync(ScrollDrivers.For(at));
+            result = await RunScrollingAsync(session, at);
         }
         while (result.Incomplete)
         {
@@ -478,7 +474,7 @@ internal sealed partial class CaptureController : IDisposable
             var choice = ScrollIncompleteWindow.Ask(result);
             if (choice == IncompleteChoice.Discard) { session.Picture()?.Dispose(); return null; }
             if (choice == IncompleteChoice.Keep) break;
-            result = await session.ContinueManuallyAsync();
+            result = await Task.Run(session.ContinueManuallyAsync);
         }
         var picture = session.Picture() ?? throw new InvalidOperationException("The joined picture was too large to put together in memory.");
         CaptureToast.Show(result.Status switch
@@ -489,6 +485,19 @@ internal sealed partial class CaptureController : IDisposable
         }, result.Status == ScrollStatus.Completed ? 0.8 : 2.5);
         return picture;
     }
+    // The capture runs on a worker thread, never on the UI thread: a wait there froze TRT so that Esc did nothing and
+    // only Task Manager could end it (the first 3.5.3 candidate, owner's report). Notices go back to the UI thread.
+    // Shared with the live check (`--scroll-live`), which runs them from a WPF UI thread as the product does.
+    internal static ScrollSession NewScrollSession(Drawing.Rectangle area, Drawing.Point at, bool webPane, Action<string> notify)
+    {
+        var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        return new ScrollSession(new ScreenFrameSource(area), WindowTarget3.At(at), new ScrollOptions
+        {
+            StopRequested = ScrollingCapture.EscapePressed, ScrollPoint = new(at.X - area.X, at.Y - area.Y), KeepPaneTop = webPane,
+            Notify = text => ui.BeginInvoke(() => notify(text)),
+        });
+    }
+    internal static Task<ScrollResult> RunScrollingAsync(ScrollSession session, Drawing.Point at) => Task.Run(() => session.RunAutoAsync(ScrollDrivers.For(at)));
     // Hides TRT's own windows so they are not in the picture; RestoreOwnWindows shows them again.
     private List<Window> HideOwnWindows()
     {
