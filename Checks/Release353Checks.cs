@@ -53,6 +53,7 @@ internal static class Release353Checks
         public long DocHeight = 6000;
         public (int From, int To)? Blank, Repeated;
         public bool Button, Spinner;
+        public bool Animated;          // The pictures are animated (a GIF): their middle redraws every 50 ms.
         public int LoadDelay;          // Pictures show grey until this long after they first appear.
         public int SmoothMs;           // Scrolling glides over this long.
         public Func<long, double>? Script; // By hand: the scroll offset at each moment.
@@ -118,6 +119,7 @@ internal static class Release353Checks
             return 0xFFFFFF;
         }
         static bool IsPicture(long y, out long index) { index = y / 900; var k = y % 900; return k is >= 500 and < 620; }
+        public bool AnimatedAt(long docY, int x) => IsPicture(docY, out _) && x is >= 40 and < 200;
         static int HeaderPx(int y, int x) => y == HeaderH - 1 ? 0x404040 : (y is >= 12 and < 28 && x is >= 16 and < 120 && ((x / 4 + y / 4) & 1) == 0) ? 0x2050A0 : 0xE8EEF8;
         static int FooterPx(int y, int x) => y == 0 ? 0x404040 : (y is >= 9 and < 21 && x is >= 180 and < 300 && ((x / 5 + y / 3) & 1) == 0) ? 0x505050 : 0xF0F0F0;
 
@@ -142,6 +144,7 @@ internal static class Release353Checks
                         else
                         {
                             v = Doc(dy, x);
+                            if (Animated && AnimatedAt(dy, x)) v = (int)(Hash(Clock.Now / 50, dy / 6, x / 6) & 0xFFFFFF);
                             if (LoadDelay > 0 && IsPicture(dy, out var idx))
                             {
                                 if (!seen.TryGetValue(idx, out var first)) seen[idx] = first = Clock.Now;
@@ -168,6 +171,7 @@ internal static class Release353Checks
                 {
                     if (Spinner && x >= 30 && x < 46) continue;
                     if (Button && lastScreen && x >= W - 92) continue;
+                    if (Animated && y >= HeaderH && y < HeaderH + n && AnimatedAt(y - HeaderH, x)) continue; // Any of its pictures will do.
                     var want = y < HeaderH ? HeaderPx(y, x) : y >= HeaderH + n ? FooterPx(y - HeaderH - n, x) : Doc(y - HeaderH, x);
                     if ((f.Px[y * f.Width + x] & 0xFFFFFF) != want) { bad++; if (first.Length == 0) first = $"row {y} x {x}"; break; }
                 }
@@ -288,6 +292,19 @@ internal static class Release353Checks
         var spin = new Page { DocHeight = 4000, Spinner = true }; var p0 = spin.Grab(); spin.ScrollTo(100);
         var (k5, _, w5) = FrameSettler.SettleAsync(spin, p0, spin.Clock).GetAwaiter().GetResult();
         check(k5 == SettleKind.Settled && w5 < 600, $"3.5.3: a spinner does not hold the scroll up ({k5}, {w5} ms)");
+        // An animated picture (a GIF on a web page) changes the screen all the time: it is told from scrolling by staying
+        // in one place, marked live and left out (candidate 3, Firefox: every join failed at 0.91).
+        var gif = new Page { DocHeight = 4000, Animated = true }; gif.ScrollTo(200); var g0 = gif.Grab(); gif.ScrollTo(350);
+        var (k6, f6, w6) = FrameSettler.SettleAsync(gif, g0, gif.Clock).GetAwaiter().GetResult();
+        var liveRight = f6.Live != null && f6.LiveAt(100, 250) && !f6.LiveAt(100, 100) && !f6.LiveAt(260, 250);
+        check(k6 == SettleKind.Settled && w6 < 600 && liveRight, $"3.5.3 R04: an animated picture does not hold the scroll up and is marked as changing by itself ({k6}, {w6} ms, live {liveRight})");
+        var (k7, _, w7) = FrameSettler.SettleAsync(gif, f6, gif.Clock).GetAwaiter().GetResult();
+        check(k7 == SettleKind.NoMotion, $"3.5.3 R04: an animated picture alone, with nothing scrolled, is not taken for a scroll ({k7}, {w7} ms)");
+        var a0 = new AlignFrame(f6, 24); gif.ScrollTo(450); var (_, f8, _) = FrameSettler.SettleAsync(gif, f6, gif.Clock).GetAwaiter().GetResult();
+        var ar = ScrollAligner.Align(a0, new AlignFrame(f8, 24), Page.HeaderH, Page.FooterH);
+        var bare = new PixelFrame(f8.Width, f8.Height, f8.Px); var plain = new PixelFrame(f6.Width, f6.Height, f6.Px);
+        var old = ScrollAligner.Align(new AlignFrame(plain, 24), new AlignFrame(bare, 24), Page.HeaderH, Page.FooterH);
+        check(ar.Ok && ar.Shift == 100 && !old.Ok, $"3.5.3 R04: screens with an animated picture join once it is left out ({ar}; without: {old.Kind} {old.Score:0.000})");
     }
 
     private static void Stitcher(Action<bool, string> check)
@@ -378,11 +395,12 @@ internal static class Release353Checks
             ("a floating button", new Page { DocHeight = 6000, Button = true }),
             ("a spinner", new Page { DocHeight = 6000, Spinner = true }),
             ("gliding scrolls", new Page { DocHeight = 6000, SmoothMs = 300 }),
+            ("an animated picture", new Page { DocHeight = 6000, Animated = true }),
         })
         {
             var (r, rb, _) = Auto(page, Options(page), null, DriverKind.Uia);
             using (rb) { var c = page.Compare(rb!); check(r.Status == ScrollStatus.Completed && c.Bad == 0 && c.DocRows == 6000, $"3.5.3 R04: {name}: complete and exact ({Show(r)}, {c.Bad} bad, first at {c.First}; {Tail(r)})"); }
-            var wpage = new Page { DocHeight = 6000, LoadDelay = page.LoadDelay, Button = page.Button, Spinner = page.Spinner, SmoothMs = page.SmoothMs };
+            var wpage = new Page { DocHeight = 6000, LoadDelay = page.LoadDelay, Button = page.Button, Spinner = page.Spinner, SmoothMs = page.SmoothMs, Animated = page.Animated };
             var (wr, wrb, _) = Auto(wpage, Options(wpage), null, DriverKind.Wheel);
             using (wrb) { var c = wpage.Compare(wrb!); check(wr.Status == ScrollStatus.EndInferred && c.Bad == 0 && c.DocRows == 6000, $"3.5.3 R04: {name} with the wheel: exact ({Show(wr)}, {c.Bad} bad, first at {c.First})"); }
         }

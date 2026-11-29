@@ -48,6 +48,13 @@ internal sealed class PixelFrame
     public int Width { get; }
     public int Height { get; }
     public int[] Px { get; }
+    // 3.5.3: blocks of LiveBlock x LiveBlock pixels that changed by themselves while the screen was otherwise at rest (an
+    // animated picture, a video, a carousel). Set by the settler; left out when screens are compared. Null: none seen.
+    public const int LiveBlock = 8;
+    public bool[]? Live { get; set; }
+    public int LiveColumns => (Width + LiveBlock - 1) / LiveBlock;
+    public int LiveRows => (Height + LiveBlock - 1) / LiveBlock;
+    public bool LiveAt(int x, int y) => Live != null && x >= 0 && y >= 0 && x < Width && y < Height && Live[y / LiveBlock * LiveColumns + x / LiveBlock];
     public PixelFrame(int width, int height, int[] pixels)
     {
         if (width < 1 || height < 1 || pixels.Length != width * height) throw new ArgumentException("The frame size does not match its pixels.");
@@ -78,7 +85,21 @@ internal sealed class PixelFrame
         if (area.Width < 1 || area.Height < 1) throw new ArgumentException("The crop is outside the frame.");
         var px = new int[area.Width * area.Height];
         for (var y = 0; y < area.Height; y++) Array.Copy(Px, (area.Y + y) * Width + area.X, px, y * area.Width, area.Width);
-        return new(area.Width, area.Height, px);
+        var crop = new PixelFrame(area.Width, area.Height, px);
+        if (Live != null)
+        {
+            // A block of the crop is live if any block of this frame under it is (its corners reach at most four).
+            var live = new bool[crop.LiveColumns * crop.LiveRows]; var any = false;
+            for (var by = 0; by < crop.LiveRows; by++)
+                for (var bx = 0; bx < crop.LiveColumns; bx++)
+                {
+                    int x0 = area.X + bx * LiveBlock, y0 = area.Y + by * LiveBlock;
+                    int x1 = Math.Min(area.Right, x0 + LiveBlock) - 1, y1 = Math.Min(area.Bottom, y0 + LiveBlock) - 1;
+                    if (LiveAt(x0, y0) || LiveAt(x1, y0) || LiveAt(x0, y1) || LiveAt(x1, y1)) { live[by * crop.LiveColumns + bx] = true; any = true; }
+                }
+            if (any) crop.Live = live;
+        }
+        return crop;
     }
     // One FNV-1a fingerprint per row (colour only), leaving out the right-hand edge where a scroll bar thumb moves.
     public ulong[] RowHashes(int rightMargin = 0)

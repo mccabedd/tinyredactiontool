@@ -210,7 +210,7 @@ internal sealed class ScrollSession
                     // 3.5.3 (Directory Opus at the end of a list, wheel only): the window redrew a little and then showed the
                     // last joined screen again, so nothing scrolled. Going back a step here would move it up from a screen
                     // it never left; it is the same as a step that moved nothing.
-                    if (againKind == SettleKind.NoMotion && !(pos0 is { } p0 && pos1 is { } p1 && p1 > p0))
+                    if ((againKind == SettleKind.NoMotion || ScrollAligner.Align(A(Last), A(again), header, footer).Kind == AlignKind.NoMotion) && !(pos0 is { } p0 && pos1 is { } p1 && p1 > p0))
                     {
                         Log($"step {steps}: the change went away; nothing scrolled");
                         if (Stalled(againWaited) is { } end) return end;

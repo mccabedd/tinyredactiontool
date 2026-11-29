@@ -30,6 +30,7 @@ internal sealed class AlignFrame
     public byte[] CellMean { get; }
     public double[] RowMean { get; }
     public double[] RowEdge { get; }
+    public bool[] CellLive { get; } // The cell lies on a part of the screen that changes by itself (an animation).
     public int BandStart(int k) => k * UsedWidth / Bands;
     public AlignFrame(PixelFrame frame, int rightMargin)
     {
@@ -39,7 +40,14 @@ internal sealed class AlignFrame
         Luma = new byte[w * h];
         for (var i = 0; i < Luma.Length; i++) { var p = frame.Px[i]; Luma[i] = (byte)(((p >> 16 & 0xFF) * 30 + (p >> 8 & 0xFF) * 59 + (p & 0xFF) * 11) / 100); }
         RowHash = new ulong[h]; CellHash = new ulong[h * Bands]; CellDetail = new bool[h * Bands]; CellMean = new byte[h * Bands];
-        RowMean = new double[h]; RowEdge = new double[h];
+        RowMean = new double[h]; RowEdge = new double[h]; CellLive = new bool[h * Bands];
+        if (frame.Live != null)
+            for (var y = 0; y < h; y++)
+                for (var k = 0; k < Bands; k++)
+                {
+                    int x0 = BandStart(k), x1 = Math.Max(x0 + 1, BandStart(k + 1));
+                    for (var x = x0 - x0 % PixelFrame.LiveBlock; x < x1; x += PixelFrame.LiveBlock) if (frame.LiveAt(Math.Max(x, x0), y)) { CellLive[y * Bands + k] = true; break; }
+                }
         for (var y = 0; y < h; y++)
         {
             var rowHash = 14695981039346656037UL; long rowSum = 0, edge = 0;
@@ -88,7 +96,7 @@ internal static class ScrollAligner
     internal static int ChangedCells(AlignFrame a, AlignFrame b, int top, int bottom)
     {
         var changed = 0;
-        for (var i = top * AlignFrame.Bands; i < bottom * AlignFrame.Bands; i++) if (a.CellHash[i] != b.CellHash[i]) changed++;
+        for (var i = top * AlignFrame.Bands; i < bottom * AlignFrame.Bands; i++) if (a.CellHash[i] != b.CellHash[i] && !a.CellLive[i] && !b.CellLive[i]) changed++;
         return changed;
     }
 
@@ -165,7 +173,14 @@ internal static class ScrollAligner
 
     private static int ChangedRows(AlignFrame a, AlignFrame b, int top, int bottom)
     {
-        var rows = 0; for (var y = top; y < bottom; y++) if (a.RowHash[y] != b.RowHash[y]) rows++; return rows;
+        var rows = 0;
+        for (var y = top; y < bottom; y++)
+            for (var k = 0; k < AlignFrame.Bands; k++)
+            {
+                var i = y * AlignFrame.Bands + k;
+                if (a.CellHash[i] != b.CellHash[i] && !a.CellLive[i] && !b.CellLive[i]) { rows++; break; }
+            }
+        return rows;
     }
     private static IEnumerable<int> Peaks(double[] values, int count) =>
         Enumerable.Range(1, values.Length - 1).Where(s => values[s] > 0 && (s == 1 || values[s] >= values[s - 1]) && (s == values.Length - 1 || values[s] >= values[s + 1]))
@@ -197,6 +212,7 @@ internal static class ScrollAligner
             for (var k = 0; k < B; k++)
             {
                 int i = y * B + k, j = (y + s) * B + k;
+                if (next.CellLive[i] || prev.CellLive[j]) continue; // Changes by itself (an animation): no evidence either way.
                 bool detailNext = next.CellDetail[i], detailPrev = prev.CellDetail[j];
                 if (next.CellHash[i] == prev.CellHash[i] && detailNext) continue; // Stayed put: sticky or floating.
                 if (prev.CellHash[j] == next.CellHash[j] && detailPrev) continue; // Where it is compared with stayed put.
