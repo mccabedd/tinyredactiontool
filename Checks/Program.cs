@@ -143,12 +143,19 @@ internal static class Program
                 Release360Checks.RunOcr(output, Check, ocrAt + 1 < args.Length ? args[ocrAt + 1] : null);
                 Console.WriteLine($"{passed} checks passed."); return 0;
             }
+            // 3.6.0 candidate 2: `--ocr-probe <picture>` prints what Automatic and fixed OCR languages read there.
+            var ocrProbeAt = Array.IndexOf(args, "--ocr-probe");
+            if (ocrProbeAt >= 0 && ocrProbeAt + 1 < args.Length)
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                Release360Rc2Checks.Probe(args[ocrProbeAt + 1]); return 0;
+            }
             // 3.6.0 (M5, T06): `--translate-reference <picture>` runs Grab & Translate on a real picture with the real offline model.
             var referenceAt = Array.IndexOf(args, "--translate-reference");
             if (referenceAt >= 0 && referenceAt + 1 < args.Length)
             {
                 new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
-                Release360M5Checks.Reference(output, Check, args[referenceAt + 1]);
+                Release360M5Checks.Reference(output, Check, args[referenceAt + 1], args.Contains("--automatic"));
                 Console.WriteLine($"{passed} checks passed."); return 0;
             }
             if (args.Contains("--release-360-only"))
@@ -158,6 +165,7 @@ internal static class Program
                 Release360M3Checks.Run(output, Check);
                 Release360M4Checks.Run(output, Check);
                 Release360M5Checks.Run(output, Check);
+                Release360Rc2Checks.Run(output, Check);
                 Console.WriteLine($"{passed} checks passed."); return 0;
             }
             if (args.Contains("--release-353-only"))
@@ -285,6 +293,7 @@ internal static class Program
             Release360M3Checks.Run(output, Check);
             Release360M4Checks.Run(output, Check);
             Release360M5Checks.Run(output, Check);
+            Release360Rc2Checks.Run(output, Check);
             if (args.Contains("--still-only"))
             {
                 EyedropperUiChecks.Run(output, Check);

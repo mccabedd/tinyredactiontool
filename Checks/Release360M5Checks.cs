@@ -154,7 +154,7 @@ internal static class Release360M5Checks
     }
 
     // ---- T06: the owner's reference picture, with the real offline model --------------------------------------------
-    public static void Reference(string output, Action<bool, string> check, string path)
+    public static void Reference(string output, Action<bool, string> check, string path, bool automatic = false)
     {
         var root = Release360M3Checks.DevModels();
         if (root == null || !ComponentStore.IsInstalled(root, TranslationCatalog.Find("is", "en")!)) { Console.WriteLine("NOT RUN (T06): the Icelandic to English model isn't in .models-dev."); return; }
@@ -177,12 +177,14 @@ internal static class Release360M5Checks
             controller.SetOutput(CaptureOutput.Editor);
             Wait(() => controller.DeliverAsync(picture));
             var editor = controller.Editor!;
-            controller.Settings.OcrLanguage = "isl+eng"; controller.Settings.TranslationSource = "is"; controller.Settings.TranslationTarget = "en";
+            // Candidate 2: `--automatic` leaves OCR and the source language on Automatic, as the owner had them.
+            controller.Settings.OcrLanguage = automatic ? AppSettings.AutomaticOcrLanguage : "isl+eng"; controller.Settings.TranslationSource = automatic ? TranslationLanguages.Automatic : "is"; controller.Settings.TranslationTarget = "en";
             var watch = Stopwatch.StartNew();
             var opened = Read(controller, editor, "TranslateTool", picture);
             Console.WriteLine($"T06: {picture.PixelWidth} x {picture.PixelHeight}, OCR + translation + reconstruction {watch.ElapsedMilliseconds} ms; errors: {string.Join(" | ", errors)}");
             var rebuilt = controller.LastReconstruction;
             check(opened && rebuilt != null, "T06: Grab & Translate on the reference opens a result tab");
+            if (automatic) check(review?.Source == "is", $"T06 Automatic: the text is translated from Icelandic ({review?.Source})");
             if (!opened || rebuilt == null) return;
             foreach (var u in rebuilt.Units)
                 Console.WriteLine($"T06 piece {u.Unit.Id} [{u.Unit.Bounds.X},{u.Unit.Bounds.Y} {u.Unit.Bounds.Width}x{u.Unit.Bounds.Height}] {u.Status}: “{u.Unit.Text}” → “{u.Translation}”" + (u.Text is { } a ? $" ({a.FontSize:0.#} px{(a.Bold ? ", bold" : "")}, {a.Color})" : ""));

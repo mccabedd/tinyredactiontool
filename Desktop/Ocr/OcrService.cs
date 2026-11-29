@@ -2,8 +2,10 @@
 //  - OcrLanguages: the bundled Tesseract packs, their names, and an explicit Tesseract → provider code table
 //    (isl → is; chi_sim and chi_tra stay distinct), used again by translation in M3.
 //  - OcrService: one recognition (or, in Automatic, a few bounded candidate runs), with an optional 2× enlargement.
-//    Automatic does not identify the language: it compares the engine's own confidence for a short, fixed list of
-//    candidates and says so, and how sure it was, so a language can be chosen and the text read again.
+//    Automatic reads once in English (with Windows' language), then (candidate 2) looks at the words it found
+//    (TextLanguage) and reads again with up to three languages they point to, each with English; when the first reading
+//    is weak and the words say nothing, it tries a short, fixed list of other scripts. It keeps the reading the engine
+//    was most sure of and says which, and how sure, so a language can be chosen and the text read again.
 //  - OcrDocument: the text read as editable 12-point black text annotations on a white canvas.
 using System.Globalization;
 using System.Windows;
@@ -84,10 +86,12 @@ internal sealed record OcrOutcome(RecognitionResult Result, string Languages, bo
 
 internal sealed class OcrService : IDisposable
 {
-    // Automatic: a pass in English (with Windows' own language when a pack for it is installed); only when that pass is
-    // weak, a bounded list of other scripts. Never more than 1 + AutomaticOthers.Length runs.
+    // Automatic: a pass in English (with Windows' own language when a pack for it is installed); then the languages its
+    // words point to (at most AutomaticGuesses); only when that pass is weak and the words point nowhere, a bounded list
+    // of other scripts. Never more than 1 + AutomaticGuesses + AutomaticOthers.Length runs.
     internal const float GoodEnough = 75, CloseCall = 5, Weak = 60;
     internal static readonly string[] AutomaticOthers = ["rus", "chi_sim", "chi_tra", "jpn"];
+    internal const int AutomaticGuesses = 3;
     // Enlarging: only selections up to this many pixels are doubled, so the engine's input stays under ~4 megapixels.
     internal const int EnlargeMaxPixels = 1_000_000;
     private readonly TextRecognizer recognizer;
@@ -116,7 +120,13 @@ internal sealed class OcrService : IDisposable
         var runs = new List<RecognitionResult>();
         progress?.Report("Reading the text (Automatic: " + OcrLanguages.DisplayName(first) + ")…");
         runs.Add(Shrink(await recognizer.RecognizeAsync(input, default, first, token).ConfigureAwait(false), factor));
-        if (Score(runs[0]) < GoodEnough)
+        foreach (var guess in Guesses(OcrDocument.TextOf(runs[0]), installed, first))
+        {
+            token.ThrowIfCancellationRequested();
+            progress?.Report("Reading the text (Automatic: trying " + OcrLanguages.DisplayName(guess) + ")…");
+            runs.Add(Shrink(await recognizer.RecognizeAsync(input, default, guess, token).ConfigureAwait(false), factor));
+        }
+        if (Score(runs[0]) < GoodEnough && runs.Count == 1)
             foreach (var other in AutomaticOthers.Where(o => installed.Any(l => l.Code == o) && o != first))
             {
                 token.ThrowIfCancellationRequested();
@@ -130,8 +140,17 @@ internal sealed class OcrService : IDisposable
         var note = $"Automatic read this as {OcrLanguages.DisplayName(best.Languages)} ({Score(best):0}% engine confidence";
         note += runs.Count > 1 ? $", {runs.Count} languages compared)." : ").";
         if (uncertain) note += close ? $" {OcrLanguages.DisplayName(ranked[1].Languages)} scored almost as well." : " The engine was not sure of much of it.";
-        note += " Automatic compares a few languages; it does not identify the language. If the text looks wrong, choose the language and read it again.";
+        note += " Automatic chooses the languages to compare from the words it finds. If the text looks wrong, choose the language and read it again.";
         return new(best, best.Languages, true, uncertain, note);
+    }
+
+    /// <summary>The readings worth trying after the first: the languages the first reading's words point to (each with
+    /// English, which web pages and programs mix in), best first, installed, and not the first reading again.</summary>
+    internal static IReadOnlyList<string> Guesses(string firstText, IReadOnlyList<OcrLanguages.Language> installed, string first)
+    {
+        if (TextLanguage.Weigh(firstText) is not { } weighed || weighed.Score < 2) return [];
+        return weighed.Ranked.Where(r => r.Score >= 2 && r.Score * 2 >= weighed.Score && r.Code != "eng" && installed.Any(l => l.Code == r.Code))
+            .Select(r => r.Code + "+eng").Where(s => s != first).Take(AutomaticGuesses).ToList();
     }
 
     /// <summary>The engine's mean confidence, 0 when it read nothing.</summary>

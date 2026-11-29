@@ -54,6 +54,13 @@ Check names are the lines printed by `--release-360-only` (215 checks: M2, M3, M
 - Found on the first run and fixed in M5: OCR reads drop-down arrows and tick boxes as "~", "|" or "{|", which joined a whole row of separate controls into one piece and drew its translation across the controls. Those marks now separate pieces and are never painted over (check "T06 follow-up: …"). The run went from 12 pieces to 17.
 - Still seen, not fixed (known limitations): bullet glyphs attached to a word ("⊕Hæð" read as "@Hxeds") keep stray characters and lose letters, so some translations are wrong ("Hæð" → "Opened", "Hár" → "& Edit..."); the model takes the wrong sense of a single word ("LEITA" → "THOSE"); an accent left by OCR's mask in the heading; a few text colours come out tinted. Translation quality depends on OCR quality and is not claimed.
 
+### Candidate 2: the language on Automatic (found by the owner's hand test of candidate 1)
+
+- **Fault.** With OCR on Automatic and Windows in English, OCR read Icelandic web pages (einkamal.is, bland.is) with the English pack only (its score, 62, was not low enough to try other packs, and only other scripts were tried). Translate then took its source language from that pack and said the text was "already in English". The T06 run above did not catch it because it set OCR to Icelandic + English and the source to Icelandic.
+- **Fix.** `Desktop/Ocr/TextLanguage.cs` tells the language of a text from its common words and special letters (13 Latin-script languages; Russian and Japanese by their letters). Automatic OCR reads again with up to 3 languages the first reading's words point to, and Translate takes the source language from the words when it is on Automatic.
+- **Checks** (`Release360Rc2Checks`, 15, in `--release-360-only` and the full suite): Icelandic read with the English pack is still Icelandic; Icelandic, English, Danish, Swedish, German and French sentences; Russian and Japanese; one or two words say nothing; Automatic OCR reads again with isl+eng; Translate with everything on Automatic translates an Icelandic picture from Icelandic; English text to English is still refused.
+- **Owner's picture, everything on Automatic** (`--translate-reference <picture> --automatic`, offline is→en): read as Icelandic + English (score 79, against 62 with English alone), translated from Icelandic; 15 pieces, 11 replaced, 4 too long to fit and outlined; 0 pixels changed outside the glyph masks; 9.5 s. Translation quality is as poor in places as in T06 (for example "LEITA" → "THOSE", "og vill eiga" → "and wild").
+
 ## Privacy, security and regression (P01–P10)
 
 | Spec | Requirement | Evidence | Status |
@@ -67,7 +74,7 @@ Check names are the lines printed by `--release-360-only` (215 checks: M2, M3, M
 | P07 | Invalid hash, path traversal, interrupted download: fail closed, roll back, no execution | "a file with the wrong hash installs nothing…", "an interrupted download installs nothing and keeps the earlier copy", "after an interrupted swap the earlier copy is put back", "a model file changed after install is refused when loaded", "a file of the wrong size is refused"; file names come only from the embedded catalogue | PASS |
 | P08 | Portable unwritable folder, AppData, custom UNC or mapped drive | "a network share or a relative folder can't hold components", "a network folder is refused before any request", "the Components tab shows where components are kept" | PARTIAL: an unwritable portable folder and a real UNC or mapped drive NOT RUN |
 | P09 | Cancellation and repeated operations: no growing handles, temp chunks, dangling workers | "no staging folder is left behind", "cancelling a download keeps nothing", "loaded models can be let go"; the OCR engine is released after 2 minutes idle | PARTIAL: handle and memory counts over repeated OCR and translation NOT RUN |
-| P10 | Existing capture/edit/export/settings/help/update checks: no unrelated regressions | Full suite at M5: 2280 passed, 0 failed (3.5.3: 2064). Older checks updated for the new layout: editor toolbar order (M2, 0.27.0), capture bar order (0.27.0), Edit › Layers counts visible items (Flatten Translation shows only in a result tab). The full suite also found two real faults, fixed in M5: the model install prompt used an unthemed Windows message box, and the Settings label "Offline (on This PC)" was not Title Case | PASS |
+| P10 | Existing capture/edit/export/settings/help/update checks: no unrelated regressions | Full suite at M5: 2280 passed, 0 failed (3.5.3: 2064). Older checks updated for the new layout: editor toolbar order (M2, 0.27.0), capture bar order (0.27.0), Edit › Layers counts visible items (Flatten Translation shows only in a result tab). The full suite also found two real faults, fixed in M5: the model install prompt used an unthemed Windows message box, and the Settings label "Offline (on This PC)" was not Title Case | PASS (candidate 2, with the language fix: full suite 2294 passed, 0 failed) |
 
 ## Measurements (spec: Measurements)
 
@@ -81,7 +88,7 @@ Check names are the lines printed by `--release-360-only` (215 checks: M2, M3, M
 
 ## Not done in 3.6.0 (for the owner)
 
-- Candidate 1 built from 0065b87 (`release/3.6.0`, not committed); hand tests by the owner still to do.
+- Candidate 1 built from 0065b87; the owner's hand test found the language fault above. Candidate 2 (`release/3.6.0`, not committed) awaits the owner's hand test.
 - Real online services (Google, Google Cloud, LibreTranslate, an OpenAI-compatible server) were never called; only mock servers.
 - Offline models left out of the catalogue (en-de, ru-en, zh-en, fr-en, en-zh, no-en, pt-en), see the M3 log entry.
 - Hand tests: the live capture-bar drag, video-frame OCR, Grab & Translate by a person.

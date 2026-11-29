@@ -7,6 +7,7 @@
 - A redaction is never undone by OCR or translation: text under or beside one is never read out, sent, copied or repainted.
 - Organisations can turn off OCR, translation, online translation, automatic copying of OCR text and model downloads (managed policy schema 2).
 - The released program is distributed under GPL-3.0-or-later because it now includes the Apache-2.0 Tesseract OCR engine; licence texts are in the `licenses` folder.
+- Fixed in candidate 2: with OCR on Automatic and Windows in English, an Icelandic web page was read with the English pack only, and Translate then said the text was "already in English". TRT now tells the language from the words it reads: Automatic OCR reads again with the languages the words point to, and Translate takes the language of the text from them.
 
 ## 3.5.3 (November 2026)
 - **Scrolling capture, rebuilt.** Every join is checked before it is added, so a long page comes out with no repeated or missing rows. The old limits (120 scrolls, 20,000 pixels) are gone: the picture can be as tall as the memory free allows (60,000 pixels at most), and reaching the limit is always said, never a silent cut.

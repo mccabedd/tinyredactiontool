@@ -63,9 +63,19 @@ internal sealed partial class CaptureController
             if (outcome == null) return false;
             var units = outcome.IsEmpty ? [] : TextUnits.From(outcome.Result);
             if (units.Count == 0) { Report("Translate", "No text was found in the selection, so nothing was translated and no tab was opened. Try a larger selection, or choose the language of the text and try again."); return false; }
+            // Candidate 2: the language comes from the words read, not from the packs that read them (an Icelandic page
+            // read with the English pack is still Icelandic). When the words don't say, an online service is left to
+            // tell for itself; offline needs a language, so the packs that read the text best decide.
             var source = Settings.TranslationSource;
-            if (source == TranslationLanguages.Automatic) source = TranslationLanguages.FromOcr(outcome.Languages) ?? TranslationLanguages.Automatic;
-            if (source == target) { Report("Translate", $"The text is already in {TranslationLanguages.Name(target)}. Choose another language to translate to."); return false; }
+            var identified = TranslationLanguages.FromText(string.Join(' ', units.Select(u => u.Text)));
+            if (source == TranslationLanguages.Automatic) source = identified ?? (provider.UsesNetwork ? TranslationLanguages.Automatic : TranslationLanguages.FromOcr(outcome.Languages) ?? TranslationLanguages.Automatic);
+            if (source == target)
+            {
+                Report("Translate", Settings.TranslationSource != TranslationLanguages.Automatic || identified != null
+                    ? $"The text is already in {TranslationLanguages.Name(target)}. Choose another language to translate to."
+                    : $"TRT could not tell which language the text is in, and read it as {TranslationLanguages.Name(target)}, the language to translate to. Choose the language of the text in Settings › Translation, or another language to translate to.");
+                return false;
+            }
 
             var review = new TranslationReview(provider.Name, provider.Endpoint?.AbsoluteUri ?? "", provider.UsesNetwork, source, target,
                 [.. units.Select(u => new TranslationReviewItem(u.Id, TranslationRules.Clean(u.Text)))]);

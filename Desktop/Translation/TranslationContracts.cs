@@ -111,6 +111,8 @@ internal static class TranslationLanguages
     public static string Name(string code) => code == Automatic ? "Automatic" : All.FirstOrDefault(l => l.Code == code).Name ?? code;
     public static bool IsTarget(string? code) => All.Any(l => l.Code == code);
     public static bool IsSource(string? code) => code == Automatic || IsTarget(code);
+    /// <summary>The language the text itself is in (Ocr.TextLanguage), or null when its words don't say clearly.</summary>
+    public static string? FromText(string text) => Ocr.TextLanguage.Identify(text) is { } code && Ocr.OcrLanguages.Find(code)?.ProviderCode is { } p && IsTarget(p) ? p : null;
     /// <summary>The translation language of an OCR language setting ("isl", "isl+eng"): the first one, if TRT knows it.</summary>
     public static string? FromOcr(string? ocr)
     {
