@@ -402,7 +402,7 @@ internal static class ScrollingCapture
     // 0.22.2 (David: web pages still failed): while the pointer rests on a page, links light up and the browser
     // shows the link's address in a corner, so the pictures differ in more than the scroll. The pointer only visits
     // the scroll point to turn the wheel and waits just outside that window (null when there is nowhere outside).
-    private static Drawing.Point? ParkingSpot(Drawing.Point at)
+    internal static Drawing.Point? ParkingSpot(Drawing.Point at)
     {
         using var scope = new ScreenCapture.DpiScope();
         var root = GetAncestor(WindowFromPoint(at), 2);

@@ -1032,5 +1032,5 @@ public partial class MainWindow : Window
     private void About(object sender, RoutedEventArgs e) => AboutWindow.Open(this, VersionText, captures == null ? null : captures.CheckForUpdatesAsync);
     private void OpenHelp(object sender, RoutedEventArgs e) => HelpManual.Open(this); // 3.0.0 (David)
     // 0.27.1 (David): the About box is the simple one (AboutWindow); this text is its version and description.
-    internal static string AboutText => "TinyRedactionTool 3.5.2\n" + AboutWindow.Description;
+    internal static string AboutText => "TinyRedactionTool 3.5.3\n" + AboutWindow.Description;
 }

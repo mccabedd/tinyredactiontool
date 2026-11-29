@@ -8,12 +8,13 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using TinyRedaction.Core;
+using TinyRedaction.Desktop.Scrolling;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 
 namespace TinyRedaction.Desktop;
 
-internal enum CaptureMode { ActiveWindow, Object, Rectangle, Freehand, FullScreen, Scrolling }
+internal enum CaptureMode { ActiveWindow, Object, Rectangle, Freehand, FullScreen, Scrolling, ScrollingByHand }
 
 // Runs TRT as a capture tool (0.12.0, David: "Yes, capture bar"). TRT opens as a small
 // capture bar with a notification-area icon; the editor opens when a capture goes to it or when asked.
@@ -120,6 +121,7 @@ internal sealed partial class CaptureController : IDisposable
         trayMenu.Items.Add(new Forms.ToolStripSeparator());
         trayMenu.Items.Add("Capture Rectangular Region", null, async (_, _) => await CaptureAsync(CaptureMode.Rectangle));
         trayMenu.Items.Add("Capture Scrolling Window", null, async (_, _) => await CaptureAsync(CaptureMode.Scrolling));
+        trayMenu.Items.Add("Capture Scrolling Window by Hand", null, async (_, _) => await CaptureAsync(CaptureMode.ScrollingByHand));
         trayMenu.Items.Add("Screen Recorder…", null, (_, _) => ShowRecorder(null));
         trayMenu.Items.Add("Screen Ruler", null, (_, _) => ShowRuler());
         stopItem = new Forms.ToolStripMenuItem("Stop Recording", null, (_, _) => StopRecording(false)) { Visible = false };
@@ -393,7 +395,7 @@ internal sealed partial class CaptureController : IDisposable
         {
             await Task.Delay(hidden.Count > 0 ? 250 : 40);
             if (Settings.CaptureDelaySeconds > 0) await Task.Delay(Settings.CaptureDelaySeconds * 1000);
-            using var picture = mode == CaptureMode.Scrolling ? await TakeScrollingPictureAsync() : TakePicture(mode, target);
+            using var picture = mode is CaptureMode.Scrolling or CaptureMode.ScrollingByHand ? await TakeScrollingPictureAsync(mode == CaptureMode.ScrollingByHand) : TakePicture(mode, target);
             if (picture != null) image = ScreenCapture.ToBitmapSource(picture);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { RestoreOwnWindows(hidden); hidden = []; ShowError("Screen Capture", ex.Message); }
@@ -436,8 +438,11 @@ internal sealed partial class CaptureController : IDisposable
                 }
         }
     }
-    // Scrolling window (0.13.0): pick the window or panel, then TRT scrolls it and joins the pictures.
-    private async Task<Drawing.Bitmap?> TakeScrollingPictureAsync()
+    // Scrolling window (0.13.0): pick the window or panel, then TRT scrolls it and joins the pictures. 3.5.3 (specs/02):
+    // the new capture (Desktop/Scrolling) tries UI Automation, the scroll bar, the wheel and the keyboard in turn, joins
+    // only what it can verify and says how it ended; an incomplete result asks Keep, Continue Manually or Discard. By hand,
+    // the user scrolls and TRT joins. The 0.13 capture (ScrollingCapture.RunAsync) is kept for comparison (decision 04.1).
+    private async Task<Drawing.Bitmap?> TakeScrollingPictureAsync(bool byHand)
     {
         Drawing.Rectangle area; Drawing.Point clicked; bool webPane;
         using (new ScreenCapture.DpiScope())
@@ -451,9 +456,38 @@ internal sealed partial class CaptureController : IDisposable
         }
         if (area.Width < 16 || area.Height < 32) throw new InvalidOperationException("That area is too small to scroll.");
         await Task.Delay(150);
-        CaptureToast.Show("Scrolling… press Esc to stop", 60);
-        try { return await ScrollingCapture.RunAsync(area, ScrollingCapture.EscapePressed, scrollAt: area.Contains(clicked) ? clicked : null, keepPaneTop: webPane); }
-        finally { CaptureToast.Show("Scrolling Capture Finished", 0.8); }
+        var at = area.Contains(clicked) ? clicked : new Drawing.Point(area.X + area.Width / 2, area.Y + area.Height / 2);
+        var session = new ScrollSession(new ScreenFrameSource(area), WindowTarget3.At(at), new ScrollOptions
+        {
+            StopRequested = ScrollingCapture.EscapePressed, ScrollPoint = new(at.X - area.X, at.Y - area.Y), KeepPaneTop = webPane,
+            Notify = text => CaptureToast.Show(text, 3),
+        });
+        ScrollResult result;
+        if (byHand) result = await session.ContinueManuallyAsync();
+        else
+        {
+            CaptureToast.Show("Scrolling… press Esc to stop", 60);
+            result = await session.RunAutoAsync(ScrollDrivers.For(at));
+        }
+        while (result.Incomplete)
+        {
+            // Esc before anything was joined: nothing worth keeping (specs/02: offer a partial only if meaningful).
+            if (result.Status == ScrollStatus.Cancelled && session.Joins == 0) { session.Picture()?.Dispose(); CaptureToast.Show("Scrolling Capture Cancelled", 0.8); return null; }
+            CaptureToast.Dismiss();
+            for (var waited = 0; ScrollingCapture.EscapePressed() && waited < 5000; waited += 30) await Task.Delay(30); // A held Esc would answer the box.
+            var choice = ScrollIncompleteWindow.Ask(result);
+            if (choice == IncompleteChoice.Discard) { session.Picture()?.Dispose(); return null; }
+            if (choice == IncompleteChoice.Keep) break;
+            result = await session.ContinueManuallyAsync();
+        }
+        var picture = session.Picture() ?? throw new InvalidOperationException("The joined picture was too large to put together in memory.");
+        CaptureToast.Show(result.Status switch
+        {
+            ScrollStatus.Completed => "Scrolling Capture Finished",
+            ScrollStatus.EndInferred => "Scrolling Capture Finished (the end of the page could not be confirmed)",
+            _ => "Scrolling Capture Kept (incomplete)",
+        }, result.Status == ScrollStatus.Completed ? 0.8 : 2.5);
+        return picture;
     }
     // Hides TRT's own windows so they are not in the picture; RestoreOwnWindows shows them again.
     private List<Window> HideOwnWindows()

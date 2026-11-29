@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.5.3 (November 2026)
+- **Scrolling capture, rebuilt.** Every join is checked before it is added, so a long page comes out with no repeated or missing rows. The old limits (120 scrolls, 20,000 pixels) are gone: the picture can be as tall as the memory free allows (60,000 pixels at most), and reaching the limit is always said, never a silent cut.
+- TRT scrolls the window the way that works for it: the window's own scrolling (UI Automation), its scroll bar, the mouse wheel, or the arrow keys (only when that window has the keyboard and no text box is being typed in). It waits for each scroll to come to rest instead of a fixed pause, so it is quicker on fast windows and still waits for smooth scrolling and late pictures. A spinner, a blinking caret or a floating button does not upset the join.
+- Rows that look alike (a table of identical lines, a long blank stretch) are joined only when the window reports how far it scrolled; otherwise the capture stops instead of guessing.
+- A header or footer that stays put while the page scrolls appears once. The last, partial scroll is added once.
+- **It says how it ended**: reached the end (confirmed by the window), stopped where the page stopped moving (the end not confirmed), could not scroll, could not join safely, size limit, stopped, or the window was closed, moved or resized.
+- **Keep, Continue Manually or Discard.** When a capture stops early (Esc, a join it could not check, the size limit), TRT asks what to do with what it has. Continue Manually carries on from the last checked join while you scroll; it is greyed out, with the reason, when the window has gone or the picture is at its limit. Keep is the default.
+- **Capture Scrolling Window by Hand** (Capture menu and notification-area menu): you scroll, TRT joins. Scrolling up or too far at once is pointed out.
+- Esc stops at once and lets go of the window; the pointer is put back. A scrolling capture writes no files.
+
 ## 3.5.2 (November 2026)
 - **Fill and stroke in the redaction window.** Two overlapping squares, as in a drawing program: the fill (Solid, Blur or Pixelate) and an optional stroke round the edge, with its own colour, width (1 to 20 pixels) and every existing line style. Click a square to bring it to the front, double-click it to choose its colour. The stroke is drawn outside the fill and never thins it; it is part of the redaction (moved, deleted, undone, saved and exported with it, in the same order and on the same frames).
 - **None.** Taking away the stroke gives a plain redaction as before. Taking away the fill turns the shape into an outline: a note drawn on top, **not a redaction** (it hides nothing and is never counted as one). A polygon becomes a closed outline. A shape always keeps a fill or a stroke. A video redaction that is tracked or has keyframes keeps its fill (an outline stays in one place); a still box on a video becomes an outline over the same time.

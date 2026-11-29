@@ -34,6 +34,7 @@ internal sealed class CaptureToast : Window
         Closed += (_, _) => { if (current == this) current = null; };
     }
     internal static string? LastText { get; private set; }
+    public static void Dismiss() => current?.Close();
     public static void Show(string text, double seconds = 2)
     {
         LastText = text;

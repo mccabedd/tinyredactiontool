@@ -113,6 +113,7 @@
  <a href="#fileinfo">File Info: what is hidden inside a file</a>
  <strong>Capturing the screen</strong>
  <a href="#capture">The capture bar</a>
+ <a href="#scrolling">Scrolling capture</a>
  <a href="#recorder">Recording the screen</a>
  <a href="#ruler">The screen ruler</a>
  <strong>More</strong>
@@ -414,7 +415,7 @@
  <tr><td><img class="icon" src="images/icons/bar-capture-active-window.png" alt=""></td><td><b>Active window</b>: the window in front.</td></tr>
  <tr><td><img class="icon" src="images/icons/bar-capture-window-or-object.png" alt=""></td><td><b>Window or object</b>: point at a window or a part of one (it is outlined in red), then click.</td></tr>
  <tr><td><img class="icon" src="images/icons/bar-capture-full-screen.png" alt=""></td><td><b>Full screen</b>.</td></tr>
- <tr><td><img class="icon" src="images/icons/bar-capture-scrolling-window.png" alt=""></td><td><b>Scrolling window</b>: for a long web page or document. Click the part that scrolls; TRT scrolls it to the end and joins it into one tall picture. Press <kbd>Esc</kbd> to stop early.</td></tr>
+ <tr><td><img class="icon" src="images/icons/bar-capture-scrolling-window.png" alt=""></td><td><b>Scrolling window</b>: for a long web page or document. Click the part that scrolls; TRT scrolls it to the end and joins it into one tall picture. Press <kbd>Esc</kbd> to stop early. See <a href="#scrolling">Scrolling capture</a>.</td></tr>
  <tr><td><img class="icon" src="images/icons/bar-screen-recorder.png" alt=""></td><td><b>Screen recorder</b>: records a video of the screen (see below).</td></tr>
  <tr><td><img class="icon" src="images/icons/bar-open-the-editor.png" alt=""></td><td><b>Open the editor</b>.</td></tr>
  <tr><td><img class="icon" src="images/icons/bar-output.png" alt=""></td><td><b>Output</b>: where screenshots go: to the editor, to the clipboard, or straight to a file. You can also include the mouse pointer.</td></tr>
@@ -427,6 +428,23 @@
  <li>Click the TRT icon in the notification area to open the editor; double-click it to show the capture bar. <span class="ui">Settings › Editor</span> can swap them.</li>
 </ul>
 <div class="box tip"><b>Screenshots are private until you keep them.</b>A screenshot in the editor is kept in a private temporary folder. TRT wipes it when you close it or quit, unless you save it with Save As or with <span class="ui">File › Save or Copy the Original Capture</span>.</div>
+
+<h2 id="scrolling">Scrolling capture</h2>
+<p>Click the part of the window that scrolls (a web page, a document, a list). TRT starts from where the window is now and scrolls down by itself, joining each new piece onto the picture. A message in the corner says <span class="ui">Scrolling… press Esc to stop</span>.</p>
+<ul>
+ <li>TRT checks every join: it only adds rows it has matched with the screen before, so nothing is repeated or left out. Rows that look alike (a table of identical lines, a blank stretch) are joined only when the window says how far it scrolled; otherwise TRT stops rather than guess.</li>
+ <li>A header or footer that stays put while the page scrolls appears once, at the top and bottom of the picture.</li>
+ <li>TRT scrolls the window the way that works for it: the window's own scrolling (most programs), its scroll bar, the mouse wheel, or as a last resort the arrow keys (only when that window has the keyboard). The pointer is put back where it was.</li>
+ <li>When it ends, the message says how: <span class="ui">Reached the end</span> when the window confirmed it, or that the page <span class="ui">stopped moving</span> when the window could not confirm the end (some programs only answer to the mouse wheel).</li>
+</ul>
+<p><b>When a capture stops early</b> (you pressed <kbd>Esc</kbd>, a join could not be checked, the window could not be scrolled, or the picture reached its size limit), TRT asks what to do with the part it has:</p>
+<ul>
+ <li><span class="ui">Keep</span> (the default, also <kbd>Esc</kbd> or closing the box): open what was joined so far in the editor.</li>
+ <li><span class="ui">Continue Manually</span>: carry on by scrolling yourself, from where the capture got to (see below). It is greyed out, with the reason, when the window has been closed, moved or resized, or the picture is already at its size limit.</li>
+ <li><span class="ui">Discard</span>: throw it away.</li>
+</ul>
+<p><b>Scrolling by hand.</b> <span class="ui">Capture › Capture Scrolling Window by Hand</span> (also in the notification-area menu) lets you do the scrolling: click the part that scrolls, then scroll down at your own pace with the wheel or the scroll bar. TRT joins each new piece as you go. If you scroll up, or too far at once to join, a message says so; scroll back down to carry on. Press <kbd>Esc</kbd> when you are done. It also ends by itself after two minutes with no scrolling.</p>
+<p>The size of the picture is limited by the memory free (and 60,000 pixels at most each way). Reaching the limit is always reported; the picture is never cut short without saying so. A scrolling capture keeps its pieces in memory and writes no files.</p>
 
 <h2 id="recorder">Recording the screen</h2>
 <ol class="steps">

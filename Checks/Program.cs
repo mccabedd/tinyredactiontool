@@ -122,6 +122,17 @@ internal static class Program
                 CropUiChecks.Run(output, Check);
                 Console.WriteLine($"{passed} checks passed."); return 0;
             }
+            if (args.Contains("--scroll-live"))
+            {
+                Release353Live.Run(output, Check);
+                Console.WriteLine($"{passed} checks passed."); return 0;
+            }
+            if (args.Contains("--release-353-only"))
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                Release353Checks.Run(output, Check);
+                Console.WriteLine($"{passed} checks passed."); return 0;
+            }
             if (args.Contains("--release-350-only"))
             {
                 new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
@@ -236,6 +247,7 @@ internal static class Program
             Release340Checks.Run(output, Check);
             Release350Checks.Run(output, Check);
             using (var release352Tools = new MediaTools()) Release352Checks.Run(release352Tools, output, Check);
+            Release353Checks.Run(output, Check);
             if (args.Contains("--still-only"))
             {
                 EyedropperUiChecks.Run(output, Check);
