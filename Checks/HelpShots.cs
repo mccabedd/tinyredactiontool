@@ -70,7 +70,7 @@ internal static class HelpShots
             // A selected redaction with its window (Box, Blur, Pixelate, colour, Redact).
             preview.Selected = box; Refresh(editor); editor.UpdateLayout(); Settle();
             Save(editor, Path.Combine(folder, "editor-selected.png"));
-            Save((FrameworkElement)editor.FindName("RegionPopup"), Path.Combine(folder, "redaction-window.png"));
+            SaveFromWindow(editor, (FrameworkElement)editor.FindName("RegionPopup"), Path.Combine(folder, "redaction-window.png"));
             preview.Selected = null; Refresh(editor);
 
             // The side panel (Panel button) with Save Options open (3.3.0: was Export Options).
@@ -148,6 +148,7 @@ internal static class HelpShots
     }
     private static void Save(FrameworkElement element, string path)
     {
+        Program.Progress("help picture " + Path.GetFileName(path)); // Keeps the 90-second watchdog from ending a long run.
         if (element is MainWindow main && main.FindName("NoticeBar") is UIElement notice) notice.Visibility = Visibility.Collapsed; // The passing notice.
         var target = element is Window w ? (FrameworkElement)VisualTreeHelper.GetChild(w, 0) : element;
         if (target.ActualWidth < 1 || target.ActualHeight < 1) return;
@@ -161,6 +162,21 @@ internal static class HelpShots
             dc.DrawRectangle(new VisualBrush(target) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, target.ActualWidth, target.ActualHeight));
         }
         shot.Render(visual); WriteImage(path, shot);
+    }
+    // 3.5.2: the region popup's drawn bounds (its shadow, the stacked fill and stroke swatches) don't match its box, so
+    // a picture of the popup alone came out shifted and cut off; it is cut from a picture of the whole window instead.
+    private static void SaveFromWindow(Window window, FrameworkElement part, string path)
+    {
+        Program.Progress("help picture " + Path.GetFileName(path));
+        if (part.ActualWidth < 1 || part.ActualHeight < 1) return;
+        var root = (FrameworkElement)VisualTreeHelper.GetChild(window, 0);
+        const double scale = 1.5;
+        var whole = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth * scale), (int)Math.Ceiling(root.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        whole.Render(root);
+        var at = part.TransformToAncestor(root).TransformBounds(new Rect(0, 0, part.ActualWidth, part.ActualHeight));
+        var cut = new Int32Rect((int)Math.Floor(at.X * scale), (int)Math.Floor(at.Y * scale), (int)Math.Ceiling(at.Width * scale), (int)Math.Ceiling(at.Height * scale));
+        cut.Width = Math.Min(cut.Width, whole.PixelWidth - cut.X); cut.Height = Math.Min(cut.Height, whole.PixelHeight - cut.Y);
+        WriteImage(path, new CroppedBitmap(whole, cut));
     }
     private static string Slug(string text) => new string(text.Replace("…", "").Where(c => char.IsLetterOrDigit(c) || c == ' ').ToArray()).Trim().Replace(' ', '-').ToLowerInvariant();
 
@@ -261,6 +277,7 @@ internal static class HelpShots
     }
     private static void WriteImage(string path, BitmapSource picture)
     {
+        Program.Progress("help picture " + Path.GetFileName(path));
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(picture)); using var stream = File.Create(path); encoder.Save(stream);
     }
 }

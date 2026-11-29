@@ -211,7 +211,7 @@ internal static class Release352StyleChecks
 
         // S01: an oval drawn with Fill None is an oval outline.
         s.Click("PopupProfile"); s.Click("OvalTool"); s.Drag(110, 20, 180, 100);
-        check(s.Project.Annotations.SingleOrDefault() is { Kind: AnnotationKind.Oval, Color: "#FF0000" } && s.Project.Regions.Count == 1, "3.5.2: an oval drawn with Fill None becomes an oval outline annotation (S01)");
+        check(s.Project.Annotations.SingleOrDefault() is { Kind: AnnotationKind.Oval, Color: "#FF0000" } && s.Project.Regions.Count == 1, $"3.5.2: an oval drawn with Fill None becomes an oval outline annotation (S01) (annotations: {string.Join(", ", s.Project.Annotations.Select(a => a.Kind + " " + a.Color))}; redactions: {string.Join(", ", s.Project.Regions.Select(r => r.Shape + " " + r.Effect))}; no fill {p.DrawingNoFill}, tool {p.Tool})");
         s.Click("PopupRedact");
     }
 

@@ -10,13 +10,42 @@ using TinyRedaction.Desktop;
 internal static class Program
 {
     private static int passed;
-    private static void Check(bool condition, string name) { if (!condition) throw new Exception("FAILED: " + name); Console.WriteLine("PASS " + name); passed++; }
+    // 3.5.2 (David): a run that stops making progress (a deadlock, or a dialog waiting for a click) ends by itself.
+    // Every check, passed or failed, is progress; after `--timeout <seconds>` (90 by default, 0 = never) without one,
+    // the run says what it was doing and exits with code 3.
+    private static long lastProgress = Environment.TickCount64;
+    private static volatile string lastCheck = "(no check yet)";
+    private static void Check(bool condition, string name)
+    {
+        lastProgress = Environment.TickCount64; lastCheck = name;
+        if (!condition) throw new Exception("FAILED: " + name); Console.WriteLine("PASS " + name); passed++;
+    }
+    // Work that makes no checks (the help pictures) reports its progress here instead.
+    internal static void Progress(string what) { lastProgress = Environment.TickCount64; lastCheck = what; }
+    private static void StartWatchdog(string[] args)
+    {
+        var at = Array.IndexOf(args, "--timeout");
+        var seconds = at >= 0 && at + 1 < args.Length && int.TryParse(args[at + 1], out var given) ? given : 90;
+        if (seconds <= 0) return;
+        new Thread(() =>
+        {
+            while (true)
+            {
+                Thread.Sleep(1000);
+                var idle = (Environment.TickCount64 - Interlocked.Read(ref lastProgress)) / 1000;
+                if (idle < seconds) continue;
+                Console.WriteLine($"TIMEOUT: no check finished for {idle} s ({passed} passed); the last one was: {lastCheck}");
+                Console.Out.Flush(); Environment.Exit(3);
+            }
+        }) { IsBackground = true, Name = "Checks watchdog" }.Start();
+    }
     private static void Reject(Action action, string name)
     { try { action(); } catch (Exception) { Check(true, name); return; } throw new Exception("FAILED: accepted " + name); }
     [STAThread]
     private static int Main(string[] args) => Run(args).GetAwaiter().GetResult();
     private static async Task<int> Run(string[] args)
     {
+        StartWatchdog(args);
         try
         {
             var output = Path.GetFullPath(args.Length == 0 ? "test-output" : args[0]); Directory.CreateDirectory(output);
@@ -456,7 +485,7 @@ internal static class Program
         // 0.28.0 (David): menus follow the theme: in Dark, light captions on a dark drop-down.
         var dropDown = (fileMenu.Template.FindName("PART_Popup", fileMenu) as System.Windows.Controls.Primitives.Popup)?.Child as Border;
         Check(caption?.Foreground is SolidColorBrush { Color: var menuText } && menuText.R > 200 && menuText.G > 200 && menuText.B > 200
-              && dropDown?.Background is SolidColorBrush { Color: var menuBack } && menuBack.R < 80 && menuBack.G < 80 && menuBack.B < 80, "Dark theme drop-down menus are dark, with light captions (0.28.0)");
+              && dropDown?.Background is SolidColorBrush { Color: var menuBack } && menuBack.R < 80 && menuBack.G < 80 && menuBack.B < 80, $"Dark theme drop-down menus are dark, with light captions (0.28.0) (caption {caption?.Foreground}, drop-down {dropDown?.Background}, theme {((ComboBox)window.FindName("ThemeChoice")).SelectedIndex})");
         fileMenu.IsSubmenuOpen = false;
         visualRegion.Effect = RedactionEffect.Blur;
         regions.SelectedItem = null; regions.SelectedItem = visualRegion;

@@ -16,8 +16,13 @@ internal static class Release352Checks
         StrokeModel(output, check);
         StrokeRendering(output, check);
         NoFill(output, check);
-        // Blocks this (UI) thread, which has no synchronisation context here, so the window checks after it stay on it.
-        StrokeExport(tools, output, check).GetAwaiter().GetResult();
+        // Blocks this (UI) thread so the window checks after it stay on it. In the full suite earlier window checks have
+        // installed WPF's synchronisation context, and the export's continuations would wait for this blocked thread
+        // (a deadlock), so the context is cleared for the wait and put back afterwards.
+        var context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try { StrokeExport(tools, output, check).GetAwaiter().GetResult(); }
+        finally { SynchronizationContext.SetSynchronizationContext(context); }
         Release352StyleChecks.Run(output, check);
     }
     private static void Selection(Action<bool, string> check)
