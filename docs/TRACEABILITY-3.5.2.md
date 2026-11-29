@@ -70,11 +70,11 @@ Status words follow `specs/05-validation.md`: **PASS** (automated check run and 
 
 - Help (`docs/help/TRT-Help.html`): first-redaction steps (Apply), the redaction window (fill, stroke, None, Swap, profiles, outline warning), Crop, Rectangular region. Help pictures regenerated with `--help-shots docs/help/images`: `redaction-window.png`, `editor-selected.png` and `about.png` now show 3.5.2.
 - Tooltips: `docs/TOOLTIPS.md` (3.5.2 section; row 92 is now Apply).
-- Release notes: `CHANGELOG.md` 3.5.2 (marked not yet released).
+- Release notes: `CHANGELOG.md` 3.5.2.
 - Policy: no new or changed policy keys. `DisableVisualObscuration` keeps its meaning and covers the new controls (S06); the policy examples in `history/v2.5.1/policies` remain valid.
 - Notices: no new third-party components; `THIRD-PARTY.md` unchanged.
-- Version: 3.5.2 in `Directory.Build.props`, window title and About; README names the 3.5.2 download for when it is published.
+- Version: 3.5.2 in `Directory.Build.props`, window title and About; README names the 3.5.2 download.
 
-## Not released
+## Release
 
-Nothing is pushed, tagged or published. Release needs the owner's explicit approval.
+The owner tried the packaged candidate and approved publication on 29 November 2026 (after the profile-switch fix). Tag `v3.5.2`; the GitHub release has the .exe, `SHA256SUMS-v3.5.2.txt` and the source zip.

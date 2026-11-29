@@ -1,4 +1,4 @@
-# Verification: 3.5.2 (not released), 29 November 2026
+# Verification: 3.5.2, 29 November 2026
 
 Status: **`--release-352-only` 417 passed. Full suite: 1993 passed, none failed** (3.5.1: 1602). Build: 0 errors, 0 warnings (Debug, clean rebuild). 3.5.1's evidence is in test-history/TEST-RESULTS-3.5.1.md. The requirement-by-requirement record, with what is PARTIAL or NOT RUN, is docs/TRACEABILITY-3.5.2.md.
 

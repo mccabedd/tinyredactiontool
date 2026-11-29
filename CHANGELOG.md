@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.5.2 (not yet released)
+## 3.5.2 (November 2026)
 - **Fill and stroke in the redaction window.** Two overlapping squares, as in a drawing program: the fill (Solid, Blur or Pixelate) and an optional stroke round the edge, with its own colour, width (1 to 20 pixels) and every existing line style. Click a square to bring it to the front, double-click it to choose its colour. The stroke is drawn outside the fill and never thins it; it is part of the redaction (moved, deleted, undone, saved and exported with it, in the same order and on the same frames).
 - **None.** Taking away the stroke gives a plain redaction as before. Taking away the fill turns the shape into an outline: a note drawn on top, **not a redaction** (it hides nothing and is never counted as one). A polygon becomes a closed outline. A shape always keeps a fill or a stroke. A video redaction that is tracked or has keyframes keeps its fill (an outline stays in one place); a still box on a video becomes an outline over the same time.
 - **Swap (⇄)** trades the fill and stroke colours, as one Undo step. Blur and Pixelate have no colour, so Swap is off for them (its tooltip says why) and never turns them into Solid.
