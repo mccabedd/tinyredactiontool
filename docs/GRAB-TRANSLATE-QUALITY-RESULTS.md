@@ -47,3 +47,30 @@ Every figure below comes from `--translate-diagnose` on the two owner fixtures (
 - White text on an orange button that no word covers is found, and nothing is looked for where a line was already read, or round it.
 - Plain OCR does no second look.
 - Grab and Translate reads a drawn dark page and its button text ("Welcome back to the forum", "Search"), where plain OCR reads the same picture as noise. The button's word is read once and placed where it is.
+
+## Stage C: Pieces, icons and photos
+
+**What changed (how the words read are grouped into pieces to translate; `TextUnits` in `Desktop/Translation/Reconstruction.cs`):**
+- **Separators.** `=`, `·`, `<`, `>`, `«`, `»`, `‹` and `›` standing alone now end a piece and are left out, like the drop-down arrows and bullets before. A dash standing alone ends a piece in a short line (6 words or fewer: "Farartæki - Skoða"), not in a sentence. A slash does not ("Vinátta / Spjall" is one label).
+- **The line's own spacing.** Two words further apart than 4 of the line's ordinary gaps start a new piece (at least 0.9 and at most 1.5 line heights, the old fixed limit). Menu items set apart by spacing alone ("Selja á Bland   Hjálp") are now separate.
+- **An icon has space round it.** A short, dense glyph is taken for an icon only when it has a gap of more than half a line height on at least one side. "&" read as "8." between two words now stays in "Íþróttir & heilsa".
+- **Drawings read as letters.** A word with a vertical bar inside it ("B|L|aA|N|D|", the logo) is left out.
+- **Photos.** In cells of 16 px, where no colour (to 4 bits a channel) covers a third of the cell and there are at least 24 colours, the picture is a photo. Photo cells close together are joined; groups of at least 6 cells spanning 3 or more each way are kept as rectangles. Words read in a photo are left out unless the engine is at least 85 % sure and the word has 3 letters or more.
+- **A round icon glued to a word.** When the first character is one the engine makes of a ring (`Q`, `O`, `0`, `©`, `@`, `®`, `G`, `q`) and its shape is set apart by a clear column, about as wide as tall, and reaches above and below the rest of the word, it is cut off: "QLeita" → "Leita".
+
+**Tried and rejected:** cutting any first shape set apart by a column cut real letters ("Fatnaður" → "atnaður", "Afþreying", "Pajero"), because small letters touch and the "first shape" was most of the word. Only filling a photo group's holes, or only its photo cells' rectangle, left 3–4 guesses ("ee", "k", "Pe Sarr") at the photos' edges.
+
+**Result (echo provider; OCR is unchanged from Stage B):**
+
+| Metric | 01 Stage B → C | 02 Stage B → C |
+|---|---|---|
+| Piece precision (pieces that belong to one text region) | 0.776 → **1** | 1 → 1 |
+| Pieces spanning two regions | 1 → 0 | 0 → 0 |
+| Regions split across pieces | 1 → 0 | 0 → 0 |
+| Pieces outside any text region | 15 → **0** | 0 → 0 |
+| Text regions missed | 1 → 1 | 0 → 0 |
+
+- The one region still missed on 01 is the notice's close button ("x").
+- OCR misreads that remain in pieces: "Íþróttir 8. heilsa", "lönaður", "|eita í sölutorgi" (the search box's placeholder). Stage D keeps such pieces from being made worse in translation; it can't correct them.
+
+**Checks (`Release360QualityChecks.StageC`):** wide spacing splits menu items and even spacing doesn't; separator glyphs and a heading's dash split, a sentence's dash doesn't; a bar inside a word is left out; "8." close between words stays; a drawn photo is found, its unsure words are dropped, a sure word on it and its caption kept, and plain text with a coloured button is not a photo; a magnifier glued to "Search" is cut off and "Online" keeps its "O".

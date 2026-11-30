@@ -31,12 +31,13 @@ internal static class TextUnits
     public static IReadOnlyList<TextUnit> From(RecognitionResult result, Picture? picture = null)
     {
         var units = new List<TextUnit>();
+        var photos = picture is null ? null : Photos(picture);
         foreach (var block in result.Blocks.OrderBy(b => b.ReadingOrder))
         {
             List<Segment>? current = null; var lastSingle = false;
             foreach (var line in block.Lines)
             {
-                var segments = Segments(line, picture);
+                var segments = Segments(line, picture, photos);
                 for (var i = 0; i < segments.Count; i++)
                 {
                     var joins = current is { Count: > 0 } && i == 0 && segments.Count == 1 && lastSingle && !line.StartsParagraph && Continues(current[^1], segments[0]);
@@ -49,13 +50,23 @@ internal static class TextUnits
         }
         return units;
     }
-    private static List<Segment> Segments(RecognizedLine line, Picture? picture)
+    private static List<Segment> Segments(RecognizedLine line, Picture? picture, Photo? photos)
     {
         var words = line.Words.Where(w => w.Text.Trim().Length > 0 && w.Bounds.Width > 0 && w.Bounds.Height > 0).OrderBy(w => w.Bounds.X).ToList();
         if (words.Count == 0)
             return line.Text.Trim().Length > 0 && line.Bounds.Width > 0 && line.Bounds.Height > 0 ? [new(line.Text.Trim(), line.Bounds, [line.Bounds])] : [];
+        // Stage C: what OCR read in a photo is not text unless the engine is sure of a real word; a vertical bar inside a
+        // "word" is a drawing (a logo, a frame) read as letters; an icon stuck to the front of a word is cut off.
+        words = words.Where(w => !Garbled(w.Text) && (photos is null || !photos.Contains(w.Bounds) || SureWord(w)))
+            .Select(w => picture is null ? w : LeadingIcon(picture, w)).ToList();
+        if (words.Count == 0) return [];
         var height = Math.Max(line.Bounds.Height, Median(words.Select(w => w.Bounds.Height)));
         int top = words.Min(w => w.Bounds.Y), bottom = words.Max(w => w.Bounds.Y + w.Bounds.Height);
+        // Stage C: the line's own spacing. Two words further apart than a few of its ordinary word gaps belong to
+        // different things (menu items set apart by spacing alone); never further than the old fixed limit.
+        var gaps = words.Zip(words.Skip(1), (a, b) => b.Bounds.X - (a.Bounds.X + a.Bounds.Width)).Where(g => g >= 0 && g < 0.6 * height).ToList();
+        var apart = gaps.Count == 0 ? 1.5 * height : Math.Clamp(WordGaps * Median(gaps), 0.9 * height, 1.5 * height);
+        var dashes = words.Count <= DashWords;
         var result = new List<Segment>(); var group = new List<RecognizedWord>();
         void Close()
         {
@@ -71,12 +82,17 @@ internal static class TextUnits
             result.Add(new(JoinWords(group.Select(w => w.Text.Trim())), Union(boxes), boxes));
             group = [];
         }
-        foreach (var word in words)
+        for (var n = 0; n < words.Count; n++)
         {
-            // What OCR makes of a control's glyph (a drop-down arrow, a tick box, a bullet) separates pieces and is
-            // never part of one, so its pixels are not painted over.
-            if (ControlGlyph(word.Text) || picture != null && Icon(picture, word)) { Close(); continue; }
-            if (group.Count > 0 && word.Bounds.X - (group[^1].Bounds.X + group[^1].Bounds.Width) > 1.5 * height) Close();
+            var word = words[n];
+            // What OCR makes of a control's glyph (a drop-down arrow, a tick box, a bullet, a separator) separates pieces
+            // and is never part of one, so its pixels are not painted over. An icon has space round it: a glyph set
+            // close between two words ("&" read as "8.") is text.
+            int before = n == 0 ? int.MaxValue : word.Bounds.X - (words[n - 1].Bounds.X + words[n - 1].Bounds.Width);
+            int after = n == words.Count - 1 ? int.MaxValue : words[n + 1].Bounds.X - (word.Bounds.X + word.Bounds.Width);
+            var spaced = Math.Max(before, after) > 0.5 * height;
+            if (ControlGlyph(word.Text) || dashes && Dash(word.Text) || picture != null && spaced && Icon(picture, word)) { Close(); continue; }
+            if (group.Count > 0 && word.Bounds.X - (group[^1].Bounds.X + group[^1].Bounds.Width) > apart) Close();
             // Candidate 3: the edge of a box between two words (a drop-down beside its label) ends the piece too.
             if (group.Count > 0 && picture != null && Edge(picture, group[^1].Bounds.X + group[^1].Bounds.Width, word.Bounds.X, top, bottom) >= 0) Close();
             group.Add(word);
@@ -87,7 +103,133 @@ internal static class TextUnits
     internal static bool ControlGlyph(string text)
     {
         var t = text.Trim();
-        return t.Length is > 0 and <= 3 && t.All(c => "~|{}[]©®@•○●◯⊕¦".Contains(c));
+        return t.Length is > 0 and <= 3 && t.All(c => "~|{}[]©®@•○●◯⊕¦=·<>»«›‹".Contains(c));
+    }
+    // Stage C: a dash standing alone ends a piece in a short line ("Heading - View all"), not in a sentence.
+    internal const int DashWords = 6;
+    internal const double WordGaps = 4;
+    private static bool Dash(string text) => text.Trim() is "-" or "–" or "—";
+    /// <summary>A vertical bar inside a word: no language writes one, so it is a drawing read as letters.</summary>
+    internal static bool Garbled(string text)
+    {
+        var t = text.Trim();
+        return t.Length >= 3 && t[1..^1].Contains('|');
+    }
+    /// <summary>A word the engine is sure of and that has at least three letters: kept even where the picture looks
+    /// like a photo (a caption on a banner).</summary>
+    private static bool SureWord(RecognizedWord w) => (w.Confidence ?? 0) >= 85 && w.Text.Count(char.IsLetter) >= 3;
+
+    /// <summary>Stage C: where the picture is a photo. Cells of <see cref="PhotoCell"/> pixels where no colour (to 4 bits a
+    /// channel) covers a third of the cell and there are many colours: text on a plain background always has one colour
+    /// covering most of its cell. Photo cells close together are joined, groups too small to be a photo are dropped,
+    /// and each group's rectangle is the photo.</summary>
+    internal sealed class Photo(bool[] cells, int columns)
+    {
+        public bool Contains(Int32Rect b)
+        {
+            int cx = (b.X + b.Width / 2) / PhotoCell, cy = (b.Y + b.Height / 2) / PhotoCell, i = cy * columns + cx;
+            return cx >= 0 && cx < columns && i >= 0 && i < cells.Length && cells[i];
+        }
+        public int Count => cells.Count(c => c);
+    }
+    internal const int PhotoCell = 16, PhotoColours = 24, PhotoCells = 6;
+    internal const double PhotoTop = 0.35;
+    internal static Photo? Photos(Picture picture)
+    {
+        var (p, width, height) = (picture.Pixels, picture.Width, picture.Height);
+        int cw = (width + PhotoCell - 1) / PhotoCell, ch = (height + PhotoCell - 1) / PhotoCell;
+        var photo = new bool[cw * ch]; var counts = new Dictionary<int, int>();
+        for (var cy = 0; cy < ch; cy++)
+            for (var cx = 0; cx < cw; cx++)
+            {
+                counts.Clear(); var n = 0;
+                for (var y = cy * PhotoCell; y < Math.Min(height, cy * PhotoCell + PhotoCell); y++)
+                    for (var x = cx * PhotoCell; x < Math.Min(width, cx * PhotoCell + PhotoCell); x++)
+                    {
+                        var i = (y * width + x) * 4;
+                        var q = p[i + 2] >> 4 << 8 | p[i + 1] >> 4 << 4 | p[i] >> 4;
+                        counts[q] = counts.GetValueOrDefault(q) + 1; n++;
+                    }
+                photo[cy * cw + cx] = n >= PhotoCell * PhotoCell / 2 && counts.Count >= PhotoColours && counts.Values.Max() < PhotoTop * n;
+            }
+        // Joined across one cell.
+        var grown = new bool[photo.Length];
+        for (var cy = 0; cy < ch; cy++)
+            for (var cx = 0; cx < cw; cx++)
+                if (photo[cy * cw + cx])
+                    for (var dy = -1; dy <= 1; dy++)
+                        for (var dx = -1; dx <= 1; dx++)
+                        {
+                            int x = cx + dx, y = cy + dy;
+                            if (x >= 0 && y >= 0 && x < cw && y < ch) grown[y * cw + x] = true;
+                        }
+        var area = new bool[photo.Length]; var seen = new bool[photo.Length]; var stack = new Stack<int>();
+        for (var start = 0; start < grown.Length; start++)
+        {
+            if (!grown[start] || seen[start]) continue;
+            var group = new List<int>(); seen[start] = true; stack.Push(start);
+            while (stack.Count > 0)
+            {
+                var i = stack.Pop(); group.Add(i);
+                int x0 = i % cw, y0 = i / cw;
+                for (var dy = -1; dy <= 1; dy++)
+                    for (var dx = -1; dx <= 1; dx++)
+                    {
+                        int x = x0 + dx, y = y0 + dy;
+                        if (x < 0 || y < 0 || x >= cw || y >= ch) continue;
+                        var j = y * cw + x;
+                        if (grown[j] && !seen[j]) { seen[j] = true; stack.Push(j); }
+                    }
+            }
+            var core = group.Where(i => photo[i]).ToList();
+            if (core.Count < PhotoCells || core.Max(i => i % cw) - core.Min(i => i % cw) < 2 || core.Max(i => i / cw) - core.Min(i => i / cw) < 2) continue;
+            // A photo is a rectangle: its smooth parts (sky, a wall) are inside it too.
+            int left = group.Min(i => i % cw), right = group.Max(i => i % cw), up = group.Min(i => i / cw), down = group.Max(i => i / cw);
+            for (var y = up; y <= down; y++) for (var x = left; x <= right; x++) area[y * cw + x] = true;
+        }
+        return area.Any(a => a) ? new Photo(area, cw) : null;
+    }
+
+    /// <summary>Stage C: a round icon stuck to the front of a word (a magnifier before "Search", read as "QSearch"): the
+    /// first character is one the engine makes of a ring, and its shape is set apart by a clear column, about as wide
+    /// as tall, and reaches both above and below the rest of the word's letters (no letter does both). The word without
+    /// it, or the word as it was.</summary>
+    private const string RingGlyphs = "QO0©@®Gq";
+    internal static RecognizedWord LeadingIcon(Picture picture, RecognizedWord word)
+    {
+        var t = word.Text.Trim(); var b = word.Bounds;
+        if (t.Length < 3 || !RingGlyphs.Contains(t[0]) || !char.IsLetterOrDigit(t[1]) || b.Height < 8) return word;
+        var reach = (int)Math.Ceiling(0.4 * b.Height);
+        int top = b.Y - reach, bottom = b.Y + b.Height + reach;
+        if (b.X < 2 || top < 2 || b.X + b.Width + 2 > picture.Width || bottom + 2 > picture.Height) return word;
+        var (p, width) = (picture.Pixels, picture.Width);
+        var ring = new List<int>();
+        for (var x = b.X - 2; x < b.X + b.Width + 2; x++) { ring.Add(((top - 2) * width + x) * 4); ring.Add(((bottom + 1) * width + x) * 4); }
+        for (var y = top - 2; y < bottom + 2; y++) { ring.Add((y * width + b.X - 2) * 4); ring.Add((y * width + b.X + b.Width + 1) * 4); }
+        byte Mid(int c) { var v = ring.Select(i => p[i + c]).OrderBy(x => x).ToArray(); return v[v.Length / 2]; }
+        var (bb, bg, br) = (Mid(0), Mid(1), Mid(2));
+        int Diff(int i) => Math.Max(Math.Abs(p[i] - bb), Math.Max(Math.Abs(p[i + 1] - bg), Math.Abs(p[i + 2] - br)));
+        var strongest = 0;
+        for (var y = b.Y; y < b.Y + b.Height; y++) for (var x = b.X; x < b.X + b.Width; x++) strongest = Math.Max(strongest, Diff((y * width + x) * 4));
+        if (strongest < 60) return word;
+        var columns = new (int Top, int Bottom)?[b.Width];
+        for (var x = 0; x < b.Width; x++)
+        {
+            int ct = -1, cb = -1;
+            for (var y = top; y < bottom; y++)
+                if (Diff((y * width + b.X + x) * 4) > strongest / 2) { if (ct < 0) ct = y; cb = y; }
+            if (ct >= 0) columns[x] = (ct, cb);
+        }
+        var first = Array.FindIndex(columns, c => c != null); if (first < 0) return word;
+        var gap = Array.FindIndex(columns, first, c => c == null); if (gap < 0) return word;
+        var rest = Array.FindIndex(columns, gap, c => c != null); if (rest < 0) return word;
+        var blob = columns[first..gap].Select(c => c!.Value).ToList();
+        var others = columns[rest..].Where(c => c != null).Select(c => c!.Value).ToList();
+        int blobTop = blob.Min(c => c.Top), blobBottom = blob.Max(c => c.Bottom), restTop = others.Min(c => c.Top), restBottom = others.Max(c => c.Bottom);
+        int blobHeight = blobBottom - blobTop + 1, blobWidth = gap - first;
+        if (blobTop > restTop - 2 || blobBottom < restBottom + 2 || blobWidth < 0.7 * blobHeight || blobWidth > 1.4 * blobHeight || blobHeight < 1.2 * (restBottom - restTop + 1)) return word;
+        var cut = b.X + rest;
+        return word with { Text = t[1..], Bounds = new(cut, b.Y, b.X + b.Width - cut, b.Height) };
     }
     private static bool Chevron(string text) => text.Trim() is "v" or "V" or "˅" or "⌄" or "∨" or "⌵";
     /// <summary>The first column strictly between x0 and x1 where a line runs the whole height of the text (a box's
