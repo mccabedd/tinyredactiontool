@@ -2,7 +2,8 @@
 // pictures. Stage B, OCR preparation: a dark page is read as dark text on light, text on a coloured button that the page
 // reading misses is looked for again, and plain OCR is left as it was. Stage C, pieces: separators, spacing, icons and
 // photos split or leave out what is not one piece of text. Stage D, context and preservation: numbers, prices, names and
-// text already in the target language are kept as they were, not sent or repainted.
+// text already in the target language are kept as they were, not sent or repainted. Stage G, integration: the whole
+// pipeline on synthetic pages with exact truth, and on the owner's two fixtures when they are present.
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
@@ -21,6 +22,7 @@ internal static class Release360QualityChecks
         StageD(check);
         StageE(check);
         StageF(check);
+        StageG(output, check);
     }
 
     // ---- Drawing ---------------------------------------------------------------------------------------------------
@@ -462,6 +464,58 @@ internal static class Release360QualityChecks
             var run = Reconstruction.Run(OcrPreprocess.Bgra(page.Bitmap()), page.Width, page.Height, units, tr, none, null);
             var fonts = run.Units.Select(u => u.Text?.FontFamily).Distinct().ToList();
             check(fonts.SequenceEqual(["Segoe UI"]), $"3.6.0 quality F: a page set in {font} is translated in Segoe UI, never a wrong font ({string.Join(", ", fonts)})");
+        }
+    }
+
+    // ---- Stage G: integration -----------------------------------------------------------------------------------------
+    private static void StageG(string output, Action<bool, string> check)
+    {
+        static Dictionary<string, double> Metrics(string folder)
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(folder, "diagnose.json")));
+            var m = json.RootElement.GetProperty("metrics"); var values = new Dictionary<string, double>();
+            foreach (var p in m.EnumerateObject())
+                if (p.Value.ValueKind == System.Text.Json.JsonValueKind.Number) values[p.Name] = p.Value.GetDouble();
+                else if (p.Name == "ms") foreach (var t in p.Value.EnumerateObject()) values["ms." + t.Name] = t.Value.GetDouble();
+            return values;
+        }
+        void Judge(string name, Dictionary<string, double> m, double cer, double recall, double preserve, double italicLost, double boldLost, double boldAdded)
+        {
+            string Say(params string[] keys) => string.Join(", ", keys.Select(k => $"{k} {m.GetValueOrDefault(k)}"));
+            check(m["cer"] <= cer && m["regionRecall"] >= recall && m["piecePrecision"] >= 0.95, $"3.6.0 quality G: {name} is read (CER ≤ {cer}, recall ≥ {recall}, precision ≥ 0.95: {Say("cer", "regionRecall", "piecePrecision")})");
+            check(m["mergedPieces"] == 0 && m["fragmentedRegions"] == 0 && m["untranslatedRegions"] == 0, $"3.6.0 quality G: {name} has no merged, split or untranslated pieces ({Say("mergedPieces", "fragmentedRegions", "untranslatedRegions")})");
+            check(m["preserveRegionsChanged"] <= preserve && m["iconOrPhotoRegionsChanged"] == 0 && m["pixelsChangedOutsideMasks"] == 0, $"3.6.0 quality G: {name} leaves prices, icons, photos and everything outside the text alone ({Say("preserveRegionsChanged", "iconOrPhotoRegionsChanged", "pixelsChangedOutsideMasks")})");
+            check(m["italicLost"] <= italicLost && m["boldLost"] <= boldLost && m["boldAdded"] <= boldAdded, $"3.6.0 quality G: {name} keeps italic and bold ({Say("italicLost", "boldLost", "boldAdded")})");
+            check(m["ms.ocr"] <= 4500 && m["ms.pieces"] + m["ms.reconstruction"] <= 1000, $"3.6.0 quality G: {name} is quick enough (OCR ≤ 4.5 s, pieces and reconstruction ≤ 1 s: {Say("ms.ocr", "ms.pieces", "ms.reconstruction")})");
+        }
+
+        // The diagnostic waits on async work; with a window's synchronisation context on this thread (earlier checks in
+        // the full suite) that work could never resume here, so it runs without one.
+        void Diagnose(string folder, string picture, string truth, string provider)
+        {
+            var context = SynchronizationContext.Current; SynchronizationContext.SetSynchronizationContext(null);
+            try { GrabTranslateDiagnostics.Run(folder, picture, truth, AppSettings.AutomaticOcrLanguage, provider); }
+            finally { SynchronizationContext.SetSynchronizationContext(context); }
+        }
+        var pages = System.IO.Path.Combine(output, "quality-g");
+        foreach (var picture in GrabTranslateSynthetic.Write(pages))
+        {
+            var name = System.IO.Path.GetFileNameWithoutExtension(picture); var folder = System.IO.Path.Combine(pages, name + "-run");
+            Diagnose(folder, picture, System.IO.Path.ChangeExtension(picture, null) + "-truth.json", "echo");
+            Judge("the synthetic " + name[10..] + " page", Metrics(folder), 0.01, 1, 0, 0, 0, 0);
+        }
+
+        // The owner's fixtures (kept out of the repository): no worse than measured when Stage G was finished.
+        var root = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !System.IO.Directory.Exists(System.IO.Path.Combine(root.FullName, ".models-dev"))) root = root.Parent;
+        var fixtures = System.IO.Path.Combine(root?.FullName ?? AppContext.BaseDirectory, ".models-dev", "handtest", "quality");
+        foreach (var (n, cer, recall, preserve) in new[] { ("01", 0.045, 0.98, 1.0), ("02", 0.025, 1.0, 0.0) })
+        {
+            var picture = System.IO.Path.Combine(fixtures, n + " original.png"); var truth = System.IO.Path.Combine(fixtures, n + "-truth.json");
+            if (!System.IO.File.Exists(picture) || !System.IO.File.Exists(truth)) { Console.WriteLine($"NOT RUN: 3.6.0 quality G fixture {n} (not at {fixtures})"); continue; }
+            var folder = System.IO.Path.Combine(pages, "fixture-" + n);
+            Diagnose(folder, picture, truth, "offline");
+            Judge("fixture " + n, Metrics(folder), cer, recall, preserve, 1, 1, 1);
         }
     }
 }

@@ -167,6 +167,13 @@ internal static class Program
                 GrabTranslateDiagnostics.Run(output, args[diagnoseAt + 1], args[diagnoseAt + 2], Option("--ocr", AppSettings.AutomaticOcrLanguage), Option("--provider", "offline"), Option("--prepare", "pipeline"), Option("--lines", "pipeline"), Option("--keep-unchanged", "on") != "off");
                 return 0;
             }
+            // Grab & Translate quality, Stage G: `--translate-synthetic <folder>` writes the synthetic pages and their truth.
+            var syntheticAt = Array.IndexOf(args, "--translate-synthetic");
+            if (syntheticAt >= 0 && syntheticAt + 1 < args.Length)
+            {
+                foreach (var written in GrabTranslateSynthetic.Write(args[syntheticAt + 1])) Console.WriteLine(written);
+                return 0;
+            }
             if (args.Contains("--release-360-only"))
             {
                 new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();

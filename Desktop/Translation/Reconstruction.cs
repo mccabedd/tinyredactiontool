@@ -59,6 +59,10 @@ internal static class TextUnits
         // "word" is a drawing (a logo, a frame) read as letters; an icon stuck to the front of a word is cut off.
         words = words.Where(w => !Garbled(w.Text) && (photos is null || !photos.Contains(w.Bounds) || SureWord(w)))
             .Select(w => picture is null ? w : LeadingIcon(picture, w)).ToList();
+        // Stage G: the same icon read as a word of its own ("Q" or "Q." before "Search"): judged with the word after it.
+        if (picture != null)
+            words = words.Where((w, n) => n + 1 >= words.Count || !LoneRing(w.Text)
+                || LeadingIcon(picture, Joined(w, words[n + 1])).Text == Joined(w, words[n + 1]).Text).ToList();
         if (words.Count == 0) return [];
         var height = Math.Max(line.Bounds.Height, Median(words.Select(w => w.Bounds.Height)));
         int top = words.Min(w => w.Bounds.Y), bottom = words.Max(w => w.Bounds.Y + w.Bounds.Height);
@@ -231,6 +235,13 @@ internal static class TextUnits
         if (blobTop > restTop - 2 || blobBottom < restBottom + 2 || blobWidth < 0.7 * blobHeight || blobWidth > 1.4 * blobHeight || blobHeight < 1.2 * (restBottom - restTop + 1)) return word;
         var cut = b.X + rest;
         return word with { Text = t[1..], Bounds = new(cut, b.Y, b.X + b.Width - cut, b.Height) };
+    }
+    private static bool LoneRing(string text) => text.Trim().TrimEnd('.', ',') is { Length: 1 } t && RingGlyphs.Contains(t[0]);
+    private static RecognizedWord Joined(RecognizedWord icon, RecognizedWord next)
+    {
+        int x = Math.Min(icon.Bounds.X, next.Bounds.X), y = Math.Min(icon.Bounds.Y, next.Bounds.Y);
+        int right = Math.Max(icon.Bounds.X + icon.Bounds.Width, next.Bounds.X + next.Bounds.Width), bottom = Math.Max(icon.Bounds.Y + icon.Bounds.Height, next.Bounds.Y + next.Bounds.Height);
+        return next with { Text = icon.Text.Trim().TrimEnd('.', ',') + next.Text.Trim(), Bounds = new(x, y, right - x, bottom - y) };
     }
     private static bool Chevron(string text) => text.Trim() is "v" or "V" or "˅" or "⌄" or "∨" or "⌵";
     private static bool LoneSymbol(string text) => text.Trim() is { Length: 1 } t && !char.IsLetterOrDigit(t[0]) && !".,;:!?)\"'”’".Contains(t[0]);

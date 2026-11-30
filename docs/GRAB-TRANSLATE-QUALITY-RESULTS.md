@@ -188,3 +188,76 @@ Every figure below comes from `--translate-diagnose` on the two owner fixtures (
 - Bold is told from regular on a light-on-dark page and on a dark-on-white page of six pieces [both pass on synthetic pages; the over-detection showed on fixture 01's real pixels].
 - The translation stands within 1 px of the old baseline at the old size (37.4 for 37.6; 19.8 px for 20) [32.4 for 37.6, fails].
 - Pages set in Tahoma, Georgia, Verdana, Arial and Segoe UI are all translated in Segoe UI, never a wrong font [pass; the removed per-page font picked Tahoma for the Arial and Segoe UI pages].
+
+## Stage G: Integration and before/after
+
+### What was added
+
+- **Synthetic pages** (`Checks/GrabTranslateSynthetic.cs`, `--translate-synthetic <folder>`): a light page and a dark page drawn
+  with WPF in Segoe UI, so the truth is exact. Each has a dark menu bar with "|" separators, a blue button with bold white
+  text, a search icon beside its label, a bold title, an italic line, regular and coloured text, a bold red line, a photo
+  with a caption, and a price and a date that must be kept. The truth files use the same format as the owner's fixtures.
+- **Stage G checks** (`Release360QualityChecks.StageG`, 20 checks): the whole pipeline (`--translate-diagnose`) on both
+  synthetic pages (echo provider) and on the owner's two fixtures (offline provider; reported as NOT RUN when
+  `.models-dev/handtest/quality` is absent). Synthetic pages are held to the synthetic targets. The fixtures are held
+  to what was measured when Stage G was finished, so a later change cannot make them worse unnoticed.
+
+### Faults the synthetic pages found, and fixed
+
+1. **An icon read as a word of its own.** The magnifier before "Leita að vörum" was read as a separate "Q" (or "Q.") and
+   joined to the label, so 231 px of the icon were painted over. Stage C only cut a ring icon stuck to the front of a
+   word. Now a lone ring-shaped glyph before a word is judged with that word by the same shape test (`Reconstruction.LoneRing`), and
+   dropped when it is an icon.
+2. **A button on a dark header missed.** The look-again pass (Stage B) found the area but read it at confidence 37
+   ("G?tr?aug?singu"): the background was taken from the ring round the crop (the dark header), so the whole blue button
+   counted as ink. Now, when most of an area is one colour far from the colour round it (a filled button), that colour is
+   the background and only the inside of the fill is read (`OcrPreprocess.Filled`). The button is then read at
+   confidence 94.
+
+Neither fix changes plain OCR. The owner's fixtures measure exactly as at Stage F after both fixes.
+
+### Before (Stage A baseline) and after (Stage G), offline provider
+
+| Measure | Target | 01 before | 01 after | 02 before | 02 after | Synthetic (light / dark) |
+|---|---|---|---|---|---|---|
+| CER | ≤ 0.03 / 0.02; synthetic ≤ 0.01 | 0.1153 | **0.0418** | 0.0351 | **0.0234** | 0 / 0 |
+| WER | ≤ 0.10 / 0.08 | 0.3455 | **0.1727** | 0.2424 | **0.1515** | 0 / 0 |
+| Region recall | ≥ 0.98 / 1 | 0.9643 | 0.9821 | 1 | 1 | 1 / 1 |
+| Piece precision | ≥ 0.95 | 0.8226 | 1 | 1 | 1 | 1 / 1 |
+| Merged pieces / split regions | 0 / 0 | 3 / 1 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Untranslated regions | ≤ 1 / 0 | 5 | 0 | 0 | 0 | 0 / 0 |
+| Kept regions repainted | 0 / 0 | 19 | **1** | 3 | 0 | 0 / 0 |
+| Icon or photo regions changed | 0 | 5 | 0 | 1 | 0 | 0 / 0 |
+| Pixels changed outside masks | 0 | 0 | 0 | 0 | 0 | 0 / 0 |
+| Pixels changed outside translate regions | — | 16526 | 402 | 1429 | 0 | 0 / 0 |
+| Italic lost | 02: ≤ 1 of 6 | — | — | 6 of 6 | 0 of 6 | 0 of 1 / 0 of 1 |
+| Bold lost / added | ≤ 1 / ≤ 1 | 1 / 21 | 0 / 1 | 1 / 0 | 0 / 0 | 0 / 0 |
+| OCR time (ms) | ≤ 4500 | 2057 | 2402 | 1282 | 1576 | about 800 |
+| Pieces + reconstruction (ms) | ≤ 1000 | 169 | 301 | 95 | 231 | about 90 |
+| Peak working set (MB) | extra ≤ +150 | 521 | 502 | 468 | 464 | 171 |
+
+### Targets not met
+
+- **Fixture 01 CER 0.0418 and WER 0.1727** (targets 0.03 and 0.10), and **fixture 02 CER 0.0234 and WER 0.1515**
+  (targets 0.02 and 0.08). CER and WER are measured on the raw OCR text of each region. About half of what remains is
+  separators and icons read as characters next to the words ("= Selja", "| |eita", "Farartæki -", "QLeita"); the pieces
+  stage (Stage C, and the icon fix above) leaves most of these out of what is translated and repainted, but they still count
+  against OCR. The rest are Tesseract misreading small letters ("Iðnaður" as "lönaður", "&" as "8.", "með" as
+  "med", "aukahl." as "aukabhl."). None of the preparations tried in Stage B fixed these without making other text worse,
+  and a different recognition model is outside the spec.
+- **Fixture 01: one kept region repainted.** The place name "Álftanesi" (card 8) is not recognised as a name, so it is
+  translated and its 402 px are repainted. No rule recognises it without website-specific rules or a list of place names.
+- **Peak memory** is measured as the whole process's peak, not the extra over plain OCR. It is no higher than
+  at Stage A.
+
+### Deviation from the plan
+
+- **Translated text is always drawn in Segoe UI** (Stage F). Choosing a font for each page from the picture misidentified
+  pages too often (an Arial page and a Segoe UI page were both read as Tahoma). A reliable font classifier would need a model or
+  a large dependency, which the spec rules out. This needs the owner's approval.
+
+### Tests
+
+`--release-360-only`: 322 passed (20 of them Stage G). Full suite: 2387 passed, 0 failed, both fixtures run. The first full run
+stopped at the 90 s watchdog during fixture 01: earlier checks leave a window's synchronisation context on the main thread,
+and the offline translation's async work waited on it. Stage G now runs the diagnostic without a synchronisation context.

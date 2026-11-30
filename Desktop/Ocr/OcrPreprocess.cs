@@ -238,6 +238,30 @@ internal static class OcrPreprocess
     /// <summary>One line of text, for a closer reading: the area round <paramref name="box"/> as ink against the colour
     /// round it, scaled so the line is about <see cref="LineHeight"/> tall, with a margin of paper. <paramref name="crop"/>
     /// and <paramref name="scale"/> map positions back: x = crop.X + (x' − Margin) / scale.</summary>
+    /// <summary>The colour that covers most of <paramref name="box"/> when it is far from <paramref name="round"/>, and
+    /// the rectangle where it lies.</summary>
+    private static ((byte B, byte G, byte R) Colour, Int32Rect Inside)? Filled(byte[] bgra, int width, Int32Rect box, (byte B, byte G, byte R) round)
+    {
+        if (box.Width < 12 || box.Height < 12) return null;
+        var counts = new Dictionary<int, (int N, long B, long G, long R)>();
+        for (var y = box.Y; y < box.Y + box.Height; y++)
+            for (var x = box.X; x < box.X + box.Width; x++)
+            {
+                var i = (y * width + x) * 4; var key = (bgra[i] >> 4) << 8 | (bgra[i + 1] >> 4) << 4 | bgra[i + 2] >> 4;
+                counts.TryGetValue(key, out var c); counts[key] = (c.N + 1, c.B + bgra[i], c.G + bgra[i + 1], c.R + bgra[i + 2]);
+            }
+        var most = counts.Values.MaxBy(c => c.N);
+        if (most.N < 0.5 * box.Width * box.Height) return null;
+        (byte B, byte G, byte R) fill = ((byte)(most.B / most.N), (byte)(most.G / most.N), (byte)(most.R / most.N));
+        if (Gap(fill, round) <= 40) return null;
+        int l = int.MaxValue, t = int.MaxValue, r = -1, b = -1;
+        for (var y = box.Y; y < box.Y + box.Height; y++)
+            for (var x = box.X; x < box.X + box.Width; x++)
+                if (Gap((bgra[(y * width + x) * 4], bgra[(y * width + x) * 4 + 1], bgra[(y * width + x) * 4 + 2]), fill) <= Agree)
+                { l = Math.Min(l, x); r = Math.Max(r, x); t = Math.Min(t, y); b = Math.Max(b, y); }
+        return (fill, new(l, t, r - l + 1, b - t + 1));
+    }
+
     internal static Grey? Line(byte[] bgra, int width, int height, Int32Rect box, out Int32Rect crop, out double scale)
     {
         var pad = Math.Max(3, (int)Math.Round(box.Height * 0.3));
@@ -250,6 +274,15 @@ internal static class OcrPreprocess
         for (var y = top; y < bottom; y++) { ring.Add((y * width + left) * 4); ring.Add((y * width + right - 1) * 4); }
         byte Mid(int c) { var v = ring.Select(i => bgra[i + c]).OrderBy(b => b).ToArray(); return v[v.Length / 2]; }
         var (bb, bg, br) = (Mid(0), Mid(1), Mid(2));
+        // Stage G: an area that is mostly one colour unlike the colour round it is a filled box (a button) with the
+        // text inside: the box's colour is the background, and only its inside is read.
+        if (Filled(bgra, width, box, (bb, bg, br)) is { } fill)
+        {
+            (bb, bg, br) = fill.Colour;
+            left = fill.Inside.X + 2; top = fill.Inside.Y + 2; right = fill.Inside.X + fill.Inside.Width - 2; bottom = fill.Inside.Y + fill.Inside.Height - 2;
+            crop = new(left, top, right - left, bottom - top);
+            if (crop.Width < 4 || crop.Height < 4) return null;
+        }
         var distances = new int[crop.Width * crop.Height];
         var strong = new List<int>();
         for (var y = top; y < bottom; y++)
