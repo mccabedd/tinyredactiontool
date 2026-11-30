@@ -164,7 +164,7 @@ internal static class Program
             {
                 new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
                 string Option(string name, string fallback) { var at = Array.IndexOf(args, name); return at >= 0 && at + 1 < args.Length ? args[at + 1] : fallback; }
-                GrabTranslateDiagnostics.Run(output, args[diagnoseAt + 1], args[diagnoseAt + 2], Option("--ocr", AppSettings.AutomaticOcrLanguage), Option("--provider", "offline"));
+                GrabTranslateDiagnostics.Run(output, args[diagnoseAt + 1], args[diagnoseAt + 2], Option("--ocr", AppSettings.AutomaticOcrLanguage), Option("--provider", "offline"), Option("--prepare", "pipeline"), Option("--lines", "pipeline"));
                 return 0;
             }
             if (args.Contains("--release-360-only"))
@@ -175,7 +175,7 @@ internal static class Program
                 Release360M4Checks.Run(output, Check);
                 Release360M5Checks.Run(output, Check);
                 Release360Rc2Checks.Run(output, Check);
-                Release360Rc3Checks.Run(output, Check);
+                Release360Rc3Checks.Run(output, Check); Release360QualityChecks.Run(output, Check);
                 Console.WriteLine($"{passed} checks passed."); return 0;
             }
             if (args.Contains("--release-353-only"))
@@ -304,7 +304,7 @@ internal static class Program
             Release360M4Checks.Run(output, Check);
             Release360M5Checks.Run(output, Check);
             Release360Rc2Checks.Run(output, Check);
-            Release360Rc3Checks.Run(output, Check);
+            Release360Rc3Checks.Run(output, Check); Release360QualityChecks.Run(output, Check);
             if (args.Contains("--still-only"))
             {
                 EyedropperUiChecks.Run(output, Check);

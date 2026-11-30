@@ -77,6 +77,16 @@ internal static class OcrAuthorization
     internal static bool CopiesText(ManagedPolicy policy, AppSettings settings) => settings.OcrCopyText && !policy.DisableAutomaticOcrClipboard;
 }
 
+/// <summary>Grab & Translate quality, Stage B: how the engine is given the picture. <see cref="Prepare"/>: see
+/// <see cref="OcrPrepare"/>. <see cref="Rescue"/>: after the page is read, areas that look like a line of text but where
+/// no word was read (light text on a coloured button) are read again on their own (<see cref="OcrPreprocess.Uncovered"/>).
+/// In Automatic, the language the first reading's words point to wins a close call (<see cref="OcrService.PointedMargin"/>).
+/// Plain OCR passes none and reads exactly as before; Grab & Translate passes <see cref="GrabTranslate"/>.</summary>
+internal sealed record OcrRefinement(OcrPrepare Prepare, bool Rescue)
+{
+    internal static readonly OcrRefinement GrabTranslate = new(OcrPrepare.Luminance, true);
+}
+
 /// <summary>What one OCR request produced. <see cref="Note"/> explains Automatic's choice; <see cref="Uncertain"/> is true
 /// when Automatic's candidates were close or all weak.</summary>
 internal sealed record OcrOutcome(RecognitionResult Result, string Languages, bool Automatic, bool Uncertain, string? Note)
@@ -84,34 +94,68 @@ internal sealed record OcrOutcome(RecognitionResult Result, string Languages, bo
     internal bool IsEmpty => !Result.Blocks.SelectMany(b => b.Lines).SelectMany(l => l.Words).Any(w => w.Text.Any(char.IsLetterOrDigit));
 }
 
+/// <summary>Stage B, what the engine is given: None (the picture, as plain OCR always did); Luminance (grey, inverted
+/// when the picture is mostly dark, enlarged smoothly); Polarity (grey, inverted area by area); Ink (each pixel's
+/// difference from the colour round it). Measured on the fixtures (docs/GRAB-TRANSLATE-QUALITY-RESULTS.md), Luminance
+/// reads best; the others stay for the diagnostic's comparisons.</summary>
+internal enum OcrPrepare { None, Luminance, Polarity, Ink }
+
 internal sealed class OcrService : IDisposable
 {
     // Automatic: a pass in English (with Windows' own language when a pack for it is installed); then the languages its
     // words point to (at most AutomaticGuesses); only when that pass is weak and the words point nowhere, a bounded list
     // of other scripts. Never more than 1 + AutomaticGuesses + AutomaticOthers.Length runs.
     internal const float GoodEnough = 75, CloseCall = 5, Weak = 60;
+    // Refined (Stage B): the language the words point to keeps the reading unless another is this much surer.
+    internal const float PointedMargin = 10;
     internal static readonly string[] AutomaticOthers = ["rus", "chi_sim", "chi_tra", "jpn"];
     internal const int AutomaticGuesses = 3;
     // Enlarging: only selections up to this many pixels are doubled, so the engine's input stays under ~4 megapixels.
     internal const int EnlargeMaxPixels = 1_000_000;
+    // Refined: pictures up to this many pixels are enlarged (3x when small, else 2x; grey, so the engine's input stays
+    // about the size of plain OCR's), so text reaches the size the engine reads best.
+    internal const int RefinedEnlargeMaxPixels = 1_600_000, RefinedTripleMaxPixels = 400_000;
+    // An area no word covered is taken as text only when the engine is this sure of what it read there.
+    internal const float RescueSure = 70;
+    internal static int RescueTried, RescueFound; // Diagnostics only.
     private readonly TextRecognizer recognizer;
     private readonly string? root;
     private readonly ManagedPolicy policy;
     internal OcrService(ManagedPolicy policy, string? root = null) { this.policy = policy; this.root = root; recognizer = new TextRecognizer(root); }
 
-    internal async Task<OcrOutcome> ReadAsync(BitmapSource snapshot, string setting, bool enlarge, IProgress<string>? progress, CancellationToken token)
+    internal async Task<OcrOutcome> ReadAsync(BitmapSource snapshot, string setting, bool enlarge, IProgress<string>? progress, CancellationToken token, OcrRefinement? refinement = null)
     {
         OcrAuthorization.Demand(policy); // Every way in is checked before anything is read (specs/04).
         if (!OcrLanguages.IsValidSetting(setting)) setting = AppSettings.AutomaticOcrLanguage;
         // Transparent parts (a freehand capture, a PNG) read as white paper, not black.
         if (Transparency.HasTransparency(snapshot)) snapshot = Transparency.Flatten(snapshot, Colors.White);
-        var factor = enlarge && (long)snapshot.PixelWidth * snapshot.PixelHeight <= EnlargeMaxPixels ? 2 : 1;
+        var area = (long)snapshot.PixelWidth * snapshot.PixelHeight;
+        var prepare = refinement?.Prepare ?? OcrPrepare.None;
+        double factor;
         BitmapSource input = snapshot;
-        if (factor > 1) { var t = new TransformedBitmap(snapshot, new ScaleTransform(factor, factor)); t.Freeze(); input = t; }
+        byte[]? original = refinement is null ? null : OcrPreprocess.Bgra(snapshot);
+        if (prepare == OcrPrepare.None)
+        {
+            factor = enlarge && area <= EnlargeMaxPixels ? 2 : 1;
+            if (factor > 1) { var t = new TransformedBitmap(snapshot, new ScaleTransform(factor, factor)); t.Freeze(); input = t; }
+        }
+        else
+        {
+            factor = !enlarge ? 1 : area <= RefinedTripleMaxPixels ? 3 : area <= RefinedEnlargeMaxPixels ? 2 : 1;
+            var grey = prepare switch
+            {
+                OcrPrepare.Ink => OcrPreprocess.Page(original!, snapshot.PixelWidth, snapshot.PixelHeight),
+                OcrPrepare.Polarity => OcrPreprocess.Polarity(original!, snapshot.PixelWidth, snapshot.PixelHeight),
+                _ => OcrPreprocess.Luminance(original!, snapshot.PixelWidth, snapshot.PixelHeight),
+            };
+            input = OcrPreprocess.ToBitmap(OcrPreprocess.Scale(grey, factor));
+        }
+        async Task<RecognitionResult> Finish(RecognitionResult r) => refinement is { Rescue: true }
+            ? await Rescue(r, original!, snapshot.PixelWidth, snapshot.PixelHeight, progress, token).ConfigureAwait(false) : r;
         if (setting != AppSettings.AutomaticOcrLanguage)
         {
             progress?.Report("Reading the text (" + OcrLanguages.DisplayName(setting) + ")…");
-            var result = Shrink(await recognizer.RecognizeAsync(input, default, setting, token).ConfigureAwait(false), factor);
+            var result = await Finish(Shrink(await recognizer.RecognizeAsync(input, default, setting, token).ConfigureAwait(false), factor)).ConfigureAwait(false);
             return new(result, setting, false, false, null);
         }
         var installed = OcrLanguages.Installed(root);
@@ -134,10 +178,14 @@ internal sealed class OcrService : IDisposable
                 runs.Add(Shrink(await recognizer.RecognizeAsync(input, default, other, token).ConfigureAwait(false), factor));
             }
         var ranked = runs.OrderByDescending(Score).ToList();
-        var best = ranked[0];
-        var close = ranked.Count > 1 && Score(ranked[0]) - Score(ranked[1]) < CloseCall;
-        var uncertain = close || Score(best) < Weak;
-        var note = $"Automatic read this as {OcrLanguages.DisplayName(best.Languages)} ({Score(best):0}% engine confidence";
+        // Refined (Stage B): the language the first reading's words point to most strongly (the first guess) wins a close
+        // call, so a neighbouring language's pack (Norwegian for Icelandic) doesn't win on a few points of confidence.
+        if (refinement is not null && runs.Count >= 2 && runs[1] is var pointed && ranked[0] != pointed && Score(ranked[0]) - Score(pointed) < PointedMargin)
+            ranked = [pointed, .. ranked.Where(r => r != pointed)];
+        var best = await Finish(ranked[0]).ConfigureAwait(false);
+        var close = ranked.Count > 1 && Math.Abs(Score(ranked[0]) - Score(ranked[1])) < CloseCall;
+        var uncertain = close || Score(ranked[0]) < Weak;
+        var note = $"Automatic read this as {OcrLanguages.DisplayName(best.Languages)} ({Score(ranked[0]):0}% engine confidence";
         note += runs.Count > 1 ? $", {runs.Count} languages compared)." : ").";
         if (uncertain) note += close ? $" {OcrLanguages.DisplayName(ranked[1].Languages)} scored almost as well." : " The engine was not sure of much of it.";
         note += " Automatic chooses the languages to compare from the words it finds. If the text looks wrong, choose the language and read it again.";
@@ -156,16 +204,72 @@ internal sealed class OcrService : IDisposable
     /// <summary>The engine's mean confidence, 0 when it read nothing.</summary>
     internal static float Score(RecognitionResult r) => r.Blocks.Count == 0 ? 0 : r.MeanConfidence ?? 0;
 
-    private static RecognitionResult Shrink(RecognitionResult r, int factor)
+    /// <summary>Stage B: text the page reading missed. Areas of ink against the colour round them (<see
+    /// cref="OcrPreprocess.Page"/>) shaped like a line of text that no word covers are each read as one line (<see
+    /// cref="OcrPreprocess.Line"/>); what the engine is sure of, and that doesn't repeat a word already read, is added as
+    /// a block of its own. The words already read are not changed.</summary>
+    private async Task<RecognitionResult> Rescue(RecognitionResult first, byte[] bgra, int width, int height, IProgress<string>? progress, CancellationToken token)
+    {
+        var covered = first.Blocks.SelectMany(b => b.Lines).SelectMany(l => l.Words).Select(w => w.Bounds).ToList();
+        var areas = OcrPreprocess.Uncovered(OcrPreprocess.Page(bgra, width, height), covered);
+        if (areas.Count == 0) return first;
+        progress?.Report("Looking for text the first reading missed…");
+        RescueTried += areas.Count;
+        var blocks = first.Blocks.ToList();
+        static bool Overlaps(Int32Rect a, Int32Rect b) => a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height;
+        foreach (var area in areas)
+        {
+            token.ThrowIfCancellationRequested();
+            var found = (await ReadLine(area, first.Languages, bgra, width, height, token).ConfigureAwait(false))
+                .Where(w => !covered.Any(c => Overlaps(c, w.Bounds))).ToList();
+            if (found.Count == 0 || found.Average(w => w.Confidence ?? 0) < RescueSure || !found.Any(w => w.Text.Count(char.IsLetterOrDigit) >= 2)) continue;
+            RescueFound++;
+            covered.AddRange(found.Select(w => w.Bounds));
+            var bounds = Union(found.Select(w => w.Bounds));
+            var lineId = blocks.SelectMany(b => b.Lines).Select(l => l.Id).DefaultIfEmpty(-1).Max() + 1;
+            blocks.Add(new RecognizedBlock(blocks.Count == 0 ? 0 : blocks.Max(b => b.Id) + 1, blocks.Count, bounds,
+                [new RecognizedLine(lineId, string.Join(' ', found.Select(w => w.Text)), bounds, found, true)]));
+        }
+        if (blocks.Count == first.Blocks.Count) return first;
+        return first with { Blocks = blocks, Text = OcrDocument.TextOf(first with { Blocks = blocks }) };
+    }
+
+    private static Int32Rect Union(IEnumerable<Int32Rect> boxes)
+    {
+        int left = int.MaxValue, top = int.MaxValue, right = int.MinValue, bottom = int.MinValue;
+        foreach (var b in boxes) { left = Math.Min(left, b.X); top = Math.Min(top, b.Y); right = Math.Max(right, b.X + b.Width); bottom = Math.Max(bottom, b.Y + b.Height); }
+        return new(left, top, right - left, bottom - top);
+    }
+
+    /// <summary>The words read in <paramref name="box"/> as one line, positioned in the picture.</summary>
+    private async Task<List<RecognizedWord>> ReadLine(Int32Rect box, string languages, byte[] bgra, int width, int height, CancellationToken token)
+    {
+        if (OcrPreprocess.Line(bgra, width, height, box, out var crop, out var scale) is not { } grey) return [];
+        var again = await recognizer.RecognizeAsync(OcrPreprocess.ToBitmap(grey), default, languages, Tesseract.PageSegMode.SingleLine, token).ConfigureAwait(false);
+        Int32Rect Back(Int32Rect b)
+        {
+            int x0 = crop.X + (int)Math.Floor((b.X - OcrPreprocess.Margin) / scale), y0 = crop.Y + (int)Math.Floor((b.Y - OcrPreprocess.Margin) / scale);
+            int x1 = crop.X + (int)Math.Ceiling((b.X + b.Width - OcrPreprocess.Margin) / scale), y1 = crop.Y + (int)Math.Ceiling((b.Y + b.Height - OcrPreprocess.Margin) / scale);
+            x0 = Math.Clamp(x0, 0, width - 1); y0 = Math.Clamp(y0, 0, height - 1); x1 = Math.Clamp(x1, x0 + 1, width); y1 = Math.Clamp(y1, y0 + 1, height);
+            return new(x0, y0, x1 - x0, y1 - y0);
+        }
+        return again.Blocks.SelectMany(b => b.Lines).SelectMany(l => l.Words).Where(w => w.Text.Length > 0).Select(w => w with { Bounds = Back(w.Bounds) }).ToList();
+    }
+
+    private static RecognitionResult Shrink(RecognitionResult r, double factor)
     {
         if (factor == 1) return r;
-        static Int32Rect S(Int32Rect b, int f) => new(b.X / f, b.Y / f, Math.Max(1, b.Width / f), Math.Max(1, b.Height / f));
+        static Int32Rect S(Int32Rect b, double f)
+        {
+            int x0 = (int)Math.Floor(b.X / f), y0 = (int)Math.Floor(b.Y / f), x1 = (int)Math.Ceiling((b.X + b.Width) / f), y1 = (int)Math.Ceiling((b.Y + b.Height) / f);
+            return new(x0, y0, Math.Max(1, x1 - x0), Math.Max(1, y1 - y0));
+        }
         var blocks = r.Blocks.Select(b => b with
         {
             Bounds = S(b.Bounds, factor),
             Lines = b.Lines.Select(l => l with { Bounds = S(l.Bounds, factor), Words = l.Words.Select(w => w with { Bounds = S(w.Bounds, factor) }).ToList() }).ToList(),
         }).ToList();
-        return r with { ImageWidth = r.ImageWidth / factor, ImageHeight = r.ImageHeight / factor, Blocks = blocks };
+        return r with { ImageWidth = (int)Math.Round(r.ImageWidth / factor), ImageHeight = (int)Math.Round(r.ImageHeight / factor), Blocks = blocks };
     }
 
     public void Dispose() => recognizer.Dispose();

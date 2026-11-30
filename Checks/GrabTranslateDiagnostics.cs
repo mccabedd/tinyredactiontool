@@ -33,7 +33,7 @@ internal static class GrabTranslateDiagnostics
             Task.FromResult(new TranslationResult([.. request.Blocks.Select(b => new TranslatedBlock(b.Id, b.Text, b.Text, BlockStatus.Translated))], request.Source, Name));
     }
 
-    public static void Run(string output, string picturePath, string truthPath, string ocrSetting, string providerName)
+    public static void Run(string output, string picturePath, string truthPath, string ocrSetting, string providerName, string prepare = "pipeline", string lines = "pipeline")
     {
         Directory.CreateDirectory(output);
         var truth = JsonDocument.Parse(File.ReadAllText(truthPath));
@@ -55,8 +55,12 @@ internal static class GrabTranslateDiagnostics
         var allocated0 = GC.GetTotalAllocatedBytes(true);
         var timings = new Dictionary<string, long>();
         var watch = Stopwatch.StartNew();
+        // Stage B: --prepare none|luminance|ink and --lines on|off override what Grab & Translate uses ("pipeline").
+        var refinement = new OcrRefinement(prepare == "pipeline" ? OcrRefinement.GrabTranslate.Prepare : Enum.Parse<OcrPrepare>(prepare, ignoreCase: true),
+            lines == "pipeline" ? OcrRefinement.GrabTranslate.Rescue : lines == "on");
         using var ocr = new OcrService(new ManagedPolicy());
-        var outcome = ocr.ReadAsync(image, ocrSetting, true, null, CancellationToken.None).GetAwaiter().GetResult();
+        OcrService.RescueTried = OcrService.RescueFound = 0;
+        var outcome = ocr.ReadAsync(image, ocrSetting, true, null, CancellationToken.None, refinement).GetAwaiter().GetResult();
         timings["ocr"] = watch.ElapsedMilliseconds; watch.Restart();
         var units = outcome.IsEmpty ? [] : TextUnits.From(outcome.Result, new Picture(bytes, width, height));
         timings["pieces"] = watch.ElapsedMilliseconds; watch.Restart();
@@ -82,6 +86,8 @@ internal static class GrabTranslateDiagnostics
 
         var report = new StringBuilder();
         var json = new Dictionary<string, object?>();
+        report.AppendLine(outcome.Note ?? "");
+        report.AppendLine($"OCR preparation {refinement.Prepare}, missed text looked for {(refinement.Rescue ? $"on ({OcrService.RescueFound} of {OcrService.RescueTried} uncovered areas read)" : "off")}");
         report.AppendLine($"Picture: {Path.GetFileName(picturePath)} ({width} x {height}); OCR setting {ocrSetting}, read as {outcome.Languages} (mean confidence {OcrService.Score(outcome.Result):0.#}); text identified as {identified ?? "unknown"}; provider {provider.Name}");
         report.AppendLine($"Timings (ms): OCR {timings["ocr"]}, pieces {timings["pieces"]}, translation {timings["translation"]}, reconstruction {timings["reconstruction"]}; allocated {allocated / 1048576.0:0} MB; peak working set {peak / 1048576.0:0} MB");
 

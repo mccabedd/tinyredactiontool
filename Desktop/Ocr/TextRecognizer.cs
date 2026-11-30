@@ -35,6 +35,11 @@ internal sealed class TextRecognizer : IDisposable
 
     /// <summary>Tesseract language codes joined with '+', e.g. "isl+eng". Each must be an installed pack.</summary>
     internal Task<RecognitionResult> RecognizeAsync(BitmapSource snapshot, System.Windows.Point selectionOrigin, string languages, CancellationToken cancel = default)
+        => RecognizeAsync(snapshot, selectionOrigin, languages, Tesseract.PageSegMode.Auto, cancel);
+
+    /// <summary>Grab & Translate quality, Stage B: <paramref name="mode"/> (the whole page, or one line of text for a
+    /// second reading of a line) is the engine's own page segmentation mode.</summary>
+    internal Task<RecognitionResult> RecognizeAsync(BitmapSource snapshot, System.Windows.Point selectionOrigin, string languages, Tesseract.PageSegMode mode, CancellationToken cancel = default)
     {
         var frozen = snapshot.Format == PixelFormats.Bgra32 || snapshot.Format == PixelFormats.Bgr32 ? snapshot : new FormatConvertedBitmap(snapshot, PixelFormats.Bgra32, null, 0);
         var width = frozen.PixelWidth; var height = frozen.PixelHeight;
@@ -43,12 +48,12 @@ internal sealed class TextRecognizer : IDisposable
         return Task.Run(async () =>
         {
             await busy.WaitAsync(cancel).ConfigureAwait(false);
-            try { return Recognize(pixels, width, height, selectionOrigin, languages, cancel); }
+            try { return Recognize(pixels, width, height, selectionOrigin, languages, mode, cancel); }
             finally { busy.Release(); }
         }, cancel);
     }
 
-    private RecognitionResult Recognize(byte[] bgra, int width, int height, System.Windows.Point origin, string languages, CancellationToken cancel)
+    private RecognitionResult Recognize(byte[] bgra, int width, int height, System.Windows.Point origin, string languages, Tesseract.PageSegMode mode, CancellationToken cancel)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         var requested = languages.Split('+', StringSplitOptions.RemoveEmptyEntries);
@@ -68,7 +73,7 @@ internal sealed class TextRecognizer : IDisposable
         cancel.ThrowIfCancellationRequested();
         var run = System.Diagnostics.Stopwatch.StartNew();
         using var pix = ToPix(bgra, width, height);
-        using var page = engine.Process(pix, Tesseract.PageSegMode.Auto);
+        using var page = engine.Process(pix, mode);
         var text = page.GetText() ?? "";
         var blocks = ReadBlocks(page);
         float? mean = blocks.Count == 0 ? null : page.GetMeanConfidence() * 100f;

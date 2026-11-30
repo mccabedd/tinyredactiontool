@@ -59,7 +59,7 @@ internal sealed partial class CaptureController
         {
             OcrOutcome? outcome = null;
             var enlarge = Settings.OcrEnlargeSmallText;
-            await host.RunOcrWorkAsync(async (progress, token) => outcome = await Ocr.ReadAsync(pixels, language, enlarge, progress, token).WaitAsync(token));
+            await host.RunOcrWorkAsync(async (progress, token) => outcome = await Ocr.ReadAsync(pixels, language, enlarge, progress, token, OcrRefinement.GrabTranslate).WaitAsync(token));
             if (outcome == null) return false;
             var width = pixels.PixelWidth; var height = pixels.PixelHeight;
             var bytes = new byte[checked(width * height * 4)];
