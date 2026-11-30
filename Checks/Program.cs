@@ -158,6 +158,15 @@ internal static class Program
                 Release360M5Checks.Reference(output, Check, args[referenceAt + 1], args.Contains("--automatic"));
                 Console.WriteLine($"{passed} checks passed."); return 0;
             }
+            // Grab & Translate quality, Stage A: `--translate-diagnose <picture> <truth.json> [--ocr <setting>] [--provider offline|echo]`.
+            var diagnoseAt = Array.IndexOf(args, "--translate-diagnose");
+            if (diagnoseAt >= 0 && diagnoseAt + 2 < args.Length)
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                string Option(string name, string fallback) { var at = Array.IndexOf(args, name); return at >= 0 && at + 1 < args.Length ? args[at + 1] : fallback; }
+                GrabTranslateDiagnostics.Run(output, args[diagnoseAt + 1], args[diagnoseAt + 2], Option("--ocr", AppSettings.AutomaticOcrLanguage), Option("--provider", "offline"));
+                return 0;
+            }
             if (args.Contains("--release-360-only"))
             {
                 new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
