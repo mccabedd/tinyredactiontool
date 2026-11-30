@@ -1,7 +1,7 @@
 # 3.6.0 traceability: specification → change → evidence
 
 Specification: `Instructions/package/specs/03-v3.6.0.md`, `specs/04-security.md` and the 3.6.0 rows of the test register (O01–O07, T01–T09, P01–P10, `specs/05-validation.md`).
-Baseline: 3.5.3 (tag `v3.5.3`). Work: local commits M1 fc91f2e, licences c9cfe90, M2 e175bb8 and cb78f24, M3 90a9cfb, M4 71b591e, and the M5 commit after it. Nothing pushed, tagged or packaged.
+Baseline: 3.5.3 (tag `v3.5.3`). Work: local commits M1 fc91f2e, licences c9cfe90, M2 e175bb8 and cb78f24, M3 90a9cfb, M4 71b591e, and the M5 commit after it. Released 30 November 2026 (tag `v3.6.0`) after the owner hand-tested six packaged candidates; the last full suite run before release passed 2418 checks.
 Environment: Windows 11 Pro 10.0.26200 over Remote Desktop, .NET SDK 10.0.403 (repository `.sdk`), x64, Debug build, one 1920 × 1080 monitor at 100 %.
 
 Status words follow `specs/05-validation.md`: **PASS** (automated check run and passed), **PARTIAL** (some of the required scope ran and passed; the rest is listed as NOT RUN), **NOT RUN**. A scenario that is NOT RUN, wholly or in part, is not a pass. No release candidate has been built for 3.6.0, so nothing below was measured on a packaged .exe except where M1 says so.
