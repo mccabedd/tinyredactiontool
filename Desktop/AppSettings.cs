@@ -28,6 +28,8 @@ public sealed class AppSettings
     // 0.27.0 (David's "TRT settings.json"): his order and hidden buttons are the defaults, with Add Image after Open.
     // 3.1.3 (David's "TRT Default Settings.json"): Save Media before Save Project, Copy and Paste in their own group.
     // 3.3.0 (David): Save, Save As (ExportButton) and Save Project, all shown; Save Media is gone.
+    // 3.6.0 release (owner's exported settings, 30 Nov 2026): Slideshow and Nav Bar in their own group; OCR and Compare
+    // start the right-hand side; Save Project hidden.
     public static readonly string[] DefaultEditorToolbar =
     [
         "NewButton", "OpenButton", "AddImageButton", "OpenProjectButton", "PreviousPictureButton", "NextPictureButton", "SaveButton", "ExportButton", "SaveProjectButton", "OriginalButton", "|",
@@ -38,12 +40,12 @@ public sealed class AppSettings
         "OpaqueTool", "BlurTool", "PixelateTool", "|",
         "DrawRectangleTool", "DrawOvalTool", "TextTool", "LineTool", "PolylineTool", "FreehandTool", "|", // 3.2.0 (David): Outline, Ellipse, Text, Line, Polyline, Pen.
         "CropTool", "ResizeButton", "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "|",
-        "ZoomInButton", "ZoomOutButton", "FitButton", "FitWidthButton", "ActualSizeButton", "FullScreenButton", "PanTool", "SlideshowButton", "NavBarButton", "|",
-        "OcrTool", "CompareButton", "|", // Candidate 6 (owner's screenshot, 30 Nov 2026): OCR and Compare together, after Nav Bar.
-        ">", "FileInfoButton", "|", "ToolClearRedactions", "ToolClearAnnotations", "ClearScreenButton", "|", "SettingsButton", "PanelButton",
+        "ZoomInButton", "ZoomOutButton", "FitButton", "FitWidthButton", "ActualSizeButton", "FullScreenButton", "PanTool", "|",
+        "SlideshowButton", "NavBarButton", "|",
+        ">", "OcrTool", "CompareButton", "|", "FileInfoButton", "|", "ToolClearRedactions", "ToolClearAnnotations", "ClearScreenButton", "|", "SettingsButton", "PanelButton",
     ];
     public static readonly string[] DefaultHiddenEditorButtons =
-        ["NewButton", "AddImageButton", "OpenProjectButton", "PreviousPictureButton", "NextPictureButton", "OriginalButton",
+        ["NewButton", "AddImageButton", "OpenProjectButton", "PreviousPictureButton", "NextPictureButton", "SaveProjectButton", "OriginalButton",
          "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "ZoomInButton", "ZoomOutButton", "SettingsButton"];
     public static IEnumerable<string> EditorButtonIds => DefaultEditorToolbar.Where(id => id is not (ToolbarSeparator or ToolbarRightSide or ToolbarSpacer));
     public List<string> EditorToolbar { get; set; } = [.. DefaultEditorToolbar];
@@ -116,7 +118,7 @@ public sealed class AppSettings
     // slideshow. Always pinned in the editor; in the slideshow it can be unpinned (it then hides like the capture bar).
     public static readonly int[] NavBarSizes = [48, 72, 96];
     public const int MinNavBarSize = 32, MaxNavBarSize = 256;
-    public bool NavBarInEditor { get; set; } = true; // 3.1.3: David's default.
+    public bool NavBarInEditor { get; set; } // 3.1.3: shown by default; 3.6.0 release (owner's exported settings): hidden.
     public bool NavBarInSlideshow { get; set; } = true;
     public bool NavBarPinnedInSlideshow { get; set; } = true;
     public const int DefaultNavBarSize = 48; // 3.1.3: David's default (was 72).
@@ -151,7 +153,7 @@ public sealed class AppSettings
     // apart from "didn't exist yet", and a button that didn't exist yet is shown in its default place.
     private static readonly string[] BarButtonsBefore360 = ["ActiveWindow", "WindowObject", "Region", "Freehand", "FullScreen", "Scrolling", "Recorder", "Ruler", "Editor", "Output"];
     public List<string> KnownBarButtons { get; set; } = [.. BarButtonIds];
-    public const int MinStripWidth = 30, MaxStripWidth = 600, DefaultStripWidth = 30; // 3.1.3: David's default (was 60).
+    public const int MinStripWidth = 30, MaxStripWidth = 600, DefaultStripWidth = 60; // 3.1.3: 30; 3.6.0 release (owner's exported settings): 60 again.
     // 0.27.0 (David's settings file): his order, without the Ruler (Settings › Capture bar shows it again).
     // 3.6.0 (specs/03 M2): OCR straight after the Screen Recorder. Candidate 5 (owner, 30 Nov 2026): Grab & Translate is
     // no longer a button of its own but one of OCR's choices (OcrAction), so a saved "Translate" is dropped.
@@ -190,8 +192,9 @@ public sealed class AppSettings
     public bool OcrCopyText { get; set; } = true;
     public bool OcrEnlargeSmallText { get; set; } = true;
     // 3.6.0 candidate 5 (owner, 30 Nov 2026): what OCR does with the selection (Copy Text, Translate Text or Translate
-    // Picture), chosen under the selection and remembered, so Enter repeats the last choice.
-    [JsonConverter(typeof(LenientEnum<OcrAction>))] public OcrAction OcrAction { get; set; } = OcrAction.CopyText;
+    // Picture), chosen under the selection and remembered, so Enter repeats the last choice. 3.6.0 release (owner's
+    // exported settings): Translate Text to start with. Copy Text is still used wherever translation is turned off.
+    [JsonConverter(typeof(LenientEnum<OcrAction>))] public OcrAction OcrAction { get; set; } = OcrAction.TranslateText;
     // 3.6.0 (specs/03 M3) Settings › Translation. Online providers need the network switch. Candidate 3 (owner's decision,
     // 30 Nov 2026, overriding A07 / 06.x): a fresh install uses Google Translate with the network
     // switch on; managed policy still blocks online translation. An unknown provider in settings.json still falls back to
@@ -280,7 +283,7 @@ public sealed class AppSettings
             if (ParseKey(loaded.NextPictureKey) == null) loaded.NextPictureKey = DefaultNextKey;
             if (!Enum.IsDefined(loaded.Output)) loaded.Output = CaptureOutput.Editor;
             if (!Enum.IsDefined(loaded.RecordingArea)) loaded.RecordingArea = RecordingArea.Region;
-            if (!Enum.IsDefined(loaded.OcrAction)) loaded.OcrAction = OcrAction.CopyText;
+            if (!Enum.IsDefined(loaded.OcrAction)) loaded.OcrAction = OcrAction.TranslateText;
             loaded.BarButtons = (loaded.BarButtons ?? [.. DefaultBarButtons]).Where(BarButtonIds.Contains).Distinct().ToList();
             bool hasKnown; using (var document = JsonDocument.Parse(json)) hasKnown = document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty(nameof(KnownBarButtons), out _);
             var known = hasKnown && loaded.KnownBarButtons != null ? loaded.KnownBarButtons : [.. BarButtonsBefore360];

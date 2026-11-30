@@ -253,6 +253,7 @@ internal static class Release360M4Checks
         try
         {
             controller.Start();
+            controller.Settings.OcrAction = OcrAction.CopyText; // 3.6.0 release: Translate Text is the default now; these checks start from Copy Text.
             controller.Settings.TranslationReviewBeforeSend = true; // Candidate 5: off by default; these checks look at the review.
             var bar = controller.Bar!; bar.Left = -20000; bar.UpdateLayout();
             var ocrButton = (Button)bar.FindName("OcrButton");
@@ -280,8 +281,8 @@ internal static class Release360M4Checks
             T E<T>(string name) => (T)editor.FindName(name);
             var preview = E<PreviewSurface>("Preview"); var tool = E<Button>("OcrTool"); var popup = E<Border>("OcrPopup");
             var tools = ((Panel)tool.Parent).Children.OfType<Button>().ToList();
-            check(tool.IsEnabled && tool.IsVisible && editor.FindName("TranslateTool") == null && tools.IndexOf(tool) + 1 == tools.IndexOf(E<Button>("CompareButton")) && tools.IndexOf(tool) == tools.IndexOf(E<Button>("NavBarButton")) + 1,
-                "3.6.0 c6 editor: one OCR tool, after Nav Bar and just before Compare; Translate is one of its choices");
+            check(tool.IsEnabled && tool.IsVisible && editor.FindName("TranslateTool") == null && tools.IndexOf(tool) + 1 == tools.IndexOf(E<Button>("CompareButton")) && tools.IndexOf(tool) == 0 && editor.OnRightSide("OcrTool"),
+                "3.6.0 release editor: one OCR tool, first on the right-hand side, just before Compare; Translate is one of its choices");
             controller.Settings.OcrAction = OcrAction.TranslatePicture; // The last choice: the tool starts from it.
             controller.Settings.OcrLanguage = "eng"; controller.Settings.TranslationSource = "en"; controller.Settings.TranslationTarget = "fr"; controller.Settings.TranslationProvider = ProviderIds.Offline; // the stand-in is offline
             tool.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();

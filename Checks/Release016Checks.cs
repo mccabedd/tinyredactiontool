@@ -65,7 +65,7 @@ internal static class Release016Checks
             // Clear buttons on the toolbar and at the bottom; Panel at the far right.
             // 0.18.0: the Clear buttons moved beside Panel (RightTools).
             var names = Find<StackPanel>("RightTools").Children.OfType<Button>().Select(b => ((string)b.Content).Replace("\n", " ")).ToList();
-            check(names.SequenceEqual(["File Info", "Clear Redactions", "Clear Annotations", "Clear Editor", "Panel"]), "the toolbar ends with Clear Redactions, Clear Annotations and Clear Editor, then Panel (0.27.0: David's defaults put File Info first on the right)");
+            check(names.SequenceEqual(["OCR", "Compare", "File Info", "Clear Redactions", "Clear Annotations", "Clear Editor", "Panel"]), "the toolbar ends with Clear Redactions, Clear Annotations and Clear Editor, then Panel (0.27.0: David's defaults put File Info first on the right; 3.6.0 release: OCR and Compare before it)");
             // 0.16.1: the captions are on two lines, so the buttons are narrower than one-line captions.
             var clearEditorTool = Find<Button>("ClearScreenButton");
             check(((string)clearEditorTool.Content).Contains('\n') && clearEditorTool.ActualWidth < 52, "Clear Editor, Clear Redactions and Clear Annotations have two-line captions (narrower buttons)");

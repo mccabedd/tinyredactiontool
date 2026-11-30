@@ -57,6 +57,7 @@ internal static class Release360Rc2Checks
         try
         {
             controller.Start();
+            controller.Settings.OcrAction = OcrAction.CopyText; // 3.6.0 release: Translate Text is the default now; these checks start from Copy Text.
             controller.Bar!.Left = -20000;
             controller.Settings.TranslationReviewBeforeSend = true; // Candidate 5: off by default; these checks look at the review.
             controller.SetOutput(CaptureOutput.Editor);

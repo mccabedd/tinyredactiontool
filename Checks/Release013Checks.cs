@@ -131,8 +131,8 @@ internal static class Release013Checks
             var editor = controller.Editor!;
             check(((TextBlock)editor.FindName("ZoomText")).Text == "100%", "a capture opens in the editor at actual size (100%), not fitted");
             // 0.24.0: a Save Project button exists for Settings › Editor › Buttons. 3.3.0 (David): Save, Save As and Save Project are on the toolbar.
-            check(editor.OnToolbar("SaveButton") && editor.OnToolbar("ExportButton") && editor.OnToolbar("SaveProjectButton") && editor.FindName("SaveProjectMenuItem") is MenuItem save && ((string)save.Header).Replace("_", "") == "Save Project…" && save.IsEnabled,
-                "Save, Save As and Save Project are on the toolbar (3.3.0), and File › Save Project… is there");
+            check(editor.OnToolbar("SaveButton") && editor.OnToolbar("ExportButton") && !editor.OnToolbar("SaveProjectButton") && editor.FindName("SaveProjectMenuItem") is MenuItem save && ((string)save.Header).Replace("_", "") == "Save Project…" && save.IsEnabled,
+                "Save and Save As are on the toolbar (3.3.0; 3.6.0 release: Save Project hidden), and File › Save Project… is there");
             editor.Close(); Pump();
         }
         finally

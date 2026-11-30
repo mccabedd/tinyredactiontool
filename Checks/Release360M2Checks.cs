@@ -77,8 +77,8 @@ internal static class Release360M2Checks
         var bar = AppSettings.DefaultBarButtons.ToList();
         check(bar.IndexOf("Ocr") == bar.IndexOf("Recorder") + 1, "3.6.0 settings: OCR is on the capture bar by default, straight after the Screen Recorder");
         var tools = AppSettings.DefaultEditorToolbar.ToList();
-        check(!tools.Contains("TranslateTool") && tools.IndexOf("CompareButton") == tools.IndexOf("OcrTool") + 1 && tools[tools.IndexOf("OcrTool") - 1] == "|" && tools[tools.IndexOf("OcrTool") - 2] == "NavBarButton",
-            "3.6.0 c6 settings: OCR and Compare sit together after Nav Bar on the editor's toolbar (owner's screenshot; c5: Translate is one of OCR's choices)");
+        check(!tools.Contains("TranslateTool") && tools.IndexOf("CompareButton") == tools.IndexOf("OcrTool") + 1 && tools[tools.IndexOf("OcrTool") - 1] == ">" && tools[tools.IndexOf("OcrTool") - 3] == "NavBarButton",
+            "3.6.0 release settings: OCR and Compare start the right-hand side of the editor's toolbar, after Nav Bar (owner's exported settings; c5: Translate is one of OCR's choices)");
         var fresh = new AppSettings();
         check(fresh is { OcrLanguage: AppSettings.AutomaticOcrLanguage, OcrCopyText: true, OcrEnlargeSmallText: true }, "3.6.0 settings: OCR starts on Automatic, copying the text, enlarging small text");
 
@@ -87,9 +87,10 @@ internal static class Release360M2Checks
         var c4 = AppSettings.Parse(JsonSerializer.Serialize(new { BarButtons = new[] { "Region", "Ocr", "Translate", "Editor" }, KnownBarButtons = AppSettings.BarButtonIds.Append("Translate").ToArray(), EditorToolbar = new[] { "OcrTool", "TranslateTool", "CropTool" } }));
         check(c4.BarButtons.SequenceEqual(["Region", "Ocr", "Editor"]) && !c4.EditorToolbar.Contains("TranslateTool") && c4.EditorToolbar.IndexOf("CompareButton") == c4.EditorToolbar.IndexOf("OcrTool") + 1,
             "3.6.0 c5 settings: a candidate's saved Translate buttons are dropped (Translate is one of OCR's choices)");
-        check(new AppSettings().OcrAction == OcrAction.CopyText && AppSettings.Parse("{\"OcrAction\":\"TranslatePicture\"}").OcrAction == OcrAction.TranslatePicture
-            && AppSettings.Parse("{\"OcrAction\":\"Bogus\"}").OcrAction == OcrAction.CopyText && AppSettings.Parse("{\"OcrAction\":7}").OcrAction == OcrAction.CopyText,
-            "3.6.0 c5 settings: OCR starts on Copy Text; the last choice is kept, and an unknown one goes back to Copy Text");
+        check(new AppSettings().OcrAction == OcrAction.TranslateText && AppSettings.Parse("{\"OcrAction\":\"TranslatePicture\"}").OcrAction == OcrAction.TranslatePicture
+            && AppSettings.Parse("{\"OcrAction\":\"Bogus\"}").OcrAction == OcrAction.TranslateText && AppSettings.Parse("{\"OcrAction\":7}").OcrAction == OcrAction.TranslateText
+            && AppSettings.Parse("{\"OcrAction\":\"CopyText\"}").OcrAction == OcrAction.CopyText,
+            "3.6.0 release settings: OCR starts on Translate Text (owner's exported settings); the last choice is kept, and an unknown one goes back to Translate Text");
         var hidden = AppSettings.Parse(JsonSerializer.Serialize(new { BarButtons = new[] { "Region", "Recorder", "Editor" }, KnownBarButtons = AppSettings.BarButtonIds }));
         check(!hidden.BarButtons.Contains("Ocr"), "3.6.0 settings: OCR hidden by the user (a 3.6.0 file) stays hidden");
         check(AppSettings.Parse(JsonSerializer.Serialize(new { OcrLanguage = "klingon" })).OcrLanguage == AppSettings.AutomaticOcrLanguage
@@ -210,6 +211,7 @@ internal static class Release360M2Checks
         try
         {
             controller.Start();
+            controller.Settings.OcrAction = OcrAction.CopyText; // 3.6.0 release: Translate Text is the default now; these checks start from Copy Text.
             var bar = controller.Bar!; bar.Left = -20000; bar.UpdateLayout();
             var ocrButton = (Button)bar.FindName("OcrButton");
             check(ocrButton.IsVisible && (string)ocrButton.ToolTip == "OCR: Capture Text from a Selection", "3.6.0 bar: the OCR button is shown, with its tooltip");

@@ -78,8 +78,8 @@ internal static class Release025Checks
         finally { Registry.CurrentUser.DeleteSubKeyTree(PictureApp.SoftwareRoot, false); PictureApp.SoftwareRoot = savedRoot; }
 
         // ---- Settings ----
-        check(AppSettings.Parse("{\"NavBarThumbnailSize\": 13}").NavBarThumbnailSize == 48 && new AppSettings() is { NavBarInEditor: true, NavBarInSlideshow: true, NavBarPinnedInSlideshow: true },
-            "the navigation bar settings start as (3.1.3, David): in the editor, pinned in the slideshow; an unknown picture size goes back to 48");
+        check(AppSettings.Parse("{\"NavBarThumbnailSize\": 13}").NavBarThumbnailSize == 48 && new AppSettings() is { NavBarInEditor: false, NavBarInSlideshow: true, NavBarPinnedInSlideshow: true },
+            "the navigation bar settings start as (3.1.3, David; 3.6.0 release: not in the editor): pinned in the slideshow; an unknown picture size goes back to 48");
         {
             var settings = new SettingsWindow(new AppSettings { NavBarInEditor = true, NavBarPinnedInSlideshow = false, NavBarThumbnailSize = 96 });
             T Box<T>(string name) where T : class => (T)settings.FindName(name);

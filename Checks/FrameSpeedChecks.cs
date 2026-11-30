@@ -113,17 +113,17 @@ internal static class FrameSpeedChecks
                 "followed ranges no longer hold up Save As");
             var names = Find<WrapPanel>("ToolButtons").Children.OfType<Button>().Select(b => ((string)b.Content).Replace("\n", " ")).ToList();
             int At(string name) => names.IndexOf(name);
-            check(At("Save As") == At("Save") + 1 && At("Save Project") == At("Save As") + 1 && At("Copy") == At("Save Project") + 1 && At("Original") < 0 && At("Paste") == At("Copy") + 1 && At("Undo") == At("Paste") + 1,
-                "Copy and Paste sit on the toolbar just before Undo (after Save, Save As and Save Project; 3.3.0; Original hidden)");
+            check(At("Save As") == At("Save") + 1 && At("Save Project") < 0 && At("Copy") == At("Save As") + 1 && At("Original") < 0 && At("Paste") == At("Copy") + 1 && At("Undo") == At("Paste") + 1,
+                "Copy and Paste sit on the toolbar just before Undo (after Save and Save As; 3.6.0 release: Save Project and Original hidden)");
             // 0.21.0: the video-only Trim and Append follow Crop; 0.23.0: Resize sits between them, beside Crop;
             // 0.24.0: and the picture's turn and flip buttons after Resize.
             check(At("Trim") == At("Polygon") + 1 && At("Append") == At("Trim") + 1 && At("Solid Fill") == At("Append") + 1 && At("Blur Fill") == At("Solid Fill") + 1 && At("Pixelate Fill") == At("Blur Fill") + 1 && At("Outline") == At("Pixelate Fill") + 1
-                  && At("Crop") == At("Pen") + 1 && At("Translate") < 0 && At("Compare") == At("OCR") + 1 && At("OCR") == At("Nav Bar") + 1 /* 3.6.0 c6: OCR and Compare after Nav Bar; c5: Translate is one of OCR's choices */ && At("Resize") == At("Crop") + 1 && At("Rotate Right") < 0 && At("Fit") == At("Resize") + 1,
+                  && At("Crop") == At("Pen") + 1 && At("Translate") < 0 && At("Compare") < 0 && At("OCR") < 0 /* 3.6.0 release: OCR and Compare on the right; c5: Translate is one of OCR's choices */ && At("Resize") == At("Crop") + 1 && At("Rotate Right") < 0 && At("Fit") == At("Resize") + 1,
                 "0.27.0 (David's order): Trim and Append after Polygon, then Box, Blur, Pixelate and the drawing tools, then Crop and Resize (3.1.3: the turn buttons hidden by default)");
             // 0.18.0 (David): the Clear buttons sit at the far right beside Panel, after a separator; none at the bottom right.
             var right = Find<StackPanel>("RightTools").Children.Cast<UIElement>().Select(c => c is Button b ? ((string)b.Content).Replace("\n", " ") : "|").ToList();
-            check(right.SequenceEqual(["File Info", "|", "Clear Redactions", "Clear Annotations", "Clear Editor", "|", "Panel"]) && At("Clear Editor") < 0 && At("Panel") < 0,
-                "the Clear buttons sit at the far right of the toolbar beside Panel, with a separator");
+            check(right.SequenceEqual(["OCR", "Compare", "|", "File Info", "|", "Clear Redactions", "Clear Annotations", "Clear Editor", "|", "Panel"]) && At("Clear Editor") < 0 && At("Panel") < 0,
+                "the Clear buttons sit at the far right of the toolbar beside Panel, with a separator (3.6.0 release: OCR and Compare start the right-hand side)");
             check(window.FindName("CancelWorkButton") == null && window.FindName("ClearEditorButton") == null && window.FindName("ClearRedactionsButton") == null && window.FindName("ClearAnnotationsButton") == null,
                 "there are no Clear buttons at the bottom right any more");
         }
