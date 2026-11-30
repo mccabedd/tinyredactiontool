@@ -295,7 +295,7 @@ internal static class Release360M4Checks
             var shown = controller.Editor!; var result = (PreviewSurface)shown.FindName("Preview");
             check(rebuilt!.Replaced > 0 && result.Project.Annotations.Count == rebuilt.Replaced && result.Project.Annotations.All(a => a.Kind == AnnotationKind.Text && a.Text!.StartsWith("FR ", StringComparison.Ordinal)),
                 "3.6.0 M4 editor: each replaced piece is an editable text item holding its translation");
-            check(rebuilt.Units[0].Status == UnitStatus.Excluded && result.TranslationWarnings.Count == rebuilt.Units.Count(u => u.Status is not (UnitStatus.Replaced or UnitStatus.Excluded)),
+            check(rebuilt.Units[0].Status == UnitStatus.Excluded && result.TranslationWarnings.Count == rebuilt.Units.Count(u => u.Status is not (UnitStatus.Replaced or UnitStatus.Excluded or UnitStatus.Kept)),
                 "3.6.0 M4 editor: a piece left out stays as it was; pieces left alone are outlined (on screen only)");
             check(result.Image!.PixelWidth == sample.PixelWidth && result.Image.PixelHeight == sample.PixelHeight, "3.6.0 M4 editor: the result is the selection's size (no automatic layout expansion)");
             var after = new byte[before.Length]; preview.Image!.CopyPixels(after, sample.PixelWidth * 4, 0);

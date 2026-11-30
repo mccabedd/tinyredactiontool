@@ -185,6 +185,7 @@
       <ComboBox x:Name="TranslationTargetChoice" Width="160"/>
      </StackPanel>
      <CheckBox x:Name="TranslationReviewBox" Content="Show Me the Text Before It Is Translated" Margin="0,8,0,2"/>
+     <CheckBox x:Name="TranslationKeepBox" Content="Keep Numbers, Prices and Names Unchanged" Margin="0,2" ToolTip="Numbers, Prices, Names and Text Already in the Language You Translate To Are Kept as They Were, Not Sent"/>
      <CheckBox x:Name="TranslationCopyBox" Content="Copy the Translation to the Clipboard" Margin="0,2"/>
      <TextBlock x:Name="TranslationServiceHeading" Text="Service Settings" Style="{StaticResource PanelHeading}" Margin="0,12,0,6"/>
      <StackPanel x:Name="TranslationEndpointRow" Orientation="Horizontal" Margin="0,2">

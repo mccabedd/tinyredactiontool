@@ -181,6 +181,9 @@ public sealed class AppSettings
     public bool TranslationNetworkEnabled { get; set; } = true;
     public bool TranslationReviewBeforeSend { get; set; } = true;
     public bool TranslationCopyText { get; set; } = true;
+    // 3.6.0 quality Stage D (owner's choice): numbers, prices, names and text already in the target language are kept
+    // as they were, not sent or repainted.
+    public bool TranslationKeepUnchanged { get; set; } = true;
     public string TranslationSource { get; set; } = Translation.TranslationLanguages.Automatic;
     public string TranslationTarget { get; set; } = "en";
     public string? LibreTranslateEndpoint { get; set; }

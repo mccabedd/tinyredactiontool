@@ -108,7 +108,7 @@ public partial class MainWindow
             Project.Annotations.Add(a);
         }
         Preview.TranslationWarnings.Clear();
-        foreach (var u in result.Units.Where(u => u.Status is not (UnitStatus.Replaced or UnitStatus.Excluded)))
+        foreach (var u in result.Units.Where(u => u.Status is not (UnitStatus.Replaced or UnitStatus.Excluded or UnitStatus.Kept)))
             Preview.TranslationWarnings.Add(new MediaRect(u.Unit.Bounds.X - 2, u.Unit.Bounds.Y - 2, u.Unit.Bounds.Width + 4, u.Unit.Bounds.Height + 4));
         translationResult = true;
         newPicture = true; UpdateCaptureUi();

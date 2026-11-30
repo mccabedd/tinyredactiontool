@@ -16,9 +16,16 @@ internal sealed class TranslationReviewItem(string id, string original)
     public string Original { get; } = original;
     public string Text { get; set; } = original;
     public bool Include { get; set; } = true;
+    /// <summary>Why the text would be kept as it was (numbers, a price, a name), or null (Stage D).</summary>
+    public string? KeepReason { get; set; }
 }
 /// <summary>What the review before translating shows: the exact text, the service and where it goes.</summary>
-internal sealed record TranslationReview(string Provider, string Where, bool Sends, string Source, string Target, IReadOnlyList<TranslationReviewItem> Items);
+internal sealed record TranslationReview(string Provider, string Where, bool Sends, string Source, string Target, IReadOnlyList<TranslationReviewItem> Items)
+{
+    /// <summary>"Keep Numbers, Prices and Names Unchanged": pieces with a KeepReason are kept as they were and not sent.</summary>
+    public bool Keep { get; set; }
+    public bool Kept(TranslationReviewItem item) => Keep && item.Include && TranslationKeep.Reason(item.Text, Source, Target) != null;
+}
 
 // 3.6.0 (specs/03 M4): Grab & Translate. The frozen pixels are read (as OCR), grouped into pieces, shown for review
 // (exact text, service and address; correct, leave out or cancel), translated, and put back in a NEW tab: each piece's
@@ -82,7 +89,8 @@ internal sealed partial class CaptureController
             }
 
             var review = new TranslationReview(provider.Name, provider.Endpoint?.AbsoluteUri ?? "", provider.UsesNetwork, source, target,
-                [.. units.Select(u => new TranslationReviewItem(u.Id, TranslationRules.Clean(u.Text)))]);
+                [.. units.Select(u => new TranslationReviewItem(u.Id, TranslationRules.Clean(u.Text)) { KeepReason = TranslationKeep.Reason(TranslationRules.Clean(u.Text), source, target) })])
+                { Keep = Settings.TranslationKeepUnchanged };
             // Online text is always shown before it is sent unless the user turned the review off; offline, the review
             // is where OCR mistakes are corrected, so it follows the same setting.
             if (Settings.TranslationReviewBeforeSend)
@@ -90,9 +98,16 @@ internal sealed partial class CaptureController
                 var go = AnswerTranslationReview != null ? AnswerTranslationReview(review) : ShowReview(host, review);
                 if (!go) { host.Status.Text = "Translation cancelled. Nothing was sent and no tab was opened."; return false; }
             }
-            var included = review.Items.Where(i => i.Include && !string.IsNullOrWhiteSpace(i.Text)).ToList();
-            if (included.Count == 0) { host.Status.Text = "Every piece of text was left out, so nothing was sent and no tab was opened."; return false; }
-            var excluded = review.Items.Where(i => !included.Contains(i)).Select(i => i.Id).ToHashSet();
+            // Stage D: what is kept as it was is not sent (it needs no translation, and stays on this PC).
+            var kept = review.Items.Where(review.Kept).Select(i => i.Id).ToHashSet();
+            var included = review.Items.Where(i => i.Include && !kept.Contains(i.Id) && !string.IsNullOrWhiteSpace(i.Text)).ToList();
+            if (included.Count == 0)
+            {
+                host.Status.Text = kept.Count > 0 ? "Nothing needed translating (the text is numbers, prices or names, kept as they were), so nothing was sent and no tab was opened."
+                    : "Every piece of text was left out, so nothing was sent and no tab was opened.";
+                return false;
+            }
+            var excluded = review.Items.Where(i => !included.Contains(i) && !kept.Contains(i.Id)).Select(i => i.Id).ToHashSet();
             var request = new TranslationRequest([.. included.Select(i => new TranslationBlock(i.Id, TranslationRules.Clean(i.Text).Trim()))], source, target);
 
             TranslationResult? result = null; string? failure = null;
@@ -110,8 +125,12 @@ internal sealed partial class CaptureController
                 return false;
             }
             var translations = result.Blocks.Where(b => b.Status == BlockStatus.Translated && b.Text != null).ToDictionary(b => b.Id, b => b.Text!);
+            // What the service gave back unchanged is kept as it was: repainting it would change nothing but the pixels.
+            if (review.Keep)
+                foreach (var block in request.Blocks)
+                    if (translations.TryGetValue(block.Id, out var back) && TranslationKeep.Unchanged(block.Text, back)) { kept.Add(block.Id); translations.Remove(block.Id); }
 
-            var rebuilt = Reconstruction.Run(bytes, width, height, units, translations, excluded, protect);
+            var rebuilt = Reconstruction.Run(bytes, width, height, units, translations, excluded, protect, kept);
             var picture = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, rebuilt.Pixels, width * 4);
             picture.Freeze();
 
@@ -138,17 +157,19 @@ internal sealed partial class CaptureController
     /// <summary>The translation as plain text in reading order; pieces left untranslated are marked, never silently dropped.</summary>
     internal static string PlainText(ReconstructionResult result) => string.Join("\n\n", result.Units
         .Where(u => u.Status != UnitStatus.Excluded)
-        .Select(u => u.Translation ?? "[Not translated] " + u.Unit.Text));
+        .Select(u => u.Status == UnitStatus.Kept ? u.Unit.Text : u.Translation ?? "[Not translated] " + u.Unit.Text));
     private static string Summary(ReconstructionResult result, string provider, string source, string target, bool? copied)
     {
-        var all = result.Units.Count(u => u.Status != UnitStatus.Excluded);
+        var all = result.Units.Count(u => u.Status is not (UnitStatus.Excluded or UnitStatus.Kept));
         var translated = result.Units.Count(u => u.Translation != null);
         var said = $"Translated {translated} of {TranslationText.Plural(all, "piece")} of text into {TranslationLanguages.Name(target)}"
             + (source == TranslationLanguages.Automatic ? "" : $" from {TranslationLanguages.Name(source)}") + $" with {provider}.";
         if (result.Replaced > 0) said += $" {result.Replaced} {(result.Replaced == 1 ? "is" : "are")} in the picture as editable text.";
-        var kept = result.Units.Where(u => u.Status is not (UnitStatus.Replaced or UnitStatus.Excluded)).GroupBy(u => u.Status).ToList();
-        if (kept.Count > 0)
-            said += " Left as they were (outlined in orange): " + string.Join("; ", kept.Select(g => $"{g.Count()} {g.First().Reason}")) + ".";
+        var kept = result.Units.Count(u => u.Status == UnitStatus.Kept);
+        if (kept > 0) said += $" {TranslationText.Plural(kept, "piece")} (numbers, prices, names or text already in {TranslationLanguages.Name(target)}) {(kept == 1 ? "was" : "were")} kept as {(kept == 1 ? "it was" : "they were")}.";
+        var left = result.Units.Where(u => u.Status is not (UnitStatus.Replaced or UnitStatus.Excluded or UnitStatus.Kept)).GroupBy(u => u.Status).ToList();
+        if (left.Count > 0)
+            said += " Left as they were (outlined in orange): " + string.Join("; ", left.Select(g => $"{g.Count()} {g.First().Reason}")) + ".";
         said += copied switch { true => " The translation is on the clipboard.", false => " " + ClipboardBusy, null => "" };
         return said;
     }
@@ -177,19 +198,29 @@ internal sealed partial class CaptureController
         buttons.Children.Add(go); buttons.Children.Add(cancel);
         DockPanel.SetDock(buttons, Dock.Bottom);
         layout.Children.Add(buttons);
+        var keep = new CheckBox { Content = "Keep Numbers, Prices and Names Unchanged", IsChecked = review.Keep, Margin = new Thickness(0, 0, 0, 8),
+            ToolTip = "Pieces Marked “Kept as It Was” Are Not Sent and Stay as They Are in the Picture" };
+        DockPanel.SetDock(keep, Dock.Top);
+        layout.Children.Add(keep);
         var list = new StackPanel();
+        var refresh = new List<Action>();
         foreach (var item in review.Items)
         {
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
             var include = new CheckBox { IsChecked = true, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 8, 0), ToolTip = "Include This Text" };
             var box = new TextBox { Text = item.Text, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MaxLength = TranslationRules.MaxBlockChars, Padding = new Thickness(3) };
-            include.Checked += (_, _) => { item.Include = true; box.IsEnabled = true; };
-            include.Unchecked += (_, _) => { item.Include = false; box.IsEnabled = false; };
-            box.TextChanged += (_, _) => item.Text = box.Text;
-            DockPanel.SetDock(include, Dock.Left);
-            row.Children.Add(include); row.Children.Add(box);
+            var tag = new TextBlock { Text = "Kept as It Was", FontStyle = FontStyles.Italic, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+            void Update() { tag.Visibility = review.Kept(item) ? Visibility.Visible : Visibility.Collapsed; tag.ToolTip = TranslationKeep.Reason(item.Text, review.Source, review.Target) is { } why ? "Not Sent: " + why : null; }
+            include.Checked += (_, _) => { item.Include = true; box.IsEnabled = true; Update(); };
+            include.Unchecked += (_, _) => { item.Include = false; box.IsEnabled = false; Update(); };
+            box.TextChanged += (_, _) => { item.Text = box.Text; Update(); };
+            DockPanel.SetDock(include, Dock.Left); DockPanel.SetDock(tag, Dock.Right);
+            row.Children.Add(include); row.Children.Add(tag); row.Children.Add(box);
             list.Children.Add(row);
+            Update(); refresh.Add(Update);
         }
+        keep.Checked += (_, _) => { review.Keep = true; refresh.ForEach(a => a()); };
+        keep.Unchecked += (_, _) => { review.Keep = false; refresh.ForEach(a => a()); };
         layout.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         var area = SystemParameters.WorkArea;
         var window = new Window

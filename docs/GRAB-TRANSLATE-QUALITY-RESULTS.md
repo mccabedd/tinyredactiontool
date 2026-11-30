@@ -74,3 +74,41 @@ Every figure below comes from `--translate-diagnose` on the two owner fixtures (
 - OCR misreads that remain in pieces: "Íþróttir 8. heilsa", "lönaður", "|eita í sölutorgi" (the search box's placeholder). Stage D keeps such pieces from being made worse in translation; it can't correct them.
 
 **Checks (`Release360QualityChecks.StageC`):** wide spacing splits menu items and even spacing doesn't; separator glyphs and a heading's dash split, a sentence's dash doesn't; a bar inside a word is left out; "8." close between words stays; a drawn photo is found, its unsure words are dropped, a sure word on it and its caption kept, and plain text with a coloured button is not a photo; a magnifier glued to "Search" is cut off and "Online" keeps its "O".
+
+## Stage D: Context and preservation
+
+**What changed:**
+- **Keep Numbers, Prices and Names Unchanged** (the owner's choice, on by default), in Settings › Translation and at the top of the review. The rules are in `Desktop/Translation/Keep.cs` (`TranslationKeep`). They use only the piece's own text and the languages' common words, with no rules for any one website:
+  - **Nothing to translate:** every word is a number or price ("299.900", "50%", "12:30"), a currency ("kr", "ISK", "€"), a code mixing letters and digits ("XC90"), capitals without a vowel ("BDSM"), or a single letter that isn't a word ("X", but not "á").
+  - **A name with a number:** at most 5 words, a number among them, and every other word Title Case (two at least, or one with a year) or a short abbreviation, none of them a common word. For example "Toyota Corolla 2022" and "Hyundai Ioniq 5 2022"; not "Útsala 50%" or "Síða 2".
+  - **Already in the target language:** 3 words or more. None of them is a common word of the page's language or uses its letters, and at least one is a common word of the target alone. For example "Looking for cozy studio" on an Icelandic page translated to English.
+  - **Given back unchanged:** a piece the service returns the same is kept. This ignores case, accents, spacing and the punctuation round it, so "Kópavogi" back as "Kopavogi" is kept as "Kópavogi".
+- **The status Kept as It Was.**
+  - In the review, each piece kept shows the tag "Kept as It Was" (its tooltip says why), and it is not sent.
+  - In the result, its pixels are left alone and it is not outlined.
+  - The status line counts it separately from what was left for other reasons, and the copied text has it as it was.
+  - Unticking the option in the review, or in Settings, sends everything as before.
+- **Context for the services:**
+  - The page's language is identified from all its pieces, not piece by piece (unchanged from candidate 2).
+  - Google sends a batch's pieces in reading order as one text, a line each, so each piece is translated next to its neighbours (unchanged).
+  - The OpenAI-compatible instruction now also says the blocks are one screen's text in reading order, that short blocks are labels, buttons or menu items, to use the blocks round them as context, and to keep names, numbers and prices unchanged. The text is still data only, and the reply is as strict as before.
+
+**Result.** The figure is preserve regions (prices, numbers, names, English) that were repainted. With `echo`, every piece comes back unchanged, so the figures below use the offline provider (dev models, Icelandic → English), with the option on and off:
+
+| Metric | 01 off → on | 02 off → on | Target |
+|---|---|---|---|
+| Preserve regions repainted | 20 → **1** | 3 → **0** | 0 / 0 |
+| Translate regions kept by mistake | 0 → **0** | 0 → **0** | 0 |
+| Pieces kept (by the rules / given back unchanged) | 0 → 19 (9 / 10) | 0 → 3 (3 / 0) | |
+
+- The one left on 01 is "Álftanesi", a place name the offline model turns into "Eelphantsi". Telling that a word is a place name needs a list of places, which would be a rule for one country.
+- OCR doesn't read "2022" or "kr" on some of 01's cards (small, light text). The pieces it does read ("Toyota Corolla", "3.290.000") are kept.
+
+**Checks (`Release360QualityChecks.StageD`):**
+- Prices, numbers, codes and abbreviations are kept; makes and models with a year are kept; English on an Icelandic page is kept (when translating to English only).
+- Twelve phrases to translate, with and without numbers, are not kept.
+- A reply that is the same, or differs only in accents, counts as unchanged.
+- A kept piece's pixels are unchanged, it gets no text item, and the copied text has it as it was.
+- The review keeps prices with the option on and sends everything with it off, and follows corrections.
+- The option is on by default.
+- The OpenAI instruction has the context and still the data-only rule.

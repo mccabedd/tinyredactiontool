@@ -33,7 +33,7 @@ internal static class GrabTranslateDiagnostics
             Task.FromResult(new TranslationResult([.. request.Blocks.Select(b => new TranslatedBlock(b.Id, b.Text, b.Text, BlockStatus.Translated))], request.Source, Name));
     }
 
-    public static void Run(string output, string picturePath, string truthPath, string ocrSetting, string providerName, string prepare = "pipeline", string lines = "pipeline")
+    public static void Run(string output, string picturePath, string truthPath, string ocrSetting, string providerName, string prepare = "pipeline", string lines = "pipeline", bool keep = true)
     {
         Directory.CreateDirectory(output);
         var truth = JsonDocument.Parse(File.ReadAllText(truthPath));
@@ -66,13 +66,20 @@ internal static class GrabTranslateDiagnostics
         timings["pieces"] = watch.ElapsedMilliseconds; watch.Restart();
 
         var identified = TranslationLanguages.FromText(string.Join(' ', units.Select(u => u.Text)));
-        var request = new TranslationRequest([.. units.Select(u => new TranslationBlock(u.Id, TranslationRules.Clean(u.Text).Trim()))], identified ?? source, "en");
+        // Stage D, as Grab and Translate does with the option on (the default): what is kept is not sent, and what comes
+        // back unchanged is kept.
+        var kept = keep ? units.Where(u => TranslationKeep.Reason(TranslationRules.Clean(u.Text), identified ?? source, "en") != null).Select(u => u.Id).ToHashSet() : [];
+        var request = new TranslationRequest([.. units.Where(u => !kept.Contains(u.Id)).Select(u => new TranslationBlock(u.Id, TranslationRules.Clean(u.Text).Trim()))], identified ?? source, "en");
         ITranslationProvider provider = providerName == "echo" ? new EchoProvider() : new OfflineProvider(Release360M3Checks.DevModels() ?? throw new InvalidOperationException("No .models-dev for the offline provider; use --provider echo."));
         TranslationResult translated;
         using (provider) translated = provider.TranslateAsync(request, CancellationToken.None).GetAwaiter().GetResult();
         timings["translation"] = watch.ElapsedMilliseconds; watch.Restart();
         var translations = translated.Blocks.Where(b => b.Status == BlockStatus.Translated && b.Text != null).ToDictionary(b => b.Id, b => b.Text!);
-        var rebuilt = Reconstruction.Run(bytes, width, height, units, translations, new HashSet<string>(), null);
+        var keptBefore = kept.Count;
+        if (keep && providerName != "echo")
+            foreach (var block in request.Blocks)
+                if (translations.TryGetValue(block.Id, out var back) && TranslationKeep.Unchanged(block.Text, back)) { kept.Add(block.Id); translations.Remove(block.Id); }
+        var rebuilt = Reconstruction.Run(bytes, width, height, units, translations, new HashSet<string>(), null, kept);
         timings["reconstruction"] = watch.ElapsedMilliseconds;
         var allocated = GC.GetTotalAllocatedBytes(true) - allocated0;
         var peak = Process.GetCurrentProcess().PeakWorkingSet64;
@@ -163,6 +170,8 @@ internal static class GrabTranslateDiagnostics
             ["italicLost"] = italicLost, ["italicRegions"] = styleRegions.Count(r => r.Italic),
             ["boldLost"] = boldLost, ["boldRegions"] = styleRegions.Count(r => r.Bold),
             ["boldAdded"] = boldAdded,
+            ["keptPieces"] = rebuilt.Units.Count(u => u.Status == UnitStatus.Kept), ["keptByRule"] = keptBefore,
+            ["translateRegionsKept"] = textRegions.Count(r => r.Kind == "translate" && regionUnits[r.Id].Any(u => u.Status == UnitStatus.Kept)),
             ["statuses"] = rebuilt.Units.GroupBy(u => u.Status).ToDictionary(g => g.Key.ToString(), g => g.Count()),
             ["ms"] = timings, ["allocatedMB"] = allocated / 1048576, ["peakWorkingSetMB"] = peak / 1048576,
         };

@@ -60,6 +60,13 @@ internal static class TextLanguage
         return s.ToString();
     }
 
+    /// <summary>Whether a word (as written) is one of a language's common words (a Tesseract code).</summary>
+    internal static bool Common(string word, string code) => WordLanguages.TryGetValue(Fold(word), out var codes) && codes.Contains(code);
+    /// <summary>Whether a word (as written) is one of any language's common words.</summary>
+    internal static bool CommonAnywhere(string word) => WordLanguages.ContainsKey(Fold(word));
+    /// <summary>The letters that point to a language (a Tesseract code), and to few others.</summary>
+    internal static string MarksOf(string code) => string.Concat(Marks.Where(m => m.Codes.Contains(code)).Select(m => m.Letters));
+
     /// <summary>The language of <paramref name="text"/> (a Tesseract code), or null when the text does not say clearly.</summary>
     internal static string? Identify(string text) => Weigh(text) is { } g && Clear(g) ? g.Code : null;
 

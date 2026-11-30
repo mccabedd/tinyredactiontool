@@ -346,6 +346,7 @@ public partial class SettingsWindow : Window
         TranslationNetworkBox.IsChecked = current.TranslationNetworkEnabled && !policy.DisableOnlineTranslation && !policy.DisableTranslation;
         TranslationNetworkBox.IsEnabled = !policy.DisableOnlineTranslation && !policy.DisableTranslation;
         TranslationReviewBox.IsChecked = current.TranslationReviewBeforeSend;
+        TranslationKeepBox.IsChecked = current.TranslationKeepUnchanged;
         TranslationCopyBox.IsChecked = current.TranslationCopyText && !policy.DisableAutomaticOcrClipboard;
         TranslationCopyBox.IsEnabled = !policy.DisableAutomaticOcrClipboard;
         TranslationLoopbackBox.IsChecked = current.TranslationAllowLoopbackHttp;
@@ -425,6 +426,7 @@ public partial class SettingsWindow : Window
         if (TranslationSourceChoice.SelectedItem is ComboBoxItem { Tag: string source }) Result.TranslationSource = source;
         if (TranslationTargetChoice.SelectedItem is ComboBoxItem { Tag: string target }) Result.TranslationTarget = target;
         Result.TranslationReviewBeforeSend = TranslationReviewBox.IsChecked == true;
+        Result.TranslationKeepUnchanged = TranslationKeepBox.IsChecked == true;
         if (TranslationCopyBox.IsEnabled) Result.TranslationCopyText = TranslationCopyBox.IsChecked == true;
         Result.TranslationAllowLoopbackHttp = TranslationLoopbackBox.IsChecked == true;
         Result.LibreTranslateEndpoint = Blank(endpoints.GetValueOrDefault(ProviderIds.LibreTranslate));

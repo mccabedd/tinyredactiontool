@@ -325,7 +325,7 @@ internal static class TextUnits
 }
 
 /// <summary>Why a piece of text was or wasn't replaced.</summary>
-internal enum UnitStatus { Replaced, NotTranslated, Excluded, Protected, ComplexBackground, DoesNotFit }
+internal enum UnitStatus { Replaced, NotTranslated, Excluded, Protected, ComplexBackground, DoesNotFit, Kept }
 
 internal sealed record UnitResult(TextUnit Unit, UnitStatus Status, string? Translation, Annotation? Text)
 {
@@ -336,6 +336,7 @@ internal sealed record UnitResult(TextUnit Unit, UnitStatus Status, string? Tran
         UnitStatus.Excluded => "left out",
         UnitStatus.Protected => "next to a redaction, so left as it was",
         UnitStatus.ComplexBackground => "on a background TRT can't safely repaint",
+        UnitStatus.Kept => "kept as it was",
         _ => "the translation doesn't fit",
     };
 }
@@ -356,8 +357,10 @@ internal static class Reconstruction
     /// <param name="translations">Each piece's translation by ID; a piece without one keeps its pixels.</param>
     /// <param name="excluded">Pieces the user left out at review.</param>
     /// <param name="protect">Redaction coverage (one flag per pixel), or null. Nothing within it, or beside it, is repainted.</param>
+    /// <param name="kept">Pieces kept as they were (numbers, prices, names, text already in the target language, or what
+    /// the service gave back unchanged): their pixels are left alone and they are not outlined.</param>
     public static ReconstructionResult Run(byte[] source, int width, int height, IReadOnlyList<TextUnit> units,
-        IReadOnlyDictionary<string, string> translations, IReadOnlySet<string> excluded, bool[]? protect)
+        IReadOnlyDictionary<string, string> translations, IReadOnlySet<string> excluded, bool[]? protect, IReadOnlySet<string>? kept = null)
     {
         if (source.Length != checked(width * height * 4)) throw new ArgumentException("The picture's size doesn't match its pixels.");
         if (protect != null && protect.Length != width * height) throw new ArgumentException("The protected area doesn't match the picture.");
@@ -370,6 +373,7 @@ internal static class Reconstruction
         foreach (var unit in units)
         {
             if (excluded.Contains(unit.Id)) { results.Add(new(unit, UnitStatus.Excluded, null, null)); continue; }
+            if (kept != null && kept.Contains(unit.Id)) { results.Add(new(unit, UnitStatus.Kept, null, null)); continue; }
             if (!translations.TryGetValue(unit.Id, out var translation) || string.IsNullOrWhiteSpace(translation)) { results.Add(new(unit, UnitStatus.NotTranslated, null, null)); continue; }
             if (protect != null && Any(protect, width, height, Inflate(unit.Bounds, Pad + 3))) { results.Add(new(unit, UnitStatus.Protected, translation, null)); continue; }
             var background = Background(source, width, height, unit, text, protect);
