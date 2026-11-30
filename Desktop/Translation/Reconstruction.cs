@@ -331,6 +331,8 @@ internal enum UnitStatus { Replaced, NotTranslated, Excluded, Protected, Complex
 
 internal sealed record UnitResult(TextUnit Unit, UnitStatus Status, string? Translation, Annotation? Text)
 {
+    /// <summary>Stage F: what the old text looked like, when it was measured (for the diagnostics).</summary>
+    public Look? Look { get; init; }
     public string Reason => Status switch
     {
         UnitStatus.Replaced => "translated",
@@ -371,19 +373,28 @@ internal static class Reconstruction
         // Every word box (with its edge) of every piece: never sampled as background.
         var text = new bool[width * height];
         foreach (var u in units) foreach (var w in u.Words) Fill(text, width, height, Inflate(w, Pad));
-        var results = new List<UnitResult>(); var claimed = new List<Int32Rect>();
-        foreach (var unit in units)
+        var results = new UnitResult?[units.Count]; var claimed = new List<Int32Rect>();
+        var ready = new List<(int Index, TextUnit Unit, string Translation, BackgroundAt Background, Mask Mask, Look Look)>();
+        for (var k = 0; k < units.Count; k++)
         {
-            if (excluded.Contains(unit.Id)) { results.Add(new(unit, UnitStatus.Excluded, null, null)); continue; }
-            if (kept != null && kept.Contains(unit.Id)) { results.Add(new(unit, UnitStatus.Kept, null, null)); continue; }
-            if (!translations.TryGetValue(unit.Id, out var translation) || string.IsNullOrWhiteSpace(translation)) { results.Add(new(unit, UnitStatus.NotTranslated, null, null)); continue; }
-            if (protect != null && Any(protect, width, height, Inflate(unit.Bounds, Pad + 3))) { results.Add(new(unit, UnitStatus.Protected, translation, null)); continue; }
+            var unit = units[k];
+            if (excluded.Contains(unit.Id)) { results[k] = new(unit, UnitStatus.Excluded, null, null); continue; }
+            if (kept != null && kept.Contains(unit.Id)) { results[k] = new(unit, UnitStatus.Kept, null, null); continue; }
+            if (!translations.TryGetValue(unit.Id, out var translation) || string.IsNullOrWhiteSpace(translation)) { results[k] = new(unit, UnitStatus.NotTranslated, null, null); continue; }
+            if (protect != null && Any(protect, width, height, Inflate(unit.Bounds, Pad + 3))) { results[k] = new(unit, UnitStatus.Protected, translation, null); continue; }
             var background = Background(source, width, height, unit, text, protect);
-            var mask = background == null ? null : GlyphMask(source, width, height, unit, background, out var core, text, protect);
-            if (background == null || mask == null) { results.Add(new(unit, UnitStatus.ComplexBackground, translation, null)); continue; }
-            var (foreground, bold) = Style(source, width, unit, mask.Core, background);
-            var annotation = Fit(source, width, height, unit, units, translation, foreground, bold, background, text, protect, claimed);
-            if (annotation == null) { results.Add(new(unit, UnitStatus.DoesNotFit, translation, null)); continue; }
+            var mask = background == null ? null : GlyphMask(source, width, height, unit, background, out _, text, protect);
+            if (background == null || mask == null) { results[k] = new(unit, UnitStatus.ComplexBackground, translation, null); continue; }
+            ready.Add((k, unit, translation, background, mask, Typography.Measure(source, width, unit, mask.Core, background)));
+        }
+        // Stage F: bold is decided across the page, against its regular text.
+        var bold = Typography.Bold([.. ready.Select(r => (r.Look, r.Unit.Text.Count(char.IsLetter)))]);
+        for (var n = 0; n < ready.Count; n++)
+        {
+            var (k, unit, translation, background, mask, measured) = ready[n];
+            var look = measured with { Bold = bold[n] };
+            var annotation = Fit(source, width, height, unit, units, translation, look, background, text, protect, claimed);
+            if (annotation == null) { results[k] = new(unit, UnitStatus.DoesNotFit, translation, null) { Look = look }; continue; }
             claimed.Add(new((int)annotation.Box.X, (int)annotation.Box.Y, (int)annotation.Box.Width, (int)annotation.Box.Height));
             // Validated and fitted: only now is the old text painted out.
             foreach (var i in mask.Pixels)
@@ -392,9 +403,9 @@ internal static class Reconstruction
                 pixels[i * 4] = b; pixels[i * 4 + 1] = g; pixels[i * 4 + 2] = r; pixels[i * 4 + 3] = 255;
                 changed[i] = true;
             }
-            results.Add(new(unit, UnitStatus.Replaced, translation, annotation));
+            results[k] = new(unit, UnitStatus.Replaced, translation, annotation) { Look = look };
         }
-        return new(pixels, width, height, results, changed);
+        return new(pixels, width, height, [.. results.Select(r => r!)], changed);
     }
 
     // ---- Background ------------------------------------------------------------------------------------------------
@@ -627,37 +638,13 @@ internal static class Reconstruction
     }
 
     // ---- Style and fit ---------------------------------------------------------------------------------------------
-    /// <summary>The text colour (the middle of the strongest quarter of the core pixels, so anti-aliased edges don't
-    /// lighten it) and whether it looks bold (thick strokes for its height).</summary>
-    internal static (Color Foreground, bool Bold) Style(byte[] source, int width, TextUnit unit, IReadOnlyList<int> core, BackgroundAt background)
-    {
-        var strongest = core.OrderByDescending(i => Distance(source, i, background, width)).Take(Math.Max(1, core.Count / 4)).ToArray();
-        byte Mid(int channel) { var v = strongest.Select(i => source[i * 4 + channel]).OrderBy(b => b).ToArray(); return v[v.Length / 2]; }
-        // Candidate 3: bold by the strokes' thickness (the middle length of the core's runs across), not by how much of
-        // the word boxes is ink, which accents and tails (taller boxes) and short words (smaller ones) threw out.
-        var runs = new List<int>(); var run = 0;
-        for (var k = 0; k < core.Count; k++)
-        {
-            run++;
-            if (k == core.Count - 1 || core[k + 1] != core[k] + 1 || core[k + 1] % width == 0) { runs.Add(run); run = 0; }
-        }
-        runs.Sort();
-        var stroke = runs.Count == 0 ? 0 : runs[runs.Count / 2];
-        // Against the size of the old text (from its width, or its height when that is smaller): about a fifth of it for
-        // bold (italic, its strokes leaning, between). Regular browser text on the owner's reference measures up to 0.19,
-        // so thin bold (0.17-0.19, as WPF draws Segoe UI Bold at some sizes) is taken as regular.
-        var regular = new Typeface(new FontFamily(Font), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal, new FontFamily(Font));
-        var size = Math.Min(Math.Max(1, unit.LineHeight) / 0.8, SizeFromWidth(unit, regular) ?? double.MaxValue);
-        return (Color.FromRgb(Mid(2), Mid(1), Mid(0)), stroke >= 0.19 * size || stroke >= Math.Max(5, 0.13 * size));
-    }
-
     /// <summary>The translation as a text item where the old text was: its capitals' tops level with the old text's top,
     /// in a box as wide as the old text (or up to a quarter wider, over plain background only) and as deep as the space
     /// below allows. When that is too narrow, the box may run on over plain background (never over another piece's text
     /// or translation) before the text is made smaller. The size starts at the old text's (from its width, or its height
     /// when that is smaller) and shrinks to 70 % (never below 8 px) to fit, measured with the renderer that draws and
     /// exports text; null when it still doesn't fit or a word would have to be cut.</summary>
-    internal static Annotation? Fit(byte[] source, int width, int height, TextUnit unit, IReadOnlyList<TextUnit> all, string translation, Color foreground, bool bold,
+    internal static Annotation? Fit(byte[] source, int width, int height, TextUnit unit, IReadOnlyList<TextUnit> all, string translation, Look look,
         BackgroundAt background, bool[] text, bool[]? protect, IReadOnlyList<Int32Rect>? claimed = null)
     {
         var b = unit.Bounds; var h = Math.Max(1, unit.LineHeight);
@@ -708,8 +695,11 @@ internal static class Reconstruction
         // One line of old text is kept to one line if any size or box allows: first where it was (made at most a sixth
         // smaller), then grown both ways; only then may the translation wrap.
         (bool OneLine, bool? Both, double Least)[] passes = unit.Lines.Count == 1 ? [(true, false, 0.85), (true, true, 0), (false, null, 0)] : [(false, null, 0)];
-        var typeface = new Typeface(new FontFamily(Font), FontStyles.Normal, bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal, new FontFamily(Font));
-        var start = Math.Clamp(Math.Min(h / 0.8, SizeFromWidth(unit, typeface) ?? double.MaxValue), Annotation.MinFontSize, Annotation.MaxFontSize);
+        // Stage F: the font and size measured on the old text's ink, its weight and slant; else Segoe UI, sized from the
+        // old text's width or its height when that is smaller.
+        var (font, measured) = Typography.Font(unit, look);
+        var typeface = Typography.Face(font, look.Bold, look.Italic);
+        var start = Math.Clamp(measured is { } m ? Math.Min(m, h / 0.7) : Math.Min(h / 0.8, SizeFromWidth(unit, typeface) ?? double.MaxValue), Annotation.MinFontSize, Annotation.MaxFontSize);
         var smallest = Math.Max(Math.Max(8, Annotation.MinFontSize), start * 0.7);
         foreach (var (oneLine, bothWays, least) in passes)
         for (var size = start; size >= Math.Max(smallest, least * start) - 1e-9; size = size > smallest ? Math.Max(smallest, size * 0.95) : 0)
@@ -719,8 +709,8 @@ internal static class Reconstruction
                 if (bothWays is { } wanted && both != wanted) continue;
                 var formatted = Measure(translation, typeface, size, right - left, align);
                 if (oneLine && formatted.Height > Measure(translation, typeface, size, 1e6, align).Height + 0.5) continue;
-                var capsTop = formatted.Baseline - typeface.CapsHeight * size;
-                var top = Math.Max(0, (int)Math.Round(b.Y - capsTop));
+                // Baseline to baseline (Stage F); without a measured baseline, the capitals' tops level with the box's top.
+                var top = Math.Max(0, (int)Math.Round(look.Baseline is { } line ? line - formatted.Baseline : b.Y - (formatted.Baseline - typeface.CapsHeight * size)));
                 var needed = (int)Math.Ceiling(formatted.Height) + 1;
                 if (formatted.MinWidth <= right - left + 0.01 && top + needed <= Math.Max(bottom, b.Y + b.Height) + (int)Math.Ceiling(h * 0.35) && top + needed <= height)
                 {
@@ -737,11 +727,11 @@ internal static class Reconstruction
                             _ => left,
                         };
                     }
-                    var hex = $"#{foreground.R:X2}{foreground.G:X2}{foreground.B:X2}";
+                    var hex = $"#{look.Foreground.R:X2}{look.Foreground.G:X2}{look.Foreground.B:X2}";
                     return new Annotation
                     {
-                        Kind = AnnotationKind.Text, Box = new(x, top, w, needed), Text = translation, FontFamily = Font,
-                        FontSize = Math.Round(size, 2), Bold = bold, Align = align, Color = hex,
+                        Kind = AnnotationKind.Text, Box = new(x, top, w, needed), Text = translation, FontFamily = font,
+                        FontSize = Math.Round(size, 2), Bold = look.Bold, Italic = look.Italic, Align = align, Color = hex,
                     };
                 }
             }
@@ -751,7 +741,7 @@ internal static class Reconstruction
     }
     /// <summary>The size at which the old text, set in the font that will draw the translation, is as wide as it was on
     /// screen; null for text too short to tell by (an OCR line height includes accents and tails, so is often too big).</summary>
-    private static double? SizeFromWidth(TextUnit unit, Typeface typeface)
+    internal static double? SizeFromWidth(TextUnit unit, Typeface typeface)
     {
         if (unit.Text.Count(char.IsLetterOrDigit) < 4) return null;
         var single = new FormattedText(unit.Text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 100, Brushes.Black, 1.0).WidthIncludingTrailingWhitespace;

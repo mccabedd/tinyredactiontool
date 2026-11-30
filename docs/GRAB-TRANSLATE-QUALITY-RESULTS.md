@@ -144,3 +144,47 @@ Every figure below comes from `--translate-diagnose` on the two owner fixtures (
 - An accent inside a kept price's overhanging box, above an x-height OCR box, is painted out with its word (0 px left), and the price is untouched.
 - Italic words with upright per-word boxes are painted out whole (0 px left; the Stage D code leaves 9 px).
 - A two-tone button's text is replaced with nothing left (the Stage D code leaves 923 px of smear).
+
+## Stage F: Typography
+
+**What changed (new `Desktop/Translation/Typography.cs`; `Reconstruction.cs` uses it):**
+- **One measurement per piece.** Each piece's look (colour, stroke weight, slant, baseline, x-height or cap height) is measured once, before any piece is set. The diagnostics print it beside each piece.
+- **Colour.**
+  - Light or dark text is now decided against the background, not by the core's own pixels. A thin light core is mostly grey edges, which made white text on a dark page read as grey (#A5A6A8).
+  - The colour is the strongest quarter of the core, after ClearType's tinted edge pixels are left out.
+- **Bold** is decided across the page, against its own regular text, not against one fixed weight. A piece is bold when its strokes are a third heavier for its size than the page's lighter pieces and wider than about 1.4 px.
+  - Strokes are measured by how much of each pixel is ink. Light text on dark is measured in linear light and dark text on light as stored, because text is drawn so its edges look alike either way.
+- **Italic** is judged by how the letters line up when leaned forward against leaned back, not by whether a lean beats upright. Small italic text is soft enough that no lean beats upright, but the two directions still differ.
+  - Italic needs a forward lean of at least 5.5° that scores at least 1.12 times its mirror.
+  - The slant is measured on how much of each pixel is ink, not on the thin core.
+- **Baseline and size.**
+  - The translation stands on the old text's measured baseline, not on its box's top. Accents made the box taller and lifted the text.
+  - Its starting size comes from the measured x-height or cap height (whichever the letters mostly reach), checked against the old text's width. When the two disagree by more than a quarter, the height is not used; a crossbar taken for the letters' tops is one cause.
+- **Font: not changed.** The translation is still set in Segoe UI. Choosing a common Windows font per page from the text's x-height and widths was built and tried, then removed. Anti-aliased x-heights differ by less than the fonts do: in the synthetic checks an Arial page was taken for Tahoma and a Segoe UI page for Tahoma. A wrong font looks worse than a consistent one. Telling fonts apart reliably would need a font classifier, which is outside this spec's limits.
+
+**Deviations from the spec's wording:**
+- The colour uses the core's strongest quarter after a tint filter, rather than a single median.
+- Stroke polarity depends on light or dark text, as above.
+- There is no per-page font.
+- One M4 check changed. `Release360M4Checks` "a longer translation … made smaller (within 70 %)" now bounds the size by the 20 px the text was drawn at. The old bound came from the ink height and sat below the true size, so the more exact Stage F size was outside it.
+
+**Result** (offline provider, Icelandic → English, Keep on). "Before" is the Stage A baseline run; Stages B–E did not change the style code.
+
+| Metric | 01 before → after | 02 before → after | Target |
+|---|---|---|---|
+| Bold pieces added (regular set bold) | 21 → **1** | 0 → 0 | ≤ 1 |
+| Bold pieces lost | 1 of 7 → **0** | 1 of 8 → **0** | ≤ 1 |
+| Italic pieces lost | – (none) | 6 of 6 → **0** | ≥ 5 of 6 kept |
+| CER, preserve and repaint metrics | unchanged from Stage E | unchanged from Stage E | |
+
+- The one bold piece added on 01 is the place line on card 7 (region `card7-place`), which is heavier than the other place lines on the page.
+
+**Checks (`Release360QualityChecks.StageF`, 17 checks).** Results on the Stage E code are in brackets:
+- ClearType-drawn text keeps its colour within ΔE2000 6:
+  - Grey-blue on white: 0.0 [13.1, fails].
+  - Light grey on dark: 0.0 [13.1, fails].
+  - Brick red on cream: 0.0 [5.2, passes].
+- Italic text at 13, 16 and 22 px is set in italic [all three fail]. Upright text at the same sizes stays upright [passes].
+- Bold is told from regular on a light-on-dark page and on a dark-on-white page of six pieces [both pass on synthetic pages; the over-detection showed on fixture 01's real pixels].
+- The translation stands within 1 px of the old baseline at the old size (37.4 for 37.6; 19.8 px for 20) [32.4 for 37.6, fails].
+- Pages set in Tahoma, Georgia, Verdana, Arial and Segoe UI are all translated in Segoe UI, never a wrong font [pass; the removed per-page font picked Tahoma for the Arial and Segoe UI pages].

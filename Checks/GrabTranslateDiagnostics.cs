@@ -126,7 +126,8 @@ internal static class GrabTranslateDiagnostics
         report.AppendLine().AppendLine("== Pieces ==");
         foreach (var u in rebuilt.Units)
             report.AppendLine($"{u.Unit.Id,-4} [{u.Unit.Bounds.X},{u.Unit.Bounds.Y} {u.Unit.Bounds.Width}x{u.Unit.Bounds.Height}] {u.Status,-17} regions [{string.Join(",", unitRegions[u.Unit.Id])}] “{u.Unit.Text}” → “{u.Translation}”"
-                + (u.Text is { } a ? $" ({a.FontSize:0.#} px{(a.Bold ? " bold" : "")}{(a.Italic ? " italic" : "")} {a.Color} at {a.Box.X:0},{a.Box.Y:0})" : ""));
+                + (u.Text is { } a ? $" ({a.FontSize:0.#} px{(a.Bold ? " bold" : "")}{(a.Italic ? " italic" : "")} {a.FontFamily} {a.Color} at {a.Box.X:0},{a.Box.Y:0})" : "")
+                + (u.Look is { } k ? $" [weight {k.Weight:0.000} slant {k.Slant:0}° x{k.SlantGain:0.00} baseline {k.Baseline:0.0} {(k.Small ? "x-height" : "cap")} {k.Plateau:0.0}]" : ""));
 
         // ---- Translation coverage, protected regions, pixels ----
         var untranslated = textRegions.Where(r => r.Kind == "translate" && !regionUnits[r.Id].Any(u => u.Status == UnitStatus.Replaced)).ToList();

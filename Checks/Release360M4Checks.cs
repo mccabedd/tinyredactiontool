@@ -188,7 +188,7 @@ internal static class Release360M4Checks
         // A slightly longer translation fits: it runs on into the empty space beside it (candidate 3) or is made smaller
         // (within 70 %), and stays inside the picture.
         var shrink = Reconstruction.Run(pixels, width, height, [unit], new Dictionary<string, string> { ["u1"] = "Hallo Welt, schön" }, None, null);
-        check(shrink.Units[0] is { Status: UnitStatus.Replaced, Text: { } s } && s.FontSize <= ink.Height / 0.8 + 0.01 && s.FontSize >= Math.Max(8, ink.Height / 0.8 * 0.7) - 0.01
+        check(shrink.Units[0] is { Status: UnitStatus.Replaced, Text: { } s } && s.FontSize <= 20 * 1.05 && s.FontSize >= Math.Max(8, 20 * 0.7 * 0.95) /* drawn at 20 px; 3.6.0 quality F measures that size */
             && s.Box.X >= 0 && s.Box.X + s.Box.Width <= width,
             "3.6.0 M4 picture: a longer translation runs on into the space beside it or is made smaller (within 70 %) to fit");
     }

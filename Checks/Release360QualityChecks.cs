@@ -20,6 +20,7 @@ internal static class Release360QualityChecks
         StageC(check);
         StageD(check);
         StageE(check);
+        StageF(check);
     }
 
     // ---- Drawing ---------------------------------------------------------------------------------------------------
@@ -319,5 +320,148 @@ internal static class Release360QualityChecks
         var glossyLeft = Left(glossyRun, OcrPreprocess.Bgra(Glossy(false).Bitmap()), glossy.Width, Reconstruction.Inflate(both, 3), 20);
         check(glossyRun.Units[0].Status == UnitStatus.Replaced && glossyLeft == 0,
             $"3.6.0 quality E: text on a button of two tones is replaced, its background taken row by row ({glossyRun.Units[0].Status}, {glossyLeft} px left)");
+    }
+
+    // ---- Stage F ---------------------------------------------------------------------------------------------------
+    private static FormattedText Set(string text, string font, double size, Color ink, bool bold = false, bool italic = false) =>
+        new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(new FontFamily(font), italic ? FontStyles.Italic : FontStyles.Normal,
+            bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal), size, new SolidColorBrush(ink), 1.0);
+    private static Int32Rect InkBox(FormattedText f, Point at)
+    {
+        var g = f.BuildGeometry(at).Bounds;
+        return new((int)Math.Floor(g.X), (int)Math.Floor(g.Y), (int)Math.Ceiling(g.Width) + 1, (int)Math.Ceiling(g.Height) + 1);
+    }
+    private static Color Hex(string hex) => (Color)ColorConverter.ConvertFromString(hex);
+
+    // CIEDE2000 colour difference (sRGB, D65).
+    internal static double DeltaE2000(Color a, Color b)
+    {
+        static (double L, double A, double B) Lab(Color c)
+        {
+            static double Lin(byte v) { var x = v / 255.0; return x <= 0.04045 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); }
+            double r = Lin(c.R), g = Lin(c.G), bl = Lin(c.B);
+            var X = (0.4124 * r + 0.3576 * g + 0.1805 * bl) / 0.95047; var Y = 0.2126 * r + 0.7152 * g + 0.0722 * bl; var Z = (0.0193 * r + 0.1192 * g + 0.9505 * bl) / 1.08883;
+            static double F(double t) => t > 216.0 / 24389 ? Math.Cbrt(t) : (24389.0 / 27 * t + 16) / 116;
+            return (116 * F(Y) - 16, 500 * (F(X) - F(Y)), 200 * (F(Y) - F(Z)));
+        }
+        var (l1, a1, b1) = Lab(a); var (l2, a2, b2) = Lab(b);
+        static double Rad(double d) => d * Math.PI / 180;
+        static double Deg(double r) => r * 180 / Math.PI;
+        var cBar = (Math.Sqrt(a1 * a1 + b1 * b1) + Math.Sqrt(a2 * a2 + b2 * b2)) / 2;
+        var g7 = Math.Pow(cBar, 7); var gg = 0.5 * (1 - Math.Sqrt(g7 / (g7 + Math.Pow(25, 7))));
+        double ap1 = (1 + gg) * a1, ap2 = (1 + gg) * a2;
+        double cp1 = Math.Sqrt(ap1 * ap1 + b1 * b1), cp2 = Math.Sqrt(ap2 * ap2 + b2 * b2);
+        double H(double bb, double ap) { if (bb == 0 && ap == 0) return 0; var h = Deg(Math.Atan2(bb, ap)); return h < 0 ? h + 360 : h; }
+        double hp1 = H(b1, ap1), hp2 = H(b2, ap2);
+        var dL = l2 - l1; var dC = cp2 - cp1;
+        var dh = cp1 * cp2 == 0 ? 0 : Math.Abs(hp2 - hp1) <= 180 ? hp2 - hp1 : hp2 - hp1 > 180 ? hp2 - hp1 - 360 : hp2 - hp1 + 360;
+        var dH = 2 * Math.Sqrt(cp1 * cp2) * Math.Sin(Rad(dh / 2));
+        var lBar = (l1 + l2) / 2; var cpBar = (cp1 + cp2) / 2;
+        var hBar = cp1 * cp2 == 0 ? hp1 + hp2 : Math.Abs(hp1 - hp2) <= 180 ? (hp1 + hp2) / 2 : hp1 + hp2 < 360 ? (hp1 + hp2 + 360) / 2 : (hp1 + hp2 - 360) / 2;
+        var t = 1 - 0.17 * Math.Cos(Rad(hBar - 30)) + 0.24 * Math.Cos(Rad(2 * hBar)) + 0.32 * Math.Cos(Rad(3 * hBar + 6)) - 0.20 * Math.Cos(Rad(4 * hBar - 63));
+        var sl = 1 + 0.015 * Math.Pow(lBar - 50, 2) / Math.Sqrt(20 + Math.Pow(lBar - 50, 2)); var sc = 1 + 0.045 * cpBar; var sh = 1 + 0.015 * cpBar * t;
+        var c7 = Math.Pow(cpBar, 7); var rt = -2 * Math.Sqrt(c7 / (c7 + Math.Pow(25, 7))) * Math.Sin(Rad(60 * Math.Exp(-Math.Pow((hBar - 275) / 25, 2))));
+        return Math.Sqrt(Math.Pow(dL / sl, 2) + Math.Pow(dC / sc, 2) + Math.Pow(dH / sh, 2) + rt * (dC / sc) * (dH / sh));
+    }
+
+    // Text drawn as ClearType draws it: three times as wide in grey, each pixel's red, green and blue taken from its
+    // three thirds, so the edges come out tinted.
+    private static byte[] ClearType(string text, double size, Color ink, Color paper, int width, int height, Point at)
+    {
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, width * 3, height));
+            dc.PushTransform(new ScaleTransform(3, 1)); dc.DrawText(Set(text, "Segoe UI", size, Colors.Black), at); dc.Pop();
+        }
+        var rtb = new RenderTargetBitmap(width * 3, height, 96, 96, PixelFormats.Pbgra32); rtb.Render(visual);
+        var wide = new byte[width * 3 * height * 4]; rtb.CopyPixels(wide, width * 3 * 4, 0);
+        double Wide(int x, int y) => x < 0 || x >= width * 3 ? 0 : 1 - wide[(y * width * 3 + x) * 4 + 1] / 255.0;
+        var p = new byte[width * height * 4];
+        for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+            {
+                // A light filter across the thirds, as ClearType does.
+                double C(int k) => (Wide(3 * x + k - 1, y) + 2 * Wide(3 * x + k, y) + Wide(3 * x + k + 1, y)) / 4;
+                byte Mix(byte f, byte b, double c) => (byte)Math.Round(b + (f - b) * c);
+                var i = (y * width + x) * 4;
+                p[i + 2] = Mix(ink.R, paper.R, C(0)); p[i + 1] = Mix(ink.G, paper.G, C(1)); p[i] = Mix(ink.B, paper.B, C(2)); p[i + 3] = 255;
+            }
+        return p;
+    }
+
+    private static void StageF(Action<bool, string> check)
+    {
+        var none = new HashSet<string>();
+
+        // Colour: grey-blue text on white and light text on dark, drawn with ClearType's tinted edges, gets its own colour.
+        foreach (var (ink, paper) in new[] { (Hex("#4A5560"), Colors.White), (Hex("#D8DEE4"), Hex("#202428")), (Hex("#B03A2E"), Hex("#F4F1EA")) })
+        {
+            var at = new Point(12, 10); var pixels = ClearType("Síðasta innskráning", 15, ink, paper, 240, 40, at);
+            var box = InkBox(Set("Síðasta innskráning", "Segoe UI", 15, Colors.Black), at);
+            var run = Reconstruction.Run(pixels, 240, 40, [Unit("u1", "Síðasta innskráning", box)], new Dictionary<string, string> { ["u1"] = "Last login" }, none, null);
+            var got = run.Units[0].Text is { } a ? Hex(a.Color) : Colors.Transparent;
+            var dE = DeltaE2000(ink, got);
+            check(dE <= 6, $"3.6.0 quality F: ClearType text {ink} on {paper} keeps its colour (got {got}, ΔE2000 {dE:0.0})");
+        }
+
+        // Italic and upright, at small and large sizes.
+        foreach (var size in new[] { 13.0, 16, 22 })
+            foreach (var italic in new[] { false, true })
+            {
+                var c = new Canvas(360, 60, Colors.White); var f = Set("og vill eiga stefnumót", "Segoe UI", size, Hex("#333333"), italic: italic);
+                c.Draw(dc => dc.DrawText(f, new Point(10, 12)));
+                var box = InkBox(f, new Point(10, 12));
+                var run = Reconstruction.Run(OcrPreprocess.Bgra(c.Bitmap()), c.Width, c.Height, [Unit("u1", "og vill eiga stefnumót", box)], new Dictionary<string, string> { ["u1"] = "and wants to date" }, none, null);
+                check(run.Units[0].Text is { } a && a.Italic == italic && !a.Bold, $"3.6.0 quality F: {(italic ? "italic" : "upright")} text at {size} px is set {(italic ? "in italic" : "upright")} ({run.Units[0].Status}, italic {run.Units[0].Text?.Italic}, slant {run.Units[0].Look?.Slant:0.0}° x{run.Units[0].Look?.SlantGain:0.00})");
+            }
+
+        // Bold against the page's own regular text: light text on a dark page (whose strokes look heavier) and dark on white.
+        foreach (var (ink, paper) in new[] { (Colors.White, Hex("#24272B")), (Hex("#222222"), Colors.White) })
+        {
+            string[] words = ["Farartæki", "Heimilið", "Allar auglýsingar", "Fasteignir", "Selja á Bland", "Barnavörur"];
+            bool[] heavy = [false, false, true, false, true, false];
+            var page = new Canvas(260, 30 * words.Length + 10, paper); var units = new List<TextUnit>(); var tr = new Dictionary<string, string>();
+            for (var k = 0; k < words.Length; k++)
+            {
+                var f = Set(words[k], "Segoe UI", 14, ink, bold: heavy[k]); var at = new Point(12, 8 + 30 * k);
+                page.Draw(dc => dc.DrawText(f, at));
+                units.Add(Unit("u" + k, words[k], InkBox(f, at))); tr["u" + k] = "Item " + k;
+            }
+            var run = Reconstruction.Run(OcrPreprocess.Bgra(page.Bitmap()), page.Width, page.Height, units, tr, none, null);
+            var got = run.Units.Select(u => u.Text?.Bold == true).ToArray();
+            check(got.SequenceEqual(heavy), $"3.6.0 quality F: bold is told from regular against the page ({ink} on {paper}: {string.Join(",", got.Select(b => b ? "B" : "r"))})");
+        }
+
+        // Baseline and size: the translation stands on the old text's baseline, at its size, though accented capitals make
+        // the box taller.
+        {
+            var at = new Point(14, 16); var f = Set("Ísland og Ástralía", "Segoe UI", 20, Colors.Black);
+            var c = new Canvas(320, 64, Colors.White); c.Draw(dc => dc.DrawText(f, at));
+            var run = Reconstruction.Run(OcrPreprocess.Bgra(c.Bitmap()), c.Width, c.Height, [Unit("u1", "Ísland og Ástralía", InkBox(f, at))], new Dictionary<string, string> { ["u1"] = "Iceland and Australia" }, none, null);
+            var a = run.Units[0].Text;
+            var line = a == null ? double.NaN : a.Box.Y + new FormattedText(a.Text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, AnnotationRenderer.Typeface(a), a.FontSize, Brushes.Black, 1.0).Baseline;
+            var truth = at.Y + f.Baseline;
+            check(a != null && Math.Abs(line - truth) <= 1 && Math.Abs(a.FontSize - 20) <= 20 * 0.08,
+                $"3.6.0 quality F: the translation stands on the old baseline at the old size (baseline {line:0.0} for {truth:0.0}; {a?.FontSize} px for 20)");
+        }
+
+        // Font: the translation is set in Segoe UI and never in a wrong font, whatever the page is set in (telling the
+        // page's font apart was tried and not kept: Arial, Verdana and Segoe UI pages were taken for one another).
+        foreach (var font in new[] { "Tahoma", "Georgia", "Verdana", "Arial", "Segoe UI" })
+        {
+            if (!System.Windows.Media.Fonts.SystemFontFamilies.Any(ff => ff.Source == font)) { check(true, $"3.6.0 quality F: font choice ({font} not installed; NOT RUN)"); continue; }
+            string[] words = ["Notandanafn", "Kynhneigð", "Myndir og texti", "Síðasta innskráning", "Hæð og þyngd"];
+            var page = new Canvas(300, 30 * words.Length + 10, Colors.White); var units = new List<TextUnit>(); var tr = new Dictionary<string, string>();
+            for (var k = 0; k < words.Length; k++)
+            {
+                var f = Set(words[k], font, 15, Hex("#202020")); var at = new Point(12, 8 + 30 * k);
+                page.Draw(dc => dc.DrawText(f, at));
+                units.Add(Unit("u" + k, words[k], InkBox(f, at))); tr["u" + k] = "Word " + k;
+            }
+            var run = Reconstruction.Run(OcrPreprocess.Bgra(page.Bitmap()), page.Width, page.Height, units, tr, none, null);
+            var fonts = run.Units.Select(u => u.Text?.FontFamily).Distinct().ToList();
+            check(fonts.SequenceEqual(["Segoe UI"]), $"3.6.0 quality F: a page set in {font} is translated in Segoe UI, never a wrong font ({string.Join(", ", fonts)})");
+        }
     }
 }
