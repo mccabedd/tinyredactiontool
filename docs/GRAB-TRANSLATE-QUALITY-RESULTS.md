@@ -254,7 +254,7 @@ Neither fix changes plain OCR. The owner's fixtures measure exactly as at Stage 
 
 - **Translated text is always drawn in Segoe UI** (Stage F). Choosing a font for each page from the picture misidentified
   pages too often (an Arial page and a Segoe UI page were both read as Tahoma). A reliable font classifier would need a model or
-  a large dependency, which the spec rules out. This needs the owner's approval.
+  a large dependency, which the spec rules out. **Approved by the owner, 30 November 2026.**
 
 ### Tests
 
