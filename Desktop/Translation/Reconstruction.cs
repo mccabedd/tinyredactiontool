@@ -19,11 +19,16 @@ namespace TinyRedaction.Desktop.Translation;
 // pixels and text, with a status saying why. Nothing outside the glyph mask changes in the returned pixels.
 internal sealed record TextUnit(string Id, string Text, Int32Rect Bounds, IReadOnlyList<Int32Rect> Lines, IReadOnlyList<Int32Rect> Words, int LineHeight, AnnotationAlign Align);
 
+/// <summary>The picture OCR read (Bgra32), so pieces can be split where the pixels show a control's edge.</summary>
+internal sealed record Picture(byte[] Pixels, int Width, int Height);
+
 internal static class TextUnits
 {
     private sealed record Segment(string Text, Int32Rect Box, IReadOnlyList<Int32Rect> Words);
 
-    public static IReadOnlyList<TextUnit> From(RecognitionResult result)
+    /// <param name="picture">The pixels the words were read from, or null. With them, a piece also ends at a box's edge
+    /// (a drop-down, a field, a button), and icons and drop-down arrows that OCR read as letters are left out.</param>
+    public static IReadOnlyList<TextUnit> From(RecognitionResult result, Picture? picture = null)
     {
         var units = new List<TextUnit>();
         foreach (var block in result.Blocks.OrderBy(b => b.ReadingOrder))
@@ -31,7 +36,7 @@ internal static class TextUnits
             List<Segment>? current = null; var lastSingle = false;
             foreach (var line in block.Lines)
             {
-                var segments = Segments(line);
+                var segments = Segments(line, picture);
                 for (var i = 0; i < segments.Count; i++)
                 {
                     var joins = current is { Count: > 0 } && i == 0 && segments.Count == 1 && lastSingle && !line.StartsParagraph && Continues(current[^1], segments[0]);
@@ -44,15 +49,23 @@ internal static class TextUnits
         }
         return units;
     }
-    private static List<Segment> Segments(RecognizedLine line)
+    private static List<Segment> Segments(RecognizedLine line, Picture? picture)
     {
         var words = line.Words.Where(w => w.Text.Trim().Length > 0 && w.Bounds.Width > 0 && w.Bounds.Height > 0).OrderBy(w => w.Bounds.X).ToList();
         if (words.Count == 0)
             return line.Text.Trim().Length > 0 && line.Bounds.Width > 0 && line.Bounds.Height > 0 ? [new(line.Text.Trim(), line.Bounds, [line.Bounds])] : [];
         var height = Math.Max(line.Bounds.Height, Median(words.Select(w => w.Bounds.Height)));
+        int top = words.Min(w => w.Bounds.Y), bottom = words.Max(w => w.Bounds.Y + w.Bounds.Height);
         var result = new List<Segment>(); var group = new List<RecognizedWord>();
         void Close()
         {
+            // Candidate 3: a drop-down's arrow, read as "v", ends the text inside the box; it is not translated.
+            if (picture != null && group.Count > 0 && Chevron(group[^1].Text))
+            {
+                var arrow = group[^1].Bounds;
+                var before = group.Count > 1 ? arrow.X - (group[^2].Bounds.X + group[^2].Bounds.Width) : int.MaxValue;
+                if (before >= 0.4 * height && Edge(picture, arrow.X + arrow.Width, arrow.X + arrow.Width + (int)Math.Ceiling(2.5 * height), top, bottom) >= 0) group.RemoveAt(group.Count - 1);
+            }
             if (group.Count == 0) return;
             var boxes = group.Select(w => w.Bounds).ToList();
             result.Add(new(JoinWords(group.Select(w => w.Text.Trim())), Union(boxes), boxes));
@@ -62,8 +75,10 @@ internal static class TextUnits
         {
             // What OCR makes of a control's glyph (a drop-down arrow, a tick box, a bullet) separates pieces and is
             // never part of one, so its pixels are not painted over.
-            if (ControlGlyph(word.Text)) { Close(); continue; }
+            if (ControlGlyph(word.Text) || picture != null && Icon(picture, word)) { Close(); continue; }
             if (group.Count > 0 && word.Bounds.X - (group[^1].Bounds.X + group[^1].Bounds.Width) > 1.5 * height) Close();
+            // Candidate 3: the edge of a box between two words (a drop-down beside its label) ends the piece too.
+            if (group.Count > 0 && picture != null && Edge(picture, group[^1].Bounds.X + group[^1].Bounds.Width, word.Bounds.X, top, bottom) >= 0) Close();
             group.Add(word);
         }
         Close();
@@ -73,6 +88,52 @@ internal static class TextUnits
     {
         var t = text.Trim();
         return t.Length is > 0 and <= 3 && t.All(c => "~|{}[]©®@•○●◯⊕¦".Contains(c));
+    }
+    private static bool Chevron(string text) => text.Trim() is "v" or "V" or "˅" or "⌄" or "∨" or "⌵";
+    /// <summary>The first column strictly between x0 and x1 where a line runs the whole height of the text (a box's
+    /// edge): nearly every pixel down it differs from the pixels two columns either side. -1 when there is none.</summary>
+    internal static int Edge(Picture picture, int x0, int x1, int top, int bottom)
+    {
+        var (p, width) = (picture.Pixels, picture.Width);
+        // Two rows beyond the text each way (a box is taller than its text; a letter's stem is not), and two columns in
+        // from each word (italic letters lean out of their boxes).
+        top = Math.Max(0, top - 2); bottom = Math.Min(picture.Height, bottom + 2);
+        if (bottom - top < 6) return -1;
+        int Diff(int a, int b) => Math.Max(Math.Abs(p[a] - p[b]), Math.Max(Math.Abs(p[a + 1] - p[b + 1]), Math.Abs(p[a + 2] - p[b + 2])));
+        for (var x = Math.Max(2, x0 + 2); x < Math.Min(width - 2, x1 - 2); x++)
+        {
+            var lined = 0;
+            for (var y = top; y < bottom; y++)
+            {
+                var i = (y * width + x) * 4;
+                if (Diff(i, i - 8) > 20 || Diff(i, i + 8) > 20) lined++;
+            }
+            if (lined >= 0.9 * (bottom - top)) return x;
+        }
+        return -1;
+    }
+    /// <summary>A "word" of one or two characters that is really an icon (a filled circle with a plus, a badge): about
+    /// square, and mostly ink, which letters never are.</summary>
+    internal static bool Icon(Picture picture, RecognizedWord word)
+    {
+        var b = word.Bounds;
+        if (word.Text.Trim().Length > 2 || b.Width < 6 || b.Height < 6 || b.Width > 1.35 * b.Height || b.Height > 1.35 * b.Width) return false;
+        if (b.X < 2 || b.Y < 2 || b.X + b.Width + 2 > picture.Width || b.Y + b.Height + 2 > picture.Height) return false;
+        var p = picture.Pixels; var width = picture.Width;
+        // The background: the middle colour of the ring two pixels outside the box.
+        var ring = new List<int>();
+        for (var x = b.X - 2; x < b.X + b.Width + 2; x++) { ring.Add(((b.Y - 2) * width + x) * 4); ring.Add(((b.Y + b.Height + 1) * width + x) * 4); }
+        for (var y = b.Y - 2; y < b.Y + b.Height + 2; y++) { ring.Add((y * width + b.X - 2) * 4); ring.Add((y * width + b.X + b.Width + 1) * 4); }
+        byte Mid(int c) { var v = ring.Select(i => p[i + c]).OrderBy(x => x).ToArray(); return v[v.Length / 2]; }
+        var (bb, bg, br) = (Mid(0), Mid(1), Mid(2));
+        var ink = 0;
+        for (var y = b.Y; y < b.Y + b.Height; y++)
+            for (var x = b.X; x < b.X + b.Width; x++)
+            {
+                var i = (y * width + x) * 4;
+                if (Math.Max(Math.Abs(p[i] - bb), Math.Max(Math.Abs(p[i + 1] - bg), Math.Abs(p[i + 2] - br))) > 40) ink++;
+            }
+        return ink >= 0.55 * b.Width * b.Height;
     }
     private static bool Continues(Segment previous, Segment next)
     {
@@ -163,18 +224,19 @@ internal static class Reconstruction
         // Every word box (with its edge) of every piece: never sampled as background.
         var text = new bool[width * height];
         foreach (var u in units) foreach (var w in u.Words) Fill(text, width, height, Inflate(w, Pad));
-        var results = new List<UnitResult>();
+        var results = new List<UnitResult>(); var claimed = new List<Int32Rect>();
         foreach (var unit in units)
         {
             if (excluded.Contains(unit.Id)) { results.Add(new(unit, UnitStatus.Excluded, null, null)); continue; }
             if (!translations.TryGetValue(unit.Id, out var translation) || string.IsNullOrWhiteSpace(translation)) { results.Add(new(unit, UnitStatus.NotTranslated, null, null)); continue; }
             if (protect != null && Any(protect, width, height, Inflate(unit.Bounds, Pad + 3))) { results.Add(new(unit, UnitStatus.Protected, translation, null)); continue; }
             var background = Background(source, width, height, unit, text, protect);
-            var mask = background == null ? null : GlyphMask(source, width, height, unit, background, out var core);
+            var mask = background == null ? null : GlyphMask(source, width, height, unit, background, out var core, text, protect);
             if (background == null || mask == null) { results.Add(new(unit, UnitStatus.ComplexBackground, translation, null)); continue; }
             var (foreground, bold) = Style(source, width, unit, mask.Core, background);
-            var annotation = Fit(source, width, height, unit, units, translation, foreground, bold, background, text, protect);
+            var annotation = Fit(source, width, height, unit, units, translation, foreground, bold, background, text, protect, claimed);
             if (annotation == null) { results.Add(new(unit, UnitStatus.DoesNotFit, translation, null)); continue; }
+            claimed.Add(new((int)annotation.Box.X, (int)annotation.Box.Y, (int)annotation.Box.Width, (int)annotation.Box.Height));
             // Validated and fitted: only now is the old text painted out.
             foreach (var i in mask.Pixels)
             {
@@ -245,7 +307,7 @@ internal static class Reconstruction
     /// <summary>The old text's pixels: inside the word boxes (and their edge), those clearly unlike the background (the
     /// core), their anti-aliased fringe, and one pixel round them. Null when there is no clear text, or when the marks
     /// run out of the word boxes (a border, a box or an icon touching the text), so nothing nearby is painted over.</summary>
-    internal static Mask? GlyphMask(byte[] source, int width, int height, TextUnit unit, BackgroundAt background, out int coreCount)
+    internal static Mask? GlyphMask(byte[] source, int width, int height, TextUnit unit, BackgroundAt background, out int coreCount, bool[]? text = null, bool[]? protect = null)
     {
         coreCount = 0;
         var allowed = new bool[width * height];
@@ -294,8 +356,52 @@ internal static class Reconstruction
         for (var y = area.Y; y < area.Y + area.Height; y++)
             for (var x = area.X; x < area.X + area.Width; x++)
                 if (grown[y * width + x]) pixels.Add(y * width + x);
+        pixels.AddRange(Accents(source, width, height, unit, background, allowed, text, protect));
         coreCount = core.Count;
         return new(pixels, core);
+    }
+    /// <summary>Candidate 3: accents OCR left out of the word boxes (the stroke over an É): small marks just above a word,
+    /// standing alone in the space there (not reaching its top or sides, so not a line or another row of text), clear of
+    /// other pieces' words and of redaction, with one pixel round them.</summary>
+    private static IEnumerable<int> Accents(byte[] source, int width, int height, TextUnit unit, BackgroundAt background, bool[] allowed, bool[]? text, bool[]? protect)
+    {
+        var h = Math.Max(1, unit.LineHeight);
+        var found = new HashSet<int>();
+        foreach (var w in unit.Words)
+        {
+            int x0 = Math.Max(0, w.X - Pad), x1 = Math.Min(width, w.X + w.Width + Pad), y1 = Math.Max(0, w.Y - Pad), y0 = Math.Max(0, y1 - (int)Math.Ceiling(0.45 * h));
+            if (y1 - y0 < 2 || x1 - x0 < 2) continue;
+            bool Mark(int x, int y) => !allowed[y * width + x] && Distance(source, y * width + x, background, width) > Noise;
+            var seen = new bool[(x1 - x0) * (y1 - y0)];
+            for (var sy = y0; sy < y1; sy++)
+                for (var sx = x0; sx < x1; sx++)
+                {
+                    if (seen[(sy - y0) * (x1 - x0) + sx - x0] || !Mark(sx, sy)) continue;
+                    var part = new List<int>(); var queue = new Queue<(int X, int Y)>(); queue.Enqueue((sx, sy)); seen[(sy - y0) * (x1 - x0) + sx - x0] = true;
+                    var alone = true;
+                    while (queue.Count > 0)
+                    {
+                        var (x, y) = queue.Dequeue(); part.Add(y * width + x);
+                        if (y == y0 && y0 > 0 || x == x0 || x == x1 - 1 || protect?[y * width + x] == true || text?[y * width + x] == true) alone = false;
+                        for (var dy = -1; dy <= 1; dy++)
+                            for (var dx = -1; dx <= 1; dx++)
+                            {
+                                int nx = x + dx, ny = y + dy;
+                                if (nx < x0 || ny < y0 || nx >= x1 || ny >= y1 || seen[(ny - y0) * (x1 - x0) + nx - x0] || !Mark(nx, ny)) continue;
+                                seen[(ny - y0) * (x1 - x0) + nx - x0] = true; queue.Enqueue((nx, ny));
+                            }
+                    }
+                    if (!alone || part.Count > 0.2 * h * h) continue;
+                    foreach (var i in part)
+                        for (var dy = -1; dy <= 1; dy++)
+                            for (var dx = -1; dx <= 1; dx++)
+                            {
+                                int nx = i % width + dx, ny = i / width + dy;
+                                if (nx >= x0 && ny >= y0 && nx < x1 && ny < y1 && !allowed[ny * width + nx] && protect?[ny * width + nx] != true) found.Add(ny * width + nx);
+                            }
+                }
+        }
+        return found;
     }
     private static bool Near(bool[] set, int width, int height, int x, int y, int reach)
     {
@@ -310,21 +416,37 @@ internal static class Reconstruction
 
     // ---- Style and fit ---------------------------------------------------------------------------------------------
     /// <summary>The text colour (the middle of the strongest quarter of the core pixels, so anti-aliased edges don't
-    /// lighten it) and whether it looks bold (much ink for its height).</summary>
+    /// lighten it) and whether it looks bold (thick strokes for its height).</summary>
     internal static (Color Foreground, bool Bold) Style(byte[] source, int width, TextUnit unit, IReadOnlyList<int> core, BackgroundAt background)
     {
         var strongest = core.OrderByDescending(i => Distance(source, i, background, width)).Take(Math.Max(1, core.Count / 4)).ToArray();
         byte Mid(int channel) { var v = strongest.Select(i => source[i * 4 + channel]).OrderBy(b => b).ToArray(); return v[v.Length / 2]; }
-        var ink = core.Count / (double)Math.Max(1, unit.Words.Sum(w => (long)w.Width * w.Height));
-        return (Color.FromRgb(Mid(2), Mid(1), Mid(0)), ink > 0.30);
+        // Candidate 3: bold by the strokes' thickness (the middle length of the core's runs across), not by how much of
+        // the word boxes is ink, which accents and tails (taller boxes) and short words (smaller ones) threw out.
+        var runs = new List<int>(); var run = 0;
+        for (var k = 0; k < core.Count; k++)
+        {
+            run++;
+            if (k == core.Count - 1 || core[k + 1] != core[k] + 1 || core[k + 1] % width == 0) { runs.Add(run); run = 0; }
+        }
+        runs.Sort();
+        var stroke = runs.Count == 0 ? 0 : runs[runs.Count / 2];
+        // Against the size of the old text (from its width, or its height when that is smaller): about a fifth of it for
+        // bold (italic, its strokes leaning, between). Regular browser text on the owner's reference measures up to 0.19,
+        // so thin bold (0.17-0.19, as WPF draws Segoe UI Bold at some sizes) is taken as regular.
+        var regular = new Typeface(new FontFamily(Font), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal, new FontFamily(Font));
+        var size = Math.Min(Math.Max(1, unit.LineHeight) / 0.8, SizeFromWidth(unit, regular) ?? double.MaxValue);
+        return (Color.FromRgb(Mid(2), Mid(1), Mid(0)), stroke >= 0.19 * size || stroke >= Math.Max(5, 0.13 * size));
     }
 
     /// <summary>The translation as a text item where the old text was: its capitals' tops level with the old text's top,
     /// in a box as wide as the old text (or up to a quarter wider, over plain background only) and as deep as the space
-    /// below allows. Shrinks to 70 % (never below 8 px) to fit, measured with the renderer that draws and exports text;
-    /// null when it still doesn't fit or a word would have to be cut.</summary>
+    /// below allows. When that is too narrow, the box may run on over plain background (never over another piece's text
+    /// or translation) before the text is made smaller. The size starts at the old text's (from its width, or its height
+    /// when that is smaller) and shrinks to 70 % (never below 8 px) to fit, measured with the renderer that draws and
+    /// exports text; null when it still doesn't fit or a word would have to be cut.</summary>
     internal static Annotation? Fit(byte[] source, int width, int height, TextUnit unit, IReadOnlyList<TextUnit> all, string translation, Color foreground, bool bold,
-        BackgroundAt background, bool[] text, bool[]? protect)
+        BackgroundAt background, bool[] text, bool[]? protect, IReadOnlyList<Int32Rect>? claimed = null)
     {
         var b = unit.Bounds; var h = Math.Max(1, unit.LineHeight);
         bool Clear(int x0, int y0, int x1, int y1)
@@ -334,45 +456,95 @@ internal static class Reconstruction
                 for (var x = x0; x < x1; x++)
                 {
                     var i = y * width + x;
-                    if (protect?[i] == true || Distance(source, i, background, width) > Noise) return false;
-                    if (text[i] && !unit.Words.Any(w => Inside(Inflate(w, Pad), x, y))) return false;
+                    if (protect?[i] == true) return false;
+                    // The piece's own old text is painted out, so its pixels (and their edge) don't block the new text.
+                    if (text[i] && unit.Words.Any(w => Inside(Inflate(w, Pad), x, y))) continue;
+                    if (text[i] || Distance(source, i, background, width) > Noise) return false;
                 }
-            return true;
+            return claimed == null || !claimed.Any(c => x0 < c.X + c.Width && c.X < x1 && y0 < c.Y + c.Height && c.Y < y1);
         }
         // Space below: plain rows under the old text, up to half a line more for descenders and wrapping.
         var bottom = b.Y + b.Height;
         var maxBottom = Math.Min(height, bottom + (int)Math.Ceiling(h * (unit.Lines.Count > 1 ? 0.5 : 0.6)));
         while (bottom < maxBottom && Clear(b.X, bottom, b.X + b.Width, bottom + 1)) bottom++;
         // Width: the old text's, plus plain columns beside it (to the right, or both sides when centred).
-        int left = b.X, right = b.X + b.Width, extra = (int)Math.Floor(b.Width * 0.25);
-        for (var n = 0; n < extra; n++)
+        (int Left, int Right) Grow(int extra, AnnotationAlign align)
         {
-            var grew = false;
-            if (unit.Align != AnnotationAlign.Left && left > 0 && Clear(left - 1, b.Y, left, bottom)) { left--; grew = true; n++; }
-            if (unit.Align != AnnotationAlign.Right && n < extra && right < width && Clear(right, b.Y, right + 1, bottom)) { right++; grew = true; }
-            if (!grew) break;
-        }
-        var typeface = new Typeface(new FontFamily(Font), FontStyles.Normal, bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal, new FontFamily(Font));
-        var start = Math.Clamp(h / 0.8, Annotation.MinFontSize, Annotation.MaxFontSize);
-        var smallest = Math.Max(Math.Max(8, Annotation.MinFontSize), start * 0.7);
-        for (var size = start; size >= smallest - 1e-9; size = size > smallest ? Math.Max(smallest, size * 0.95) : 0)
-        {
-            var formatted = Measure(translation, typeface, size, right - left, unit.Align);
-            var capsTop = formatted.Baseline - typeface.CapsHeight * size;
-            var top = Math.Max(0, (int)Math.Round(b.Y - capsTop));
-            var needed = (int)Math.Ceiling(formatted.Height) + 1;
-            if (formatted.MinWidth <= right - left + 0.01 && top + needed <= Math.Max(bottom, b.Y + b.Height) + (int)Math.Ceiling(h * 0.35) && top + needed <= height)
+            int left = b.X, right = b.X + b.Width;
+            for (var n = 0; n < extra; n++)
             {
-                var hex = $"#{foreground.R:X2}{foreground.G:X2}{foreground.B:X2}";
-                return new Annotation
+                var grew = false;
+                if (align != AnnotationAlign.Left && left > 0 && Clear(left - 1, b.Y, left, bottom)) { left--; grew = true; n++; }
+                if (align != AnnotationAlign.Right && n < extra && right < width && Clear(right, b.Y, right + 1, bottom)) { right++; grew = true; }
+                if (!grew) break;
+            }
+            return (left, right);
+        }
+        // The boxes tried, in order: the old text's (a quarter wider at most); then, candidate 3, one running on into the
+        // empty space beside it; then, for one line of left-aligned text with no room after it (a label before a
+        // drop-down, a word between two boxes), one growing both ways, centred on the old text.
+        var room = Math.Max(b.Width, 8 * h);
+        var narrow = Grow((int)Math.Floor(b.Width * 0.25), unit.Align);
+        var tries = new List<(int Left, int Right, AnnotationAlign Align, bool Trim, bool Both)> { (narrow.Left, narrow.Right, unit.Align, false, false) };
+        var wide = Grow(room, unit.Align);
+        if (wide != narrow) tries.Add((wide.Left, wide.Right, unit.Align, true, false));
+        if (unit.Lines.Count == 1 && unit.Align == AnnotationAlign.Left)
+        {
+            var both = Grow(room, AnnotationAlign.Centre);
+            if (both.Left < b.X) tries.Add((both.Left, both.Right, AnnotationAlign.Centre, true, true));
+        }
+        // One line of old text is kept to one line if any size or box allows: first where it was (made at most a sixth
+        // smaller), then grown both ways; only then may the translation wrap.
+        (bool OneLine, bool? Both, double Least)[] passes = unit.Lines.Count == 1 ? [(true, false, 0.85), (true, true, 0), (false, null, 0)] : [(false, null, 0)];
+        var typeface = new Typeface(new FontFamily(Font), FontStyles.Normal, bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal, new FontFamily(Font));
+        var start = Math.Clamp(Math.Min(h / 0.8, SizeFromWidth(unit, typeface) ?? double.MaxValue), Annotation.MinFontSize, Annotation.MaxFontSize);
+        var smallest = Math.Max(Math.Max(8, Annotation.MinFontSize), start * 0.7);
+        foreach (var (oneLine, bothWays, least) in passes)
+        for (var size = start; size >= Math.Max(smallest, least * start) - 1e-9; size = size > smallest ? Math.Max(smallest, size * 0.95) : 0)
+        {
+            foreach (var (left, right, align, trim, both) in tries)
+            {
+                if (bothWays is { } wanted && both != wanted) continue;
+                var formatted = Measure(translation, typeface, size, right - left, align);
+                if (oneLine && formatted.Height > Measure(translation, typeface, size, 1e6, align).Height + 0.5) continue;
+                var capsTop = formatted.Baseline - typeface.CapsHeight * size;
+                var top = Math.Max(0, (int)Math.Round(b.Y - capsTop));
+                var needed = (int)Math.Ceiling(formatted.Height) + 1;
+                if (formatted.MinWidth <= right - left + 0.01 && top + needed <= Math.Max(bottom, b.Y + b.Height) + (int)Math.Ceiling(h * 0.35) && top + needed <= height)
                 {
-                    Kind = AnnotationKind.Text, Box = new(left, top, right - left, needed), Text = translation, FontFamily = Font,
-                    FontSize = Math.Round(size, 2), Bold = bold, Align = unit.Align, Color = hex,
-                };
+                    // A grown box is trimmed to the text (no narrower than the old text), placed as the text was
+                    // aligned, so it claims no more of the empty space than it uses.
+                    int x = left, w = right - left;
+                    if (trim)
+                    {
+                        w = Math.Min(right - left, Math.Max(b.Width, (int)Math.Ceiling(formatted.Width) + 2));
+                        x = align switch
+                        {
+                            AnnotationAlign.Right => right - w,
+                            AnnotationAlign.Centre => Math.Clamp((int)Math.Round(b.X + b.Width / 2.0 - w / 2.0), left, right - w),
+                            _ => left,
+                        };
+                    }
+                    var hex = $"#{foreground.R:X2}{foreground.G:X2}{foreground.B:X2}";
+                    return new Annotation
+                    {
+                        Kind = AnnotationKind.Text, Box = new(x, top, w, needed), Text = translation, FontFamily = Font,
+                        FontSize = Math.Round(size, 2), Bold = bold, Align = align, Color = hex,
+                    };
+                }
             }
             if (size <= smallest) break;
         }
         return null;
+    }
+    /// <summary>The size at which the old text, set in the font that will draw the translation, is as wide as it was on
+    /// screen; null for text too short to tell by (an OCR line height includes accents and tails, so is often too big).</summary>
+    private static double? SizeFromWidth(TextUnit unit, Typeface typeface)
+    {
+        if (unit.Text.Count(char.IsLetterOrDigit) < 4) return null;
+        var single = new FormattedText(unit.Text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 100, Brushes.Black, 1.0).WidthIncludingTrailingWhitespace;
+        var shown = unit.Lines.Sum(l => (double)l.Width) + 0.25 * unit.LineHeight * (unit.Lines.Count - 1);
+        return single <= 0 ? null : 100 * shown / single;
     }
     /// <summary>The text laid out as the renderer lays out a text item (one media pixel per unit).</summary>
     internal static FormattedText Measure(string text, Typeface typeface, double size, double width, AnnotationAlign align) =>

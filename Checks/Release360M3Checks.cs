@@ -230,7 +230,10 @@ internal static class Release360M3Checks
         try
         {
             var settings = new AppSettings { TranslationProvider = ProviderIds.LibreTranslate, LibreTranslateEndpoint = "https://libre.example.org", TranslationNetworkEnabled = false };
-            check(new AppSettings().TranslationProvider == ProviderIds.Offline && !new AppSettings().TranslationNetworkEnabled && new AppSettings().TranslationReviewBeforeSend, "translation is offline with the network off and review on by default");
+            check(new AppSettings() is { TranslationProvider: ProviderIds.GoogleFree, TranslationNetworkEnabled: true, TranslationReviewBeforeSend: true, TranslationCopyText: true, TranslationTarget: "en" } d && d.TranslationSource == TranslationLanguages.Automatic,
+                "candidate 3: by default translation uses Google Translate (Free, Unofficial) with the network on, from Automatic to English, with review and copy on (owner's decision, 30 Nov 2026)");
+            check(Throws<UnauthorizedAccessException>(() => { using var google = TranslationService.Create(new AppSettings()); TranslationAuthorization.Demand(new ManagedPolicy(DisableOnlineTranslation: true), new AppSettings(), google); }),
+                "candidate 3: with the default settings, a policy turning off online translation still blocks it");
             async Task<Exception?> Try(ManagedPolicy policy, AppSettings s) { using var provider = TranslationService.Create(s); return await ThrowsAsync(() => TranslationService.TranslateAsync(policy, s, provider, Request("is", "en", "einn"), default)); }
             check(await Try(new ManagedPolicy(), settings) is UnauthorizedAccessException { Message: TranslationAuthorization.NetworkOff } && server.Requests.Count == 0, "with the network switch off, an online provider sends nothing");
             settings.TranslationNetworkEnabled = true;
@@ -421,7 +424,7 @@ internal static class Release360M3Checks
     private static void SettingsTabs(string work, Action<bool, string> check)
     {
         ComponentStore.PortableOverride = Path.Combine(work, "portable");
-        var window = new SettingsWindow(new AppSettings { TranslationProvider = ProviderIds.LibreTranslate, LibreTranslateEndpoint = "https://libre.example.org" }, new ManagedPolicy(DisableOnlineTranslation: true, DisableExternalModelDownloads: true)) { Left = -20000, ShowActivated = false, ShowInTaskbar = false };
+        var window = new SettingsWindow(new AppSettings { TranslationProvider = ProviderIds.LibreTranslate, LibreTranslateEndpoint = "https://libre.example.org", TranslationNetworkEnabled = false }, new ManagedPolicy(DisableOnlineTranslation: true, DisableExternalModelDownloads: true)) { Left = -20000, ShowActivated = false, ShowInTaskbar = false };
         window.Show(); window.UpdateLayout();
         T Find<T>(string name) => (T)window.FindName(name);
         check(!Find<CheckBox>("TranslationNetworkBox").IsEnabled && Find<CheckBox>("TranslationNetworkBox").IsChecked != true && Find<TextBlock>("TranslationPolicyNote").Text == TranslationAuthorization.OnlineBlocked, "Settings shows the online-translation policy and the switch can't be turned on");

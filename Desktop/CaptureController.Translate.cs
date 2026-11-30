@@ -61,7 +61,11 @@ internal sealed partial class CaptureController
             var enlarge = Settings.OcrEnlargeSmallText;
             await host.RunOcrWorkAsync(async (progress, token) => outcome = await Ocr.ReadAsync(pixels, language, enlarge, progress, token).WaitAsync(token));
             if (outcome == null) return false;
-            var units = outcome.IsEmpty ? [] : TextUnits.From(outcome.Result);
+            var width = pixels.PixelWidth; var height = pixels.PixelHeight;
+            var bytes = new byte[checked(width * height * 4)];
+            new FormatConvertedBitmap(pixels, PixelFormats.Bgra32, null, 0).CopyPixels(bytes, width * 4, 0);
+            // Candidate 3: the pixels let pieces end at a box's edge, and leave out icons read as letters.
+            var units = outcome.IsEmpty ? [] : TextUnits.From(outcome.Result, new Picture(bytes, width, height));
             if (units.Count == 0) { Report("Translate", "No text was found in the selection, so nothing was translated and no tab was opened. Try a larger selection, or choose the language of the text and try again."); return false; }
             // Candidate 2: the language comes from the words read, not from the packs that read them (an Icelandic page
             // read with the English pack is still Icelandic). When the words don't say, an online service is left to
@@ -107,9 +111,6 @@ internal sealed partial class CaptureController
             }
             var translations = result.Blocks.Where(b => b.Status == BlockStatus.Translated && b.Text != null).ToDictionary(b => b.Id, b => b.Text!);
 
-            var width = pixels.PixelWidth; var height = pixels.PixelHeight;
-            var bytes = new byte[checked(width * height * 4)];
-            new FormatConvertedBitmap(pixels, PixelFormats.Bgra32, null, 0).CopyPixels(bytes, width * 4, 0);
             var rebuilt = Reconstruction.Run(bytes, width, height, units, translations, excluded, protect);
             var picture = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, rebuilt.Pixels, width * 4);
             picture.Freeze();

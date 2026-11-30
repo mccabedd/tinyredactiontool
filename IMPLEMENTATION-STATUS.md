@@ -2,7 +2,7 @@
 
 The development progress record for TinyRedactionTool. Update it at every milestone, candidate build, approval and release, newest first under **Log**. It records where the work stands; what each version does is in CHANGELOG.md, and the evidence is in docs/TEST-RESULTS.md and docs/TRACEABILITY-*.md.
 
-Last updated: 29 November 2026.
+Last updated: 30 November 2026.
 
 ## Where things stand
 
@@ -10,8 +10,8 @@ Last updated: 29 November 2026.
 |---|---|
 | Latest published release | **3.5.3: scrolling capture rebuilt** (tag `v3.5.3`, the release commit, GitHub release "Latest"). Owner approved publication on 29 November 2026 after the fourth candidate. Candidates 1 to 3 had a freeze (dfa34ef), file-list clipping (eef5e11, 9143b6a) and animated web pages (27c7252) fixed |
 | Version in development | **3.6.0: OCR and Grab & Translate.** Approved to start 29 November 2026. M1 (engine and packaging), M2 (OCR UX and output), M3 (translation providers and components), M4 (Grab & Translate) and M5 (acceptance) done, all local commits; full suite 2280 passed; version number now 3.6.0 |
-| Release candidate | **3.6.0 candidate 2**, built 29 November 2026 from c2c27dd, in `release/3.6.0-candidate-2` (exe SHA-256 `7B9D110C…9C84`); fixes the language on Automatic found in candidate 1. Candidate 1 stays in `release/3.6.0` (its .exe was in use) |
-| Waiting on | Owner hand test of 3.6.0 candidate 2 and approval to publish (and review of the overnight M3–M5 decisions, see Log) |
+| Release candidate | **3.6.0 candidate 3**, built 30 November 2026, in `release/3.6.0-candidate-3`; fixes the web-form layout found in candidate 2, makes Google with the Internet on the default (D7) and renames the capture bar's button Grab and Translate. Candidates 1 and 2 stay in `release/3.6.0` and `release/3.6.0-candidate-2` |
+| Waiting on | Owner hand test of 3.6.0 candidate 3 and approval to publish (and review of the overnight M3–M5 decisions, see Log) |
 | Next | Fix what the hand test finds, or, on approval, the 3.6.0 release commit, tag and GitHub release |
 
 ## Roadmap (spec package `Instructions/package`, not committed)
@@ -45,6 +45,7 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 | D4 | The released .exe is distributed under GPL-3.0-or-later (it bundles Apache-2.0 Tesseract and tessdata); TRT's source stays GPL-2.0-or-later | 3.6.0 |
 | D5 | Download the pinned NuGet `Tesseract` 5.2.0 and the 17 tessdata_fast packs (commit 87416418) | 3.6.0 |
 | D6 | The Visual C++ runtime the engine needs travels app-local inside the .exe | 3.6.0 |
+| D7 | 30 Nov 2026, overriding spec A07 and 06.x ("network translation is disabled on fresh install"): a fresh install translates with Google Translate (Free, Unofficial) with the network switch on, from Automatic to English; review before sending stays on; managed policy still blocks online translation | 3.6.0 |
 
 ## 3.5.3 open items (NOT RUN; see docs/TRACEABILITY-3.5.3.md)
 
@@ -65,6 +66,7 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 
 ## Log
 
+- **30 Nov 2026**: owner's hand test of candidate 2: on einkamal.is translated with Google, translations overlapped the drop-downs and some text was left untranslated; owner asked for Google with the Internet on as the default (D7) and for the capture bar's Translate to be called Grab and Translate. Fixed (candidate 3, `Desktop/Translation/Reconstruction.cs`): box edges and drop-down arrows end a piece, icons are left out, accents are painted out, a longer translation runs on into empty space before it is made smaller, no translation overlaps another or an arrow or icon, the size follows the old text's width, bold from stroke thickness (thin bold at about 18–22 px still taken as regular). New checks `Release360Rc3Checks`; `--release-360-only` 252; full suite 2317 passed, 0 failed. Owner's picture offline: 22 of 22 pieces replaced. Not pushed, tagged or published.
 - **29 Nov 2026**: owner's hand test of candidate 1: on einkamal.is and bland.is, OCR and Translate with Automatic did not translate Icelandic; Translate said the text was already in English. Cause: Automatic OCR read with the English pack only, and the source language came from the pack. Fixed (candidate 2): `Desktop/Ocr/TextLanguage.cs` tells the language from the words; Automatic OCR reads again with the languages they point to; Translate takes the source from them. 15 new checks (`Release360Rc2Checks`); `--release-360-only` 230; full suite 2294 passed. Owner's picture with everything on Automatic: read as Icelandic + English, translated from Icelandic, 11 of 15 pieces replaced. Checks flags: `--ocr-probe <picture>`, `--translate-reference <picture> --automatic`. Candidate 2 packaged from c2c27dd into `release/3.6.0-candidate-2` (product version 3.6.0+c2c27dd, `--ocr-self-test` PASS, release notes with "Fixed since candidate 1"); not pushed, tagged or published.
 - **29 Nov 2026**: 3.6.0 **candidate 1** built from 0065b87 with the owner's go-ahead ("Build candidate"); not pushed, tagged or published.
   - `release/3.6.0`: `TinyRedactionTool-3.6.0.exe` (188.9 MB, SHA-256 `D0F21E4C…6E2A`), `TinyRedactionTool-3.6.0-SOURCE.zip` (git archive without `history/` and `Instructions/`), `SHA256SUMS-v3.6.0.txt`, `RELEASE-NOTES-3.6.0.md` (with the hand tests to do).

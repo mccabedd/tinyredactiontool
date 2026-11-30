@@ -166,6 +166,7 @@ internal static class Program
                 Release360M4Checks.Run(output, Check);
                 Release360M5Checks.Run(output, Check);
                 Release360Rc2Checks.Run(output, Check);
+                Release360Rc3Checks.Run(output, Check);
                 Console.WriteLine($"{passed} checks passed."); return 0;
             }
             if (args.Contains("--release-353-only"))
@@ -294,6 +295,7 @@ internal static class Program
             Release360M4Checks.Run(output, Check);
             Release360M5Checks.Run(output, Check);
             Release360Rc2Checks.Run(output, Check);
+            Release360Rc3Checks.Run(output, Check);
             if (args.Contains("--still-only"))
             {
                 EyedropperUiChecks.Run(output, Check);

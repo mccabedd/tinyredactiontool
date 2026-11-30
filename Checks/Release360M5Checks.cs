@@ -195,11 +195,11 @@ internal static class Release360M5Checks
                 if (!rebuilt.Changed[i] && (source[i * 4] != rebuilt.Pixels[i * 4] || source[i * 4 + 1] != rebuilt.Pixels[i * 4 + 1] || source[i * 4 + 2] != rebuilt.Pixels[i * 4 + 2] || source[i * 4 + 3] != rebuilt.Pixels[i * 4 + 3])) outside++;
             var allowed = new bool[rebuilt.Changed.Length];
             foreach (var u in rebuilt.Units) foreach (var w in u.Unit.Words)
-                for (var y = Math.Max(0, w.Y - 2); y < Math.Min(rebuilt.Height, w.Y + w.Height + 2); y++)
+                for (var y = Math.Max(0, w.Y - 2 - (int)Math.Ceiling(0.45 * u.Unit.LineHeight)); y < Math.Min(rebuilt.Height, w.Y + w.Height + 2); y++) // Candidate 3: and accents just above
                     for (var x = Math.Max(0, w.X - 2); x < Math.Min(rebuilt.Width, w.X + w.Width + 2); x++) allowed[y * rebuilt.Width + x] = true;
             var stray = Enumerable.Range(0, allowed.Length).Count(i => rebuilt.Changed[i] && !allowed[i]);
             check(rebuilt.Width == picture.PixelWidth && rebuilt.Height == picture.PixelHeight && outside == 0 && stray == 0,
-                $"T06: same size; no pixel changed outside the glyph masks ({outside}), none outside the word boxes ({stray})");
+                $"T06: same size; no pixel changed outside the glyph masks ({outside}), none outside the word boxes and the accents above them ({stray})");
             check(rebuilt.Replaced > 0 && review != null, $"T06: pieces replaced ({rebuilt.Replaced} of {rebuilt.Units.Count}); the rest kept their pixels and are outlined");
             Save(Path.Combine(output, "T06-background.png"), rebuilt.Pixels, rebuilt.Width, rebuilt.Height);
             var result = controller.Editor!;

@@ -185,10 +185,12 @@ internal static class Release360M4Checks
         var copy = CaptureController.PlainText(longer);
         check(CaptureController.PlainText(missing) == "[Not translated] Hello world" && copy.StartsWith("Extraordinariamente"), "3.6.0 M4 picture: the copied text marks pieces left untranslated");
 
-        // A slightly longer translation shrinks to fit rather than overflow.
+        // A slightly longer translation fits: it runs on into the empty space beside it (candidate 3) or is made smaller
+        // (within 70 %), and stays inside the picture.
         var shrink = Reconstruction.Run(pixels, width, height, [unit], new Dictionary<string, string> { ["u1"] = "Hallo Welt, schön" }, None, null);
-        check(shrink.Units[0] is { Status: UnitStatus.Replaced, Text: { } s } && s.FontSize < ink.Height / 0.8 && s.FontSize >= Math.Max(8, ink.Height / 0.8 * 0.7) - 0.01,
-            "3.6.0 M4 picture: a longer translation is made smaller (within 70 %) to fit");
+        check(shrink.Units[0] is { Status: UnitStatus.Replaced, Text: { } s } && s.FontSize <= ink.Height / 0.8 + 0.01 && s.FontSize >= Math.Max(8, ink.Height / 0.8 * 0.7) - 0.01
+            && s.Box.X >= 0 && s.Box.X + s.Box.Width <= width,
+            "3.6.0 M4 picture: a longer translation runs on into the space beside it or is made smaller (within 70 %) to fit");
     }
     private static bool Near(string? hex, Color want, int tolerance)
     {
@@ -235,8 +237,8 @@ internal static class Release360M4Checks
             var bar = controller.Bar!; bar.Left = -20000; bar.UpdateLayout();
             var ocrButton = (Button)bar.FindName("OcrButton"); var translateButton = (Button)bar.FindName("TranslateButton");
             var barButtons = ((Panel)translateButton.Parent).Children.OfType<Button>().Where(b => b.Visibility == Visibility.Visible).ToList();
-            check(translateButton.IsVisible && (string)translateButton.ToolTip == "Translate: Capture and Translate Text Within an Image" && barButtons.IndexOf(translateButton) == barButtons.IndexOf(ocrButton) + 1,
-                "3.6.0 M4 bar: Translate is shown just after OCR, with its tooltip");
+            check(translateButton.IsVisible && (string)translateButton.Content == "Grab and Translate" && (string)translateButton.ToolTip == "Grab and Translate: Capture and Translate Text Within an Image" && barButtons.IndexOf(translateButton) == barButtons.IndexOf(ocrButton) + 1,
+                "3.6.0 M4 bar: Grab and Translate is shown just after OCR, with its tooltip");
 
             // Cancelling the capture screen: nothing read, no tab, nothing sent.
             Clipboard.SetText("before translate");
@@ -255,7 +257,7 @@ internal static class Release360M4Checks
             check(tool.IsEnabled && tool.IsVisible && (string)tool.ToolTip == "Translate: Capture and Translate Text Within an Image"
                 && tools.IndexOf(E<Button>("OcrTool")) + 1 == tools.IndexOf(tool) && tools.IndexOf(tool) + 1 == tools.IndexOf(E<Button>("CropTool")),
                 "3.6.0 M4 editor: Translate sits between OCR and Crop, with its tooltip");
-            controller.Settings.OcrLanguage = "eng"; controller.Settings.TranslationSource = "en"; controller.Settings.TranslationTarget = "fr";
+            controller.Settings.OcrLanguage = "eng"; controller.Settings.TranslationSource = "en"; controller.Settings.TranslationTarget = "fr"; controller.Settings.TranslationProvider = ProviderIds.Offline; // the stand-in is offline
             tool.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
             check(preview.Tool == "Ocr" && editor.TranslateMode && popup.Visibility != Visibility.Visible, "3.6.0 M4 editor: Translate starts with no selection");
             var whole = new MediaRect(0, 0, sample.PixelWidth, sample.PixelHeight);

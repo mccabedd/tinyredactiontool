@@ -173,10 +173,12 @@ public sealed class AppSettings
     public string OcrLanguage { get; set; } = AutomaticOcrLanguage;
     public bool OcrCopyText { get; set; } = true;
     public bool OcrEnlargeSmallText { get; set; } = true;
-    // 3.6.0 (specs/03 M3) Settings › Translation. Offline is the default provider; online providers need the network
-    // switch, which starts off. Review before sending starts on. API keys are never here (CredentialStore).
-    public string TranslationProvider { get; set; } = Translation.ProviderIds.Offline;
-    public bool TranslationNetworkEnabled { get; set; }
+    // 3.6.0 (specs/03 M3) Settings › Translation. Online providers need the network switch. Candidate 3 (owner's decision,
+    // 30 Nov 2026, overriding A07 / 06.x): a fresh install uses Google Translate (Free, Unofficial) with the network
+    // switch on; managed policy still blocks online translation, and review before sending starts on, so nothing is
+    // sent unseen. An unknown provider in settings.json still falls back to Offline. API keys are never here (CredentialStore).
+    public string TranslationProvider { get; set; } = Translation.ProviderIds.GoogleFree;
+    public bool TranslationNetworkEnabled { get; set; } = true;
     public bool TranslationReviewBeforeSend { get; set; } = true;
     public bool TranslationCopyText { get; set; } = true;
     public string TranslationSource { get; set; } = Translation.TranslationLanguages.Automatic;

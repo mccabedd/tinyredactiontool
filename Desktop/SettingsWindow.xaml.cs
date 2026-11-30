@@ -92,7 +92,7 @@ public partial class SettingsWindow : Window
         "Scrolling" => "Capture Scrolling Window",
         "Recorder" => "Screen Recorder",
         "Ocr" => "OCR",
-        "Translate" => "Translate",
+        "Translate" => "Grab and Translate",
         "Ruler" => "Screen Ruler",
         "Editor" => "Open the Editor",
         "Output" => "Output (Where Screenshots Go)",
