@@ -176,7 +176,7 @@ public partial class MainWindow
             Project.Annotations.Add(a);
             if (doc.Uncertain.TryGetValue(a.Id, out var ranges)) Preview.OcrUncertain[a.Id] = (a.Text, ranges);
         }
-        newPicture = true; UpdateCaptureUi();
+        newPicture = true; textResult = true; UpdateCaptureUi();
         UpdateLayout(); Preview.Fit(); ZoomText.Text = Preview.ZoomLabel;
         RefreshAnnotations(); Refresh(); UpdateEditingState();
     }

@@ -185,6 +185,25 @@ internal static class Release360M4Checks
         var copy = CaptureController.PlainText(longer);
         check(CaptureController.PlainText(missing) == "[Not translated] Hello world" && copy.StartsWith("Extraordinariamente"), "3.6.0 M4 picture: the copied text marks pieces left untranslated");
 
+        // Candidate 6 (owner): Translate Text is laid out as Copy Text: a line keeps its pieces and separators ("|") on one
+        // line, a piece over two lines is written once, and a blank line comes only between blocks.
+        static RecognizedWord W(string t, int x, int y, int w) => new(t, new Int32Rect(x, y, w, 20), 90f);
+        static TextUnit U(string id, string text, params RecognizedWord[] words) =>
+            new(id, text, words[0].Bounds, [words[0].Bounds], [.. words.Select(w => w.Bounds)], 20, AnnotationAlign.Left);
+        RecognizedWord[] first = [W("203", 0, 0, 40), W("Kópavogi", 50, 0, 100), W("|", 160, 0, 10), W("8", 180, 0, 10), W("klst", 200, 0, 50), W("síðan", 260, 0, 60)];
+        RecognizedWord[] second = [W("Til", 0, 30, 40), W("sölu", 50, 30, 50)], third = [W("bíll", 0, 60, 60)], fourth = [W("Verð", 0, 200, 80)];
+        var laid = new RecognitionResult(400, 240, new Point(0, 0), "isl", "", 90f,
+            [new RecognizedBlock(1, 0, new Int32Rect(0, 0, 400, 80), [new RecognizedLine(1, "203 Kópavogi | 8 klst síðan", new Int32Rect(0, 0, 320, 20), first),
+                new RecognizedLine(2, "Til sölu", new Int32Rect(0, 30, 100, 20), second), new RecognizedLine(3, "bíll", new Int32Rect(0, 60, 60, 20), third)]),
+             new RecognizedBlock(2, 1, new Int32Rect(0, 200, 80, 20), [new RecognizedLine(4, "Verð", new Int32Rect(0, 200, 80, 20), fourth)])],
+            [], TimeSpan.Zero, TimeSpan.Zero);
+        TextUnit[] laidUnits = [U("a", "203 Kópavogi", first[0], first[1]), U("b", "8 klst síðan", first[3], first[4], first[5]), U("c", "Til sölu bíll", second[0], second[1], third[0]), U("d", "Verð", fourth[0])];
+        var laidTranslations = new Dictionary<string, string> { ["a"] = "203 Kopavogur", ["b"] = "8 hours ago", ["c"] = "Car for sale" };
+        var laidText = CaptureController.TranslatedText(laid, laidUnits, laidTranslations, new HashSet<string>(), new HashSet<string>());
+        var laidLeftOut = CaptureController.TranslatedText(laid, laidUnits, laidTranslations, new HashSet<string> { "b" }, new HashSet<string> { "a" });
+        check(laidText == "203 Kopavogur | 8 hours ago\nCar for sale\n\n[Not translated] Verð" && laidLeftOut == "203 Kópavogi |\nCar for sale\n\n[Not translated] Verð",
+            $"3.6.0 c6 text: Translate Text keeps Copy Text's lines, separators and blank lines between blocks ({laidText.Replace("\n", "⏎")} / {laidLeftOut.Replace("\n", "⏎")})");
+
         // A slightly longer translation fits: it runs on into the empty space beside it (candidate 3) or is made smaller
         // (within 70 %), and stays inside the picture.
         var shrink = Reconstruction.Run(pixels, width, height, [unit], new Dictionary<string, string> { ["u1"] = "Hallo Welt, schön" }, None, null);
@@ -261,8 +280,8 @@ internal static class Release360M4Checks
             T E<T>(string name) => (T)editor.FindName(name);
             var preview = E<PreviewSurface>("Preview"); var tool = E<Button>("OcrTool"); var popup = E<Border>("OcrPopup");
             var tools = ((Panel)tool.Parent).Children.OfType<Button>().ToList();
-            check(tool.IsEnabled && tool.IsVisible && editor.FindName("TranslateTool") == null && tools.IndexOf(tool) + 1 == tools.IndexOf(E<Button>("CropTool")),
-                "3.6.0 c5 editor: one OCR tool just before Crop; Translate is one of its choices");
+            check(tool.IsEnabled && tool.IsVisible && editor.FindName("TranslateTool") == null && tools.IndexOf(tool) + 1 == tools.IndexOf(E<Button>("CompareButton")) && tools.IndexOf(tool) == tools.IndexOf(E<Button>("NavBarButton")) + 1,
+                "3.6.0 c6 editor: one OCR tool, after Nav Bar and just before Compare; Translate is one of its choices");
             controller.Settings.OcrAction = OcrAction.TranslatePicture; // The last choice: the tool starts from it.
             controller.Settings.OcrLanguage = "eng"; controller.Settings.TranslationSource = "en"; controller.Settings.TranslationTarget = "fr"; controller.Settings.TranslationProvider = ProviderIds.Offline; // the stand-in is offline
             tool.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
@@ -365,6 +384,21 @@ internal static class Release360M4Checks
             check(confirmed && File.Exists(besideOriginal) && savedCompare?.TranslationOriginal is { } savedOriginal && ProjectStore.SamePath(savedOriginal.Path, besideOriginal)
                 && savedOriginal.Sha256 == keptOriginal!.Sha256 && result.Project.TranslationOriginal == keptOriginal,
                 "3.6.0 c5 compare: Save Project copies the original beside the project (_ORIGINAL) and points the project at the copy");
+            // Candidate 6 (owner): each click goes on: side by side, the original above the translation, then the translation alone.
+            var compareRow = (RowDefinition)shown.FindName("CompareRow");
+            void ClickCompare() { compareButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); shown.UpdateLayout(); Pump(); }
+            ClickCompare();
+            var full = result.ScreenRect(new MediaRect(0, 0, result.Project.Media!.Width, result.Project.Media.Height));
+            check(shown.CompareView == CompareMode.Stacked && shown.CompareShown && pane.Visibility == Visibility.Visible && compareRow.Height.IsStar && compareColumn.Width.Value == 0
+                && Grid.GetRow(pane) == 0 && Grid.GetColumn(pane) == 1 && pane.ActualWidth > 0 && Math.Abs(pane.ActualWidth - result.ActualWidth) < 1
+                && pane.TranslatePoint(new Point(0, 0), shown).Y + pane.ActualHeight <= result.TranslatePoint(new Point(0, 0), shown).Y + 0.5 && pane.Placement == full,
+                $"3.6.0 c6 compare: a second click shows the original above the translation, as wide and placed the same ({pane.Placement} / {full})");
+            ClickCompare();
+            check(shown.CompareView == CompareMode.Off && !shown.CompareShown && pane.Visibility != Visibility.Visible && compareRow.Height.Value == 0 && compareColumn.Width.Value == 0,
+                "3.6.0 c6 compare: a third click shows the translation alone");
+            ClickCompare();
+            check(shown.CompareView == CompareMode.SideBySide && compareColumn.Width.IsStar && compareRow.Height.Value == 0 && Grid.GetRow(pane) == 1 && Grid.GetColumn(pane) == 0,
+                "3.6.0 c6 compare: a fourth click starts again with side by side");
             shown.SetCompare(false); Pump();
             check(!shown.CompareShown && pane.Visibility != Visibility.Visible && compareColumn.Width.Value == 0 && !compareItem.IsChecked, "3.6.0 c5 compare: off shows the translation alone");
             Wait(async () => confirmed = await shown.OpenProjectAsync(compareProject)); Pump();
@@ -393,6 +427,11 @@ internal static class Release360M4Checks
                 && controller.LastTranslationText!.Contains("FR ", StringComparison.Ordinal) && ClipboardRetry.Text() == controller.LastTranslationText.ReplaceLineEndings("\r\n"),
                 "3.6.0 c5 editor: Translate Text opens the translation as editable text in a new tab and copies it; the picture is not rebuilt");
             check(controller.Settings.OcrAction == OcrAction.TranslateText, "3.6.0 c5 editor: the choice is remembered");
+            // Candidate 6 (owner): a screenshot taken while an OCR or translation tab is open opens in a tab of its own.
+            var textMedia = textPreview.Project.Media!.Path; var beforeShot = controller.Tabs.Count;
+            Wait(() => controller.DeliverAsync(OcrSelfTest.Sample())); Pump();
+            check(controller.Tabs.Count == beforeShot + 1 && textPreview.Project.Media!.Path == textMedia && controller.Editor != textTab,
+                "3.6.0 c6 capture: a screenshot taken while a Translate Text tab is open opens in a new tab, not onto the text tab");
             controller.Settings.OcrAction = OcrAction.TranslatePicture;
 
             // A redaction in the selection (blurred, so its pixels don't show it): its coverage is frozen with the

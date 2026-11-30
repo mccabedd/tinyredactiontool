@@ -231,7 +231,7 @@ internal static class Release360M3Checks
         {
             var settings = new AppSettings { TranslationProvider = ProviderIds.LibreTranslate, LibreTranslateEndpoint = "https://libre.example.org", TranslationNetworkEnabled = false };
             check(new AppSettings() is { TranslationProvider: ProviderIds.GoogleFree, TranslationNetworkEnabled: true, TranslationReviewBeforeSend: false, TranslationCopyText: true, TranslationTarget: "en" } d && d.TranslationSource == TranslationLanguages.Automatic,
-                "candidate 3: by default translation uses Google Translate (Free, Unofficial) with the network on, from Automatic to English, with copy on; candidate 5: review off (owner's decisions, 30 Nov 2026)");
+                "candidate 3: by default translation uses Google Translate with the network on, from Automatic to English, with copy on; candidate 5: review off (owner's decisions, 30 Nov 2026)");
             check(Throws<UnauthorizedAccessException>(() => { using var google = TranslationService.Create(new AppSettings()); TranslationAuthorization.Demand(new ManagedPolicy(DisableOnlineTranslation: true), new AppSettings(), google); }),
                 "candidate 3: with the default settings, a policy turning off online translation still blocks it");
             async Task<Exception?> Try(ManagedPolicy policy, AppSettings s) { using var provider = TranslationService.Create(s); return await ThrowsAsync(() => TranslationService.TranslateAsync(policy, s, provider, Request("is", "en", "einn"), default)); }

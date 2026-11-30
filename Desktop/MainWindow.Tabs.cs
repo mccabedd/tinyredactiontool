@@ -55,7 +55,7 @@ public partial class MainWindow
     // Close All Tabs keeps the editor open with one empty tab: the last tab is emptied instead of closed.
     internal void ResetTab()
     {
-        ClearWorkspace(); openedPath = null; newPicture = false; lastSavedCopy = null; origin = new(MediaOriginKind.Imported, DateTime.Now);
+        ClearWorkspace(); openedPath = null; newPicture = false; textResult = false; lastSavedCopy = null; origin = new(MediaOriginKind.Imported, DateTime.Now);
         UpdateCaptureUi(); Refresh(); UpdateEditingState(); UpdateTitle();
         Status.Text = "All tabs closed.";
     }

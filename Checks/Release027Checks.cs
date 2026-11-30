@@ -51,13 +51,13 @@ internal static class Release027Checks
             "NewButton", "OpenButton", "AddImageButton", "OpenProjectButton", "PreviousPictureButton", "NextPictureButton", "SaveButton", "ExportButton", "SaveProjectButton", "OriginalButton", "|",
             "CopyButton", "PasteButton", "|", "UndoButton", "RedoButton", "DeleteButton", "|", "SelectToolButton", "RectangleTool", "OvalTool", "PolygonTool", "|", "TrimToolButton", "AppendToolButton", "|",
             "OpaqueTool", "BlurTool", "PixelateTool", "|", "DrawRectangleTool", "DrawOvalTool", "TextTool", "LineTool", "PolylineTool", "FreehandTool", "|",
-            "OcrTool", "CropTool", "ResizeButton", "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "|",
-            "ZoomInButton", "ZoomOutButton", "FitButton", "FitWidthButton", "ActualSizeButton", "FullScreenButton", "PanTool", "SlideshowButton", "NavBarButton", "CompareButton", "|",
+            "CropTool", "ResizeButton", "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "|",
+            "ZoomInButton", "ZoomOutButton", "FitButton", "FitWidthButton", "ActualSizeButton", "FullScreenButton", "PanTool", "SlideshowButton", "NavBarButton", "|", "OcrTool", "CompareButton", "|",
             ">", "FileInfoButton", "|", "ToolClearRedactions", "ToolClearAnnotations", "ClearScreenButton", "|", "SettingsButton", "PanelButton",
         ];
         var fresh = new AppSettings();
         check(fresh.EditorToolbar.SequenceEqual(davidToolbar) && AppSettings.CleanToolbar(fresh.EditorToolbar).SequenceEqual(davidToolbar),
-            "the toolbar starts in David's order, with Add Image between Open and Open Project (3.6.0: OCR before Crop)");
+            "the toolbar starts in David's order, with Add Image between Open and Open Project (3.6.0 c6: OCR and Compare after Nav Bar)");
         check(fresh.EditorHiddenButtons.ToHashSet().SetEquals(["NewButton", "AddImageButton", "OpenProjectButton", "PreviousPictureButton", "NextPictureButton", "OriginalButton",
                 "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "ZoomInButton", "ZoomOutButton", "SettingsButton"]),
             "the hidden buttons are David's 3.1.3 ones, with Save, Save As and Save Project shown (3.3.0)");

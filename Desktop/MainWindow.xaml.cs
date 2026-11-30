@@ -303,7 +303,7 @@ public partial class MainWindow : Window
                 await Task.Run(() => Preview.Player.Open(reference.Path, reference.Width, reference.Height), token);
             }
             if (existing == null) projectPath = null;
-            if (!keepHistory) { openedPath = captures?.Store.Owns(path) == true ? null : Path.GetFullPath(path); newPicture = false; MediaLoaded(path, existing); }
+            if (!keepHistory) { openedPath = captures?.Store.Owns(path) == true ? null : Path.GetFullPath(path); newPicture = false; textResult = false; MediaLoaded(path, existing); }
             UpdateTitle();
             ShowAnimation(gif);
             RefreshNavBar(); // Also after a Rotate or Trim (a video hides it, a picture brings it back).

@@ -129,7 +129,7 @@ public partial class MainWindow
         foreach (var u in result.Units.Where(u => u.Status is not (UnitStatus.Replaced or UnitStatus.Excluded or UnitStatus.Kept)))
             Preview.TranslationWarnings.Add(new MediaRect(u.Unit.Bounds.X - 2, u.Unit.Bounds.Y - 2, u.Unit.Bounds.Width + 4, u.Unit.Bounds.Height + 4));
         translationResult = true;
-        newPicture = true; UpdateCaptureUi();
+        newPicture = true; textResult = true; UpdateCaptureUi();
         UpdateLayout(); Preview.Fit(); ZoomText.Text = Preview.ZoomLabel;
         RefreshAnnotations(); Refresh(); UpdateEditingState(); UpdateTranslateControls();
     }

@@ -77,14 +77,15 @@ internal static class Release360M2Checks
         var bar = AppSettings.DefaultBarButtons.ToList();
         check(bar.IndexOf("Ocr") == bar.IndexOf("Recorder") + 1, "3.6.0 settings: OCR is on the capture bar by default, straight after the Screen Recorder");
         var tools = AppSettings.DefaultEditorToolbar.ToList();
-        check(!tools.Contains("TranslateTool") && tools.IndexOf("CropTool") == tools.IndexOf("OcrTool") + 1, "3.6.0 settings: OCR comes just before Crop on the editor's toolbar (c5: Translate is one of its choices)");
+        check(!tools.Contains("TranslateTool") && tools.IndexOf("CompareButton") == tools.IndexOf("OcrTool") + 1 && tools[tools.IndexOf("OcrTool") - 1] == "|" && tools[tools.IndexOf("OcrTool") - 2] == "NavBarButton",
+            "3.6.0 c6 settings: OCR and Compare sit together after Nav Bar on the editor's toolbar (owner's screenshot; c5: Translate is one of OCR's choices)");
         var fresh = new AppSettings();
         check(fresh is { OcrLanguage: AppSettings.AutomaticOcrLanguage, OcrCopyText: true, OcrEnlargeSmallText: true }, "3.6.0 settings: OCR starts on Automatic, copying the text, enlarging small text");
 
         var old = AppSettings.Parse(JsonSerializer.Serialize(new { BarButtons = new[] { "Region", "Recorder", "Editor" } }));
         check(old.BarButtons.SequenceEqual(["Region", "Recorder", "Ocr", "Editor"]), "3.6.0 settings: a settings file from before 3.6.0 gets OCR after the Screen Recorder (" + string.Join(",", old.BarButtons) + ")");
         var c4 = AppSettings.Parse(JsonSerializer.Serialize(new { BarButtons = new[] { "Region", "Ocr", "Translate", "Editor" }, KnownBarButtons = AppSettings.BarButtonIds.Append("Translate").ToArray(), EditorToolbar = new[] { "OcrTool", "TranslateTool", "CropTool" } }));
-        check(c4.BarButtons.SequenceEqual(["Region", "Ocr", "Editor"]) && !c4.EditorToolbar.Contains("TranslateTool") && c4.EditorToolbar.IndexOf("CropTool") == c4.EditorToolbar.IndexOf("OcrTool") + 1,
+        check(c4.BarButtons.SequenceEqual(["Region", "Ocr", "Editor"]) && !c4.EditorToolbar.Contains("TranslateTool") && c4.EditorToolbar.IndexOf("CompareButton") == c4.EditorToolbar.IndexOf("OcrTool") + 1,
             "3.6.0 c5 settings: a candidate's saved Translate buttons are dropped (Translate is one of OCR's choices)");
         check(new AppSettings().OcrAction == OcrAction.CopyText && AppSettings.Parse("{\"OcrAction\":\"TranslatePicture\"}").OcrAction == OcrAction.TranslatePicture
             && AppSettings.Parse("{\"OcrAction\":\"Bogus\"}").OcrAction == OcrAction.CopyText && AppSettings.Parse("{\"OcrAction\":7}").OcrAction == OcrAction.CopyText,
@@ -96,7 +97,24 @@ internal static class Release360M2Checks
             && AppSettings.Parse(JsonSerializer.Serialize(new { OcrLanguage = "isl+eng" })).OcrLanguage == "isl+eng",
             "3.6.0 settings: an unknown or repeated OCR language goes back to Automatic; a valid one is kept");
         var cleaned = AppSettings.CleanToolbar(AppSettings.DefaultEditorToolbar.Where(id => id is not "OcrTool"));
-        check(cleaned.IndexOf("CropTool") == cleaned.IndexOf("OcrTool") + 1, "3.6.0 settings: a toolbar saved before 3.6.0 gets OCR just before Crop");
+        check(cleaned.IndexOf("CompareButton") == cleaned.IndexOf("OcrTool") + 1, "3.6.0 settings: a toolbar saved before 3.6.0 gets OCR beside Compare");
+        // Candidate 6: a candidate's toolbar with OCR where candidates 1-5 put it (before Crop) gets it moved beside Compare once;
+        // a toolbar saved by candidate 6 or later, or arranged otherwise, is kept.
+        string[] c5Toolbar = ["OpenButton", "|", "FreehandTool", "|", "OcrTool", "CropTool", "ResizeButton", "|", "PanTool", "NavBarButton", "CompareButton", "|", ">", "PanelButton"];
+        var moved = AppSettings.Parse(JsonSerializer.Serialize(new { EditorToolbar = c5Toolbar })).EditorToolbar;
+        var keptC6 = AppSettings.Parse(JsonSerializer.Serialize(new { EditorToolbar = c5Toolbar, TranslationReview = false })).EditorToolbar;
+        var arranged = AppSettings.Parse(JsonSerializer.Serialize(new { EditorToolbar = new[] { "OcrTool", "OpenButton", "CropTool", "NavBarButton", "CompareButton" } })).EditorToolbar;
+        var movedAt = moved.IndexOf("OcrTool");
+        check(movedAt >= 2 && moved[movedAt + 1] == "CompareButton" && moved[movedAt - 1] == "|" && moved[movedAt - 2] == "NavBarButton" && moved.IndexOf("CropTool") == moved.IndexOf("FreehandTool") + 2
+            && keptC6.IndexOf("CropTool") == keptC6.IndexOf("OcrTool") + 1 && arranged.IndexOf("OcrTool") == 0,
+            $"3.6.0 c6 settings: a candidate's OCR before Crop moves beside Compare once; a newer or rearranged toolbar is kept ({string.Join(",", moved)})");
+        // Candidate 6 (owner): Show Me the Text Before It Is Translated off, also for settings an earlier candidate saved with it on.
+        var reviewOld = AppSettings.Parse("{\"TranslationReviewBeforeSend\":true}");
+        var reviewOn = new AppSettings { TranslationReviewBeforeSend = true }.Copy();
+        var reviewJson = JsonSerializer.Serialize(reviewOn);
+        check(!new AppSettings().TranslationReviewBeforeSend && !reviewOld.TranslationReviewBeforeSend && AppSettings.Parse(reviewJson).TranslationReviewBeforeSend
+            && reviewJson.Contains("\"TranslationReview\":true") && !reviewJson.Contains("TranslationReviewBeforeSend"),
+            "3.6.0 c6 settings: review before sending is off by default, an earlier candidate's saved 'on' is not read, and a choice saved now is kept");
         var copy = new AppSettings { OcrLanguage = "deu", OcrCopyText = false }.Copy();
         var round = AppSettings.Parse(JsonSerializer.Serialize(copy));
         check(round is { OcrLanguage: "deu", OcrCopyText: false }, "3.6.0 settings: the OCR choices are saved and read back");
@@ -211,8 +229,8 @@ internal static class Release360M2Checks
             T E<T>(string name) => (T)editor.FindName(name);
             var preview = E<PreviewSurface>("Preview"); var tool = E<Button>("OcrTool"); var popup = E<Border>("OcrPopup");
             var tools = ((Panel)tool.Parent).Children.OfType<Button>().ToList();
-            check(tool.IsEnabled && tool.IsVisible && (string)tool.ToolTip == "OCR: Capture Text from a Selection" && tools.IndexOf(tool) + 1 == tools.IndexOf(E<Button>("CropTool")),
-                "3.6.0 editor: OCR is on the toolbar before Crop (c5: Translate is one of its choices), with its tooltip");
+            check(tool.IsEnabled && tool.IsVisible && (string)tool.ToolTip == "OCR: Capture Text from a Selection" && tools.IndexOf(tool) + 1 == tools.IndexOf(E<Button>("CompareButton")),
+                "3.6.0 editor: OCR is on the toolbar before Compare (c6; c5: Translate is one of its choices), with its tooltip");
             controller.Settings.OcrLanguage = "eng";
             tool.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
             check(preview.Tool == "Ocr" && preview.OcrArea == null && popup.Visibility != Visibility.Visible, "3.6.0 editor: OCR starts with no selection and no confirmation");

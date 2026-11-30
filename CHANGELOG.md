@@ -15,6 +15,12 @@
 - Candidate 5: **Compare** on a Grab and Translate result shows the untouched original on the left, read only, beside the translation, zooming and scrolling together (toolbar button and View menu, only on such tabs). The original is kept with the tab, and Save Project keeps a checked copy beside the project (`<name>_ORIGINAL.png`); a project with one needs TRT 3.6.0 or later.
 - Candidate 5: **the mouse wheel** now scrolls up and down everywhere, pictures and videos alike; Shift+wheel scrolls sideways and Ctrl+wheel zooms at the pointer (before, the wheel zoomed). The slideshow keeps its own wheel.
 - Candidate 5, at the owner's request: Show Me the Text Before It Is Translated is now **off** by default (tick it in Settings › Translation to check the text before it is sent). Settings saved by an earlier candidate keep their own choice.
+- Candidate 6, at the owner's request: the translation services are called **Google Translate** and **Google Cloud Translation (API Key)** (Help still explains that the free Google address needs no key and may be limited or changed by Google).
+- Candidate 6, at the owner's request: Show Me the Text Before It Is Translated is **off** for everyone once, including settings an earlier candidate saved with it on (it is now saved under a new name); tick it again in Settings › Translation if you want it.
+- Candidate 6, at the owner's request: **Translate Text** is laid out as Copy Text: the same lines, separators such as | kept, and a blank line only between blocks (before, every piece was on its own line).
+- Candidate 6, at the owner's request: **Compare** goes round three views: side by side, then the original above the translation, then the translation alone.
+- Candidate 6, at the owner's request: **OCR and Compare** sit together after Nav Bar on the editor's toolbar. A toolbar saved by an earlier candidate with OCR still just before Crop has it moved there once.
+- Fixed in candidate 6: a screenshot (Ctrl+Print Screen) taken while an OCR or Translate result tab was open went onto that tab; it now opens in a new tab. A picture made with File › New still takes screenshots, as since 0.26.1.
 - Fixed in candidate 5: after an update, TRT could start with default settings. Settings saved beside a copy that ran from a temporary folder are now moved to the right place once (never replacing settings already there), and an unknown value in settings.json no longer throws the whole file away.
 
 ## 3.5.3 (November 2026)

@@ -148,7 +148,7 @@ internal sealed partial class CaptureController
                 foreach (var block in request.Blocks)
                     if (translations.TryGetValue(block.Id, out var back) && TranslationKeep.Unchanged(block.Text, back)) { kept.Add(block.Id); translations.Remove(block.Id); }
 
-            if (asText) return await ShowTranslatedTextAsync(host, units, translations, excluded, kept, provider.Name, source, target);
+            if (asText) return await ShowTranslatedTextAsync(host, outcome.Result, units, translations, excluded, kept, provider.Name, source, target);
             var rebuilt = Reconstruction.Run(bytes, width, height, units, translations, excluded, protect, kept);
             var picture = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, rebuilt.Pixels, width * 4);
             picture.Freeze();
@@ -174,14 +174,51 @@ internal sealed partial class CaptureController
         }
     }
 
-    // Translate Text: the pieces in reading order, a blank line between them; kept pieces as they were, and pieces not
-    // translated marked, never silently dropped. Pieces left out at the review are left out.
-    internal static string PlainText(IReadOnlyList<TextUnit> units, IReadOnlyDictionary<string, string> translations, ISet<string> excluded, ISet<string> kept) =>
-        string.Join("\n\n", units.Where(u => !excluded.Contains(u.Id))
-            .Select(u => kept.Contains(u.Id) ? TranslationRules.Clean(u.Text) : translations.TryGetValue(u.Id, out var t) ? t : "[Not translated] " + TranslationRules.Clean(u.Text)));
-    private async Task<bool> ShowTranslatedTextAsync(MainWindow host, IReadOnlyList<TextUnit> units, IReadOnlyDictionary<string, string> translations, ISet<string> excluded, ISet<string> kept, string provider, string source, string target)
+    // Translate Text: kept pieces as they were, and pieces not translated marked, never silently dropped. Pieces left
+    // out at the review are left out. Candidate 6 (owner, 30 Nov 2026): laid out as Copy Text lays out what it read.
+    internal static string TranslatedText(RecognitionResult read, IReadOnlyList<TextUnit> units, IReadOnlyDictionary<string, string> translations, ISet<string> excluded, ISet<string> kept) =>
+        LaidOutText(read, units, u => excluded.Contains(u.Id) ? null : kept.Contains(u.Id) ? TranslationRules.Clean(u.Text)
+            : translations.TryGetValue(u.Id, out var t) ? t : "[Not translated] " + TranslationRules.Clean(u.Text));
+    // The lines and paragraphs Copy Text gives (OcrDocument.TextOf): each piece's text where the piece begins, and what is
+    // not part of any piece (a separator such as "|") as it was read. A line whose pieces all began on an earlier line
+    // is left out. textOf returns null for a piece to leave out.
+    internal static string LaidOutText(RecognitionResult read, IReadOnlyList<TextUnit> units, Func<TextUnit, string?> textOf)
     {
-        var text = PlainText(units, translations, excluded, kept);
+        static bool Over(Int32Rect a, Int32Rect b)
+        {
+            int x = Math.Max(a.X, b.X), y = Math.Max(a.Y, b.Y), r = Math.Min(a.X + a.Width, b.X + b.Width), d = Math.Min(a.Y + a.Height, b.Y + b.Height);
+            return r > x && d > y && 2L * (r - x) * (d - y) >= Math.Min((long)a.Width * a.Height, (long)b.Width * b.Height);
+        }
+        TextUnit? Owner(Int32Rect box) => units.FirstOrDefault(u => u.Words.Any(w => Over(w, box)));
+        var placed = new HashSet<string>();
+        var text = new System.Text.StringBuilder();
+        foreach (var block in read.Blocks.OrderBy(b => b.ReadingOrder))
+        {
+            var firstLine = true;
+            foreach (var line in block.Lines)
+            {
+                var parts = new List<string>();
+                void Put(TextUnit? unit, string asRead)
+                {
+                    if (unit == null) { if (asRead.Trim().Length > 0) parts.Add(asRead.Trim()); }
+                    else if (placed.Add(unit.Id) && textOf(unit) is { Length: > 0 } t) parts.Add(t);
+                }
+                if (line.Words.Count == 0) Put(Owner(line.Bounds), line.Text);
+                else foreach (var w in line.Words) Put(Owner(w.Bounds), w.Text);
+                if (parts.Count == 0) continue;
+                if (text.Length > 0) text.Append(firstLine || line.StartsParagraph ? "\n\n" : "\n");
+                firstLine = false;
+                text.Append(string.Join(' ', parts));
+            }
+        }
+        // A piece found on no line (not expected) is still never dropped.
+        foreach (var u in units)
+            if (placed.Add(u.Id) && textOf(u) is { Length: > 0 } t) text.Append(text.Length > 0 ? "\n\n" : "").Append(t);
+        return text.ToString();
+    }
+    private async Task<bool> ShowTranslatedTextAsync(MainWindow host, RecognitionResult read, IReadOnlyList<TextUnit> units, IReadOnlyDictionary<string, string> translations, ISet<string> excluded, ISet<string> kept, string provider, string source, string target)
+    {
+        var text = TranslatedText(read, units, translations, excluded, kept);
         var doc = OcrDocument.Build(text, [], VisualTreeHelper.GetDpi(host).PixelsPerDip);
         if (doc == null)
         {

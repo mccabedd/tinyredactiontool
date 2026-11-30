@@ -236,7 +236,7 @@
     <Button x:Name="SlideshowButton" Style="{StaticResource ToolButton}" Content="Slideshow" Click="StartSlideshow" ToolTip="Slideshow (F5)" local:Toolbar.Icon="{StaticResource IconSlideshow}"/>
     <!-- 0.25.0 (David): the navigation bar (the folder's pictures along the bottom). -->
     <Button x:Name="NavBarButton" Style="{StaticResource ToolButton}" Content="Nav Bar" Click="ToggleNavBar" ToolTip="Show or Hide the Navigation Bar" local:Toolbar.Icon="{StaticResource IconNavBar}"/>
-    <Button x:Name="CompareButton" Style="{StaticResource ToolButton}" Content="Compare" Click="ToggleCompare" Visibility="Collapsed" ToolTip="Compare: Original and Translation Side by Side" local:Toolbar.Icon="{StaticResource IconCompare}"/>
+    <Button x:Name="CompareButton" Style="{StaticResource ToolButton}" Content="Compare" Click="ToggleCompare" Visibility="Collapsed" ToolTip="Compare: Original and Translation (Click Again for Original Above, Then Off)" local:Toolbar.Icon="{StaticResource IconCompare}"/>
     <Button x:Name="FileInfoButton" Style="{StaticResource ToolButton}" Content="File Info" Click="ShowFileInfo" ToolTip="File Info (Ctrl+I)" local:Toolbar.Icon="{StaticResource IconFileInfo}"/>
     <Button x:Name="OpenProjectButton" Style="{StaticResource ToolButton}" Content="Open Project" Click="OpenProject" ToolTip="Open a Project" local:Toolbar.Icon="{StaticResource IconOpenProject}" local:Toolbar.Accent="{StaticResource IconOpenProject}" local:Toolbar.AccentBrush="{StaticResource AccentFolder}"/>
     <Button x:Name="SaveProjectButton" Style="{StaticResource ToolButton}" Content="Save Project" Click="SaveProject" IsEnabled="{Binding IsEnabled, ElementName=SaveProjectMenuItem}" ToolTipService.ShowOnDisabled="True" ToolTip="Save the Project (Keeps the Edits Editable)" local:Toolbar.Icon="{StaticResource IconSaveProject}" local:Toolbar.Accent="{StaticResource AccentSave}" local:Toolbar.AccentBrush="{StaticResource AccentBlue}"/>
@@ -298,10 +298,11 @@
    <WrapPanel x:Name="TabHeaders"/>
   </Border>
   <Grid>
+   <Grid.RowDefinitions><RowDefinition x:Name="CompareRow" Height="0"/><RowDefinition Height="*"/></Grid.RowDefinitions>
    <Grid.ColumnDefinitions><ColumnDefinition x:Name="CompareColumn" Width="0"/><ColumnDefinition Width="*"/><ColumnDefinition x:Name="PropertiesColumn" Width="0"/></Grid.ColumnDefinitions>
    <!-- 3.6.0 candidate 5 (owner): Compare, the original of a Grab and Translate result beside it (MainWindow.Compare.cs). -->
-   <local:CompareSurface x:Name="ComparePane" Grid.Column="0" Margin="0,0,3,0" Visibility="Collapsed"/>
-   <Grid Grid.Column="1">
+   <local:CompareSurface x:Name="ComparePane" Grid.Row="1" Grid.Column="0" Margin="0,0,3,0" Visibility="Collapsed"/>
+   <Grid Grid.Row="1" Grid.Column="1">
     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <local:PreviewSurface x:Name="Preview"/>
     <!-- 0.25.0 (David): the navigation bar, at the bottom (MainWindow.NavBar.cs). -->
@@ -492,7 +493,7 @@
      </Border>
     </Canvas>
    </Grid>
-   <Border x:Name="PropertiesPanel" Grid.Column="2" Visibility="Collapsed" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource ChromeLine}" BorderThickness="1,0,0,0" Padding="8,0,8,8">
+   <Border x:Name="PropertiesPanel" Grid.Column="2" Grid.RowSpan="2" Visibility="Collapsed" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource ChromeLine}" BorderThickness="1,0,0,0" Padding="8,0,8,8">
     <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
      <StackPanel.Resources>
       <!-- 3.0.0 (David): layers. The arrows beside each list move the selected item up or down. -->

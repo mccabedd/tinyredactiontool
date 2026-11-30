@@ -22,7 +22,7 @@ internal static class Release360Rc3Checks
         Bold(check);
         check(SettingsWindow.BarButtonLabel("Ocr") == "OCR" && !AppSettings.BarButtonIds.Contains("Translate"), "3.6.0 c5: Settings lists OCR on the bar; Grab and Translate is one of its choices, not a button");
         check(new AppSettings() is { TranslationProvider: ProviderIds.GoogleFree, TranslationNetworkEnabled: true, TranslationReviewBeforeSend: false, TranslationCopyText: true },
-            "3.6.0 c3: a fresh install translates with Google Translate (Free, Unofficial), network on, copy on; c5: review off");
+            "3.6.0 c3: a fresh install translates with Google Translate, network on, copy on; c5: review off");
         SettingsFolder(output, check);
     }
 

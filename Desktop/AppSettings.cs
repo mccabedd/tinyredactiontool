@@ -37,8 +37,9 @@ public sealed class AppSettings
         "TrimToolButton", "AppendToolButton", "|",
         "OpaqueTool", "BlurTool", "PixelateTool", "|",
         "DrawRectangleTool", "DrawOvalTool", "TextTool", "LineTool", "PolylineTool", "FreehandTool", "|", // 3.2.0 (David): Outline, Ellipse, Text, Line, Polyline, Pen.
-        "OcrTool", "CropTool", "ResizeButton", "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "|",
-        "ZoomInButton", "ZoomOutButton", "FitButton", "FitWidthButton", "ActualSizeButton", "FullScreenButton", "PanTool", "SlideshowButton", "NavBarButton", "CompareButton", "|",
+        "CropTool", "ResizeButton", "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "|",
+        "ZoomInButton", "ZoomOutButton", "FitButton", "FitWidthButton", "ActualSizeButton", "FullScreenButton", "PanTool", "SlideshowButton", "NavBarButton", "|",
+        "OcrTool", "CompareButton", "|", // Candidate 6 (owner's screenshot, 30 Nov 2026): OCR and Compare together, after Nav Bar.
         ">", "FileInfoButton", "|", "ToolClearRedactions", "ToolClearAnnotations", "ClearScreenButton", "|", "SettingsButton", "PanelButton",
     ];
     public static readonly string[] DefaultHiddenEditorButtons =
@@ -93,6 +94,20 @@ public sealed class AppSettings
             result.Insert(before == null ? 0 : result.IndexOf(before) + 1, id); seen.Add(id);
         }
         return result;
+    }
+    // Candidate 6 (owner, 30 Nov 2026): OCR moved from before Crop to beside Compare. A toolbar saved by candidates 1-5
+    // with OCR still where they put it (just before Crop) gets it moved once; one the user arranged otherwise is kept.
+    internal static void MoveOcrBesideCompare(List<string> toolbar)
+    {
+        var ocr = toolbar.IndexOf("OcrTool");
+        if (ocr < 0 || ocr + 1 >= toolbar.Count || toolbar[ocr + 1] != "CropTool") return;
+        toolbar.RemoveAt(ocr);
+        var compare = toolbar.IndexOf("CompareButton"); var nav = toolbar.IndexOf("NavBarButton");
+        if (compare >= 0) toolbar.Insert(compare, "OcrTool");
+        else if (nav >= 0) toolbar.Insert(nav + 1, "OcrTool");
+        else toolbar.Insert(ocr, "OcrTool");
+        var at = toolbar.IndexOf("OcrTool");
+        if (at > 0 && toolbar[at - 1] == "NavBarButton") toolbar.Insert(at, ToolbarSeparator);
     }
     // Slideshow (0.23.0): seconds per picture, and starting again after the last.
     public int SlideshowSeconds { get; set; } = 5;
@@ -178,13 +193,15 @@ public sealed class AppSettings
     // Picture), chosen under the selection and remembered, so Enter repeats the last choice.
     [JsonConverter(typeof(LenientEnum<OcrAction>))] public OcrAction OcrAction { get; set; } = OcrAction.CopyText;
     // 3.6.0 (specs/03 M3) Settings › Translation. Online providers need the network switch. Candidate 3 (owner's decision,
-    // 30 Nov 2026, overriding A07 / 06.x): a fresh install uses Google Translate (Free, Unofficial) with the network
+    // 30 Nov 2026, overriding A07 / 06.x): a fresh install uses Google Translate with the network
     // switch on; managed policy still blocks online translation. An unknown provider in settings.json still falls back to
     // Offline. API keys are never here (CredentialStore). Candidate 5 (owner's decision D8, 30 Nov 2026): review before
     // sending starts off; Settings › Translation › Show Me the Text Before It Is Translated turns it on.
     public string TranslationProvider { get; set; } = Translation.ProviderIds.GoogleFree;
     public bool TranslationNetworkEnabled { get; set; } = true;
-    public bool TranslationReviewBeforeSend { get; set; }
+    // Candidate 6 (owner: "should be Off by default"): saved under a new name, so the value candidates 1-5 saved (on, by
+    // their default) is not read and the setting starts off once. No released TRT had it.
+    [JsonPropertyName("TranslationReview")] public bool TranslationReviewBeforeSend { get; set; }
     public bool TranslationCopyText { get; set; } = true;
     // 3.6.0 quality Stage D (owner's choice): numbers, prices, names and text already in the target language are kept
     // as they were, not sent or repainted.
@@ -256,6 +273,8 @@ public sealed class AppSettings
             loaded.SafeProfile = (loaded.SafeProfile ?? RedactionProfile.Safe()).Cleaned(RedactionProfile.Safe());
             loaded.AnnotationProfile = (loaded.AnnotationProfile ?? RedactionProfile.Annotation()).Cleaned(RedactionProfile.Annotation());
             loaded.EditorToolbar = CleanToolbar(loaded.EditorToolbar);
+            bool beforeC6; using (var document = JsonDocument.Parse(json)) beforeC6 = document.RootElement.ValueKind == JsonValueKind.Object && !document.RootElement.TryGetProperty("TranslationReview", out _);
+            if (beforeC6) MoveOcrBesideCompare(loaded.EditorToolbar);
             loaded.EditorHiddenButtons = (loaded.EditorHiddenButtons ?? [.. DefaultHiddenEditorButtons]).Where(EditorButtonIds.Contains).Distinct().ToList();
             if (ParseKey(loaded.PreviousPictureKey) == null) loaded.PreviousPictureKey = DefaultPreviousKey;
             if (ParseKey(loaded.NextPictureKey) == null) loaded.NextPictureKey = DefaultNextKey;

@@ -148,6 +148,9 @@ public partial class MainWindow
 {
     // A picture made with New (until another one is opened): Paste puts pictures onto it.
     private bool newPicture;
+    // Candidate 6 (owner): an OCR or translation result is not a picture the user made with New, so a new screenshot
+    // opens in a tab of its own instead of going onto it.
+    private bool textResult;
     internal bool IsNewPicture => newPicture && Project.Media is { IsVideo: false };
     // Checks answer the New window themselves.
     internal Func<NewPictureWindow, bool>? AnswerNewPicture { get; set; }
@@ -178,7 +181,7 @@ public partial class MainWindow
         CaptureController.WritePng(carried ? NewPictureWindow.Compose(blank, current!) : blank, path);
         var opened = await OpenCaptureAsync(path, ask: !carried, incoming: "new picture");
         if (!opened) { ReleaseCapture(path); return false; }
-        newPicture = true; UpdateCaptureUi();
+        newPicture = true; textResult = false; UpdateCaptureUi();
         if (carried) CarryProvenance(carriedRedaction, carriedEdit);
         Preview.Fit(); ZoomText.Text = Preview.ZoomLabel; Refresh(); UpdateEditingState();
         Status.Text = $"New picture, {chosen.Width} × {chosen.Height}{(carried ? ", with the picture you had on it" : "")}. Screenshots, Paste (Ctrl+V) and File › Add picture go onto it; Save As or Copy when done.";
@@ -274,7 +277,7 @@ public partial class MainWindow
     // replacing it (the capture file is then wiped; its pixels are in the picture). False when it should open as usual.
     internal async Task<bool> AddCaptureOntoNewPictureAsync(string path)
     {
-        if (!IsNewPicture || busy || closing || !PictureExtensions.Contains(Path.GetExtension(path).ToLowerInvariant())) return false;
+        if (!IsNewPicture || textResult || busy || closing || !PictureExtensions.Contains(Path.GetExtension(path).ToLowerInvariant())) return false;
         if (await Task.Run(() => ReadWhole(path)) is not { } shot) return false;
         if (IsLoaded) Activate();
         var added = AddPictures([shot], "added: the screenshot is on your picture") > 0;

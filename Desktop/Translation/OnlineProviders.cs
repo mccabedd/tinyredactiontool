@@ -13,8 +13,8 @@ internal static class ProviderIds
     public static string Name(string id) => id switch
     {
         Offline => "Offline (On This PC)",
-        GoogleFree => "Google Translate (Free, Unofficial)",
-        GoogleCloud => "Google Cloud Translation (Your Key)",
+        GoogleFree => "Google Translate", // Candidate 6 (owner): no "(Free, Unofficial)".
+        GoogleCloud => "Google Cloud Translation (API Key)",
         LibreTranslate => "LibreTranslate Server",
         OpenAi => "OpenAI-Compatible Server",
         _ => id,
