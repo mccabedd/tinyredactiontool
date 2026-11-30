@@ -1,8 +1,18 @@
-# TinyRedactionTool 3.5
+# TinyRedactionTool 3.6
 
-A lightweight Windows tool for redacting and editing sensitive areas in videos and images using black box, blur or pixelation. It supports multiple selection shapes, frame-range redactions, broad media input support and a standalone single-EXE build with an embedded custom FFmpeg.
+A lightweight Windows tool for redacting and editing sensitive areas in videos and images using black box, blur or pixelation. It supports multiple selection shapes, frame-range redactions, broad media input support, OCR and translation, and a standalone single-EXE build with an embedded custom FFmpeg.
 
-Everything happens on your computer: no telemetry and no uploads. TRT goes online only when you click Check for Updates in the About box (GitHub only, and the download is checked before it is used).
+## Privacy and network use
+
+Redacting, editing, capturing, saving and OCR (reading text) all happen on your computer. TRT has no telemetry, never uploads your pictures, videos or files, and doesn't keep a list of the files you open.
+
+TRT connects to the internet only for these:
+
+- **Online translation (on by default for new users).** From 3.6.0, OCR starts on **Translate Text**, and translation starts with **Google Translate** and *Allow Translation Services on the Internet* ticked. The text OCR reads is sent to Google when you confirm a translation, without a preview unless you tick *Show Me the Text Before It Is Translated*. Only the text is sent, never the picture, and text under or beside a redaction is never sent. To keep everything on your computer, choose **Copy Text** under the OCR selection, untick *Allow Translation Services on the Internet*, or choose *Offline (On This PC)* in *Settings › Translation*. Other services (Google Cloud Translation, LibreTranslate, an OpenAI-compatible server) are used only if you choose them.
+- **Translation models**, downloaded from Hugging Face only when you install one in *Settings › Components*.
+- **Check for Updates** in the About box (GitHub only; the download is checked before it is used).
+
+Organisations can turn off translation, online translation, OCR and model downloads with a managed policy.
 
 ![The TRT editor with a photo of three people in a car: one face is pixelated, one person's eyes are covered by a black box, and one face is blurred, each labelled in red](docs/help/images/editor1.png)
 
@@ -10,10 +20,10 @@ Everything happens on your computer: no telemetry and no uploads. TRT goes onlin
 
 ## Download
 
-Get **TinyRedactionTool-3.5.3.exe** from the [latest release](https://github.com/mccabedd/tinyredactiontool/releases/latest) and run it. It needs no installing.
+Get **TinyRedactionTool-3.6.0.exe** from the [latest release](https://github.com/mccabedd/tinyredactiontool/releases/latest) and run it. It needs no installing.
 
-- TRT 3.5 needs Microsoft's free **[.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)** (Windows x64). If it is missing, Windows says so when TRT starts and offers to open the download page.
-- The file is not signed, so Windows SmartScreen may warn the first time. Check the download against `SHA256SUMS-v3.5.3.txt` in the release.
+- TRT 3.6 needs Microsoft's free **[.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)** (Windows x64). If it is missing, Windows says so when TRT starts and offers to open the download page.
+- The file is not signed, so Windows SmartScreen may warn the first time. Check the download against `SHA256SUMS-v3.6.0.txt` in the release.
 - TRT v2.5.1 (the previous, self-contained version) is still available from its own release, and its source is in [history/v2.5.1](history/v2.5.1).
 
 ## What it does
@@ -27,6 +37,7 @@ Get **TinyRedactionTool-3.5.3.exe** from the [latest release](https://github.com
 - **Crop, resize, rotate and flip**; zoom, full screen, slideshow, folder navigation bar; animated GIFs play and export animated.
 - **Save As** PNG, JPG, GIF and WebP pictures and MP4, MOV, M4V, AVI, MKV and WebM videos. Every file is checked after writing (streams, frames, timing and the redacted pixels) before it is kept. Hidden details such as GPS position are not copied. Suggested names say what the file holds (for example `20261123_140506_REDACTED.png`).
 - **Save** (Ctrl+S) saves to the same file again: the one you opened or last saved with Save As. Saving over the opened file asks the first time. **Save Project** keeps the work editable, with a copy of a screenshot beside it.
+- **OCR and translation:** read the text in part of the screen, a picture or a paused video; copy it, translate it as text, or translate the picture itself with the translation written in place of the old text (see Privacy and network use above).
 - **Privacy:** screenshots and working copies live in a private temporary folder and are overwritten and deleted when closed, on quit, or on demand with *File › Remove History*.
 - Light and Dark themes, a configurable toolbar and capture bar, keyboard shortcuts and a full **Help manual** (Help › Help, or F1).
 
@@ -40,7 +51,7 @@ Windows x64 and Windows PowerShell 5.1 are needed. Nothing is installed machine-
 
 1. `Bootstrap-Dev.ps1` downloads only the pinned .NET SDK and packages and checks their hashes.
 2. Put the approved FFmpeg and FFprobe binaries (hashes in [THIRD-PARTY.md](THIRD-PARTY.md)) in `tools/`.
-3. `Build-Dev.ps1` builds offline and runs the 1,598 checks.
+3. `Build-Dev.ps1` builds offline and runs the checks (2,418 for 3.6.0).
 4. `Package-Standalone.ps1` makes the single `.exe` in `standalone/<version>/`.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together.
