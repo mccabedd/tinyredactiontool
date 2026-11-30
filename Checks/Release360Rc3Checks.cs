@@ -20,9 +20,31 @@ internal static class Release360Rc3Checks
         Accents(check);
         Room(check);
         Bold(check);
-        check(SettingsWindow.BarButtonLabel("Translate") == "Grab and Translate", "3.6.0 c3: Settings lists the bar's Translate button as Grab and Translate");
-        check(new AppSettings() is { TranslationProvider: ProviderIds.GoogleFree, TranslationNetworkEnabled: true, TranslationReviewBeforeSend: true, TranslationCopyText: true },
-            "3.6.0 c3: a fresh install translates with Google Translate (Free, Unofficial), network on, review and copy on");
+        check(SettingsWindow.BarButtonLabel("Ocr") == "OCR" && !AppSettings.BarButtonIds.Contains("Translate"), "3.6.0 c5: Settings lists OCR on the bar; Grab and Translate is one of its choices, not a button");
+        check(new AppSettings() is { TranslationProvider: ProviderIds.GoogleFree, TranslationNetworkEnabled: true, TranslationReviewBeforeSend: false, TranslationCopyText: true },
+            "3.6.0 c3: a fresh install translates with Google Translate (Free, Unofficial), network on, copy on; c5: review off");
+        SettingsFolder(output, check);
+    }
+
+    // Candidate 5 (David: an update lost every setting): settings live beside the .exe, and a candidate's are moved there.
+    private static void SettingsFolder(string output, Action<bool, string> check)
+    {
+        check(AppSettings.FolderOf(@"D:\Tools\TinyRedactionTool.exe") == @"D:\Tools" && AppSettings.FolderOf(@"C:\Program Files\dotnet\dotnet.exe") == null && AppSettings.FolderOf(null) == null,
+            "3.6.0 c5 settings: they live in the running .exe's folder (not the folder it unpacks to), unless run through dotnet.exe");
+        var root = System.IO.Path.Combine(output, "c5-settings"); if (System.IO.Directory.Exists(root)) System.IO.Directory.Delete(root, true);
+        var temp = System.IO.Path.Combine(root, "temp"); var program = System.IO.Path.Combine(root, "program");
+        var older = System.IO.Path.Combine(temp, "TinyRedactionTool", "AAA"); var newer = System.IO.Path.Combine(temp, "TinyRedactionTool", "BBB");
+        System.IO.Directory.CreateDirectory(older); System.IO.Directory.CreateDirectory(newer); System.IO.Directory.CreateDirectory(program);
+        System.IO.File.WriteAllText(System.IO.Path.Combine(older, "settings.json"), "old");
+        System.IO.File.WriteAllText(System.IO.Path.Combine(newer, "settings.json"), "new");
+        System.IO.File.SetLastWriteTimeUtc(System.IO.Path.Combine(older, "settings.json"), DateTime.UtcNow.AddDays(-2));
+        var moved = AppSettings.MoveOutOfTemporary(program, temp);
+        check(moved.Count == 1 && System.IO.File.ReadAllText(System.IO.Path.Combine(program, "settings.json")) == "new",
+            "3.6.0 c5 settings: a candidate's newest settings are moved beside the .exe once");
+        System.IO.File.WriteAllText(System.IO.Path.Combine(program, "settings.json"), "mine");
+        check(AppSettings.MoveOutOfTemporary(program, temp).Count == 0 && System.IO.File.ReadAllText(System.IO.Path.Combine(program, "settings.json")) == "mine"
+            && AppSettings.MoveOutOfTemporary(System.IO.Path.Combine(temp, "TinyRedactionTool", "BBB"), temp).Count == 0,
+            "3.6.0 c5 settings: settings already beside the .exe are never replaced, and nothing moves into a temporary folder");
     }
 
     // ---- Drawing ---------------------------------------------------------------------------------------------------

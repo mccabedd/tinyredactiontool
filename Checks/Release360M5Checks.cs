@@ -47,7 +47,9 @@ internal static class Release360M5Checks
     private static bool Read(CaptureController controller, MainWindow editor, string toolName, BitmapSource picture)
     {
         var preview = (PreviewSurface)editor.FindName("Preview");
-        ((Button)editor.FindName(toolName)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+        // Candidate 5: one OCR tool; Translate Picture is one of its choices.
+        ((Button)editor.FindName("OcrTool")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+        editor.OcrAction = toolName == "TranslateTool" ? OcrAction.TranslatePicture : OcrAction.CopyText;
         Wait(() => { preview.ChooseOcrArea(new MediaRect(0, 0, picture.PixelWidth, picture.PixelHeight)); return Task.CompletedTask; });
         Until(() => editor.OcrSnapshotPixels != null); Pump();
         var tabs = controller.Tabs.Count; var ok = false;
@@ -99,6 +101,7 @@ internal static class Release360M5Checks
         try
         {
             controller.Start(); controller.Bar!.Left = -20000;
+            controller.Settings.TranslationReviewBeforeSend = true; // Candidate 5: off by default; these checks look at the review.
             controller.SetOutput(CaptureOutput.Editor);
             Wait(() => controller.DeliverAsync(picture));
             var editor = controller.Editor!;
@@ -174,6 +177,7 @@ internal static class Release360M5Checks
         try
         {
             controller.Start(); controller.Bar!.Left = -20000;
+            controller.Settings.TranslationReviewBeforeSend = true; // Candidate 5: off by default; these checks look at the review.
             controller.SetOutput(CaptureOutput.Editor);
             Wait(() => controller.DeliverAsync(picture));
             var editor = controller.Editor!;

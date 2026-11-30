@@ -235,7 +235,7 @@ public partial class MainWindow
         if (path == null) { Status.Text = "Save Project cancelled. No project file was written."; return false; }
         path = Path.GetFullPath(path);
         if (!path.EndsWith(SaveNaming.ProjectExtension, StringComparison.OrdinalIgnoreCase)) path = Path.ChangeExtension(path, null) + SaveNaming.ProjectExtension;
-        var saved = false; string? backing = null;
+        var saved = false; string? backing = null, originalBacking = null;
         await RunWork(async token =>
         {
             if (!CheckPath(path, true)) return;
@@ -250,10 +250,20 @@ public partial class MainWindow
                 if (!await ProjectStore.MatchesAsync(media with { Path = backing }, backing, token)) throw new IOException("The copy of the media beside the project could not be checked. The project was not saved.");
                 copy.Media = media with { Path = backing };
             }
+            // Candidate 5: the original a Grab and Translate result was made from (Compare) is kept beside it the same way.
+            if (Project.TranslationOriginal is { } original && captures?.Store.Owns(original.Path) == true && File.Exists(original.Path))
+            {
+                originalBacking = await BackingPathAsync(path, original, token, "_ORIGINAL");
+                if (!File.Exists(originalBacking)) await CopyVerifiedAsync(original.Path, originalBacking, original.Sha256, token);
+                if (!await ProjectStore.MatchesAsync(original with { Path = originalBacking }, originalBacking, token)) throw new IOException("The copy of the original picture beside the project could not be checked. The project was not saved.");
+                copy.TranslationOriginal = original with { Path = originalBacking };
+            }
+            else if (Project.TranslationOriginal is { } gone && captures?.Store.Owns(gone.Path) == true) copy.TranslationOriginal = null; // Wiped: nothing to point at.
             await ProjectStore.SaveAsync(path, copy, token);
             ProjectStore.Deserialize(await File.ReadAllTextAsync(path, token)); // Reads back before reporting success.
             projectPath = path; savedSnapshot = ProjectStore.Serialize(Project); saved = true;
             if (backing != null) captures!.Store.MarkKept(media.Path);
+            if (originalBacking != null) captures!.Store.MarkKept(Project.TranslationOriginal!.Path);
         }, "Saving cancelled. No project file was written.", "Saving Project");
         if (!saved) return false;
         captures?.RefreshTabs(); // 3.5.0: the tab is named after the project.
@@ -263,10 +273,10 @@ public partial class MainWindow
         return true;
     }
     // Beside the project: <project name>_MEDIA.<ext>; an existing file with other content is never replaced (_2, _3...).
-    private static async Task<string> BackingPathAsync(string projectPath, MediaReference media, CancellationToken token)
+    private static async Task<string> BackingPathAsync(string projectPath, MediaReference media, CancellationToken token, string suffix = "_MEDIA")
     {
         var folder = Path.GetDirectoryName(projectPath)!;
-        var stem = Path.GetFileName(projectPath)[..^SaveNaming.ProjectExtension.Length] + "_MEDIA";
+        var stem = Path.GetFileName(projectPath)[..^SaveNaming.ProjectExtension.Length] + suffix;
         var extension = Path.GetExtension(media.Path);
         for (var i = 1; ; i++)
         {

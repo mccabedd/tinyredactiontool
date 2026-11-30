@@ -337,6 +337,7 @@
   <Geometry x:Key="IconFileInfo">M5,2 L12,2 L16,6 L16,18 L5,18 Z M12,2 L12,6 L16,6 M10.5,9.5 L10.5,15 M9,15 L12,15 M9.5,9.5 L10.5,9.5 M10.5,6.8 L10.5,7.3</Geometry>
   <Geometry x:Key="IconOpenProject">M2,5.5 L7.5,5.5 L9,7 L17,7 L17,16 L2,16 Z M6,10.5 L13,10.5 M6,13 L11,13</Geometry>
   <Geometry x:Key="IconSaveMediaAs">M2,3 L11,3 L13,5 L13,17 L2,17 Z M5,3 L5,7 L10,7 L10,3 M17,7 L17,15 M14.5,12.5 L17,15 L19.5,12.5</Geometry>
+  <Geometry x:Key="IconCompare">M2,4 L18,4 L18,16 L2,16 Z M10,2.5 L10,17.5 M4,7 L8,7 M4,10 L8,10 M4,13 L7,13 M12,7 L16,7 M12,10 L16,10 M12,13 L15,13</Geometry>
   <Geometry x:Key="IconFitWidth">M2,4 L2,16 M18,4 L18,16 M4.5,10 L15.5,10 M7.5,7 L4.5,10 L7.5,13 M12.5,7 L15.5,10 L12.5,13</Geometry>
   <Geometry x:Key="IconSettings">M3,5 L17,5 M3,10 L17,10 M3,15 L17,15 M7,3 L7,7 M13,8 L13,12 M9,13 L9,17</Geometry>
   <Geometry x:Key="IconDelete">M3.5,5 L16.5,5 M8,5 L8,2.5 L12,2.5 L12,5 M5.5,5 L6.5,17.5 L13.5,17.5 L14.5,5 M8.5,8 L8.8,14.5 M11.5,8 L11.2,14.5</Geometry>
@@ -359,7 +360,8 @@
   <!-- 3.6.0: OCR, a T in selection corners. -->
   <!-- 3.6.0 (M4): Grab & Translate: a character and a letter A. -->
   <Geometry x:Key="IconTranslate">M2,4 L10,4 M6,2 L6,4 M3,4 C4,7.5 6.5,10 10,11 M9,4 C8,7.5 5.5,10 2,11 M10.5,18 L14.25,8.5 L18,18 M11.9,14.6 L16.6,14.6</Geometry>
-  <Geometry x:Key="IconOcr">M2,6 L2,2 L6,2 M14,2 L18,2 L18,6 M18,14 L18,18 L14,18 M6,18 L2,18 L2,14 M6,6.5 L14,6.5 M10,6.5 L10,14.5</Geometry>
+  <!-- 3.6.0 candidate 5 (owner): OCR's broken square holds the translate sign instead of a T. -->
+  <Geometry x:Key="IconOcr">M2,6 L2,2 L6,2 M14,2 L18,2 L18,6 M18,14 L18,18 L14,18 M6,18 L2,18 L2,14 M5.2,6.4 L10,6.4 M7.6,5.2 L7.6,6.4 M5.8,6.4 C6.4,8.5 7.9,10 10,10.6 M9.4,6.4 C8.8,8.5 7.3,10 5.2,10.6 M10.3,14.8 L12.55,9.1 L14.8,14.8 M11.14,12.76 L13.96,12.76</Geometry>
 
   <Geometry x:Key="AccentCrop">M5,5 L15,5 L15,15 L5,15 Z</Geometry>
   <Geometry x:Key="IconZoomIn">M2.5,8.5 A6,6 0 1 1 14.5,8.5 A6,6 0 1 1 2.5,8.5 Z M13,13 L18,18 M6,8.5 L11,8.5 M8.5,6 L8.5,11</Geometry>

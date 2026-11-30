@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using TinyRedaction.Core;
 using TinyRedaction.Desktop.Ocr;
+using TinyRedaction.Desktop.Translation;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 
@@ -35,12 +36,16 @@ internal sealed partial class CaptureController
 
     // The capture bar's OCR: the screen is frozen first, an area chosen and confirmed on it, and only those frozen
     // pixels are read; TRT's own windows are hidden and the selection screen itself is never in them.
-    internal Task CaptureOcrAsync() => CaptureTextAsync(false);
+    // Candidate 5 (owner, 30 Nov 2026): one OCR button; under the selection the user chooses Copy Text, Translate Text or
+    // Translate Picture (Grab & Translate), and the choice is remembered.
+    internal Task CaptureOcrAsync() => CaptureTextAsync(null);
     // 3.6.0 (specs/03 M4): Grab & Translate starts the same way; only what happens to the frozen pixels differs.
-    private async Task CaptureTextAsync(bool translate)
+    private async Task CaptureTextAsync(OcrAction? start)
     {
         if (busy || quitting || disposed) return;
-        if (!OcrAllowed() || translate && !TranslationAllowed()) return;
+        if (!OcrAllowed() || start is OcrAction.TranslateText or OcrAction.TranslatePicture && !TranslationAllowed()) return;
+        var offers = TranslationAuthorization.Allowed(policy);
+        var action = offers ? start ?? Settings.OcrAction : OcrAction.CopyText;
         if (recorder != null) { Notify("Stop recording first."); return; }
         if (editor is { CanTakeCapture: false }) { Notify("The editor is busy. Try again in a moment."); return; }
         busy = true; bar?.SetBusy(true);
@@ -49,34 +54,38 @@ internal sealed partial class CaptureController
         try
         {
             await Task.Delay(hidden.Count > 0 ? 250 : 40);
-            var (picture, chosen) = TakeOcrPicture(translate);
-            using (picture) if (picture != null) { pixels = ScreenCapture.ToBitmapSource(picture); language = chosen; }
+            var (picture, chosen, did) = TakeOcrPicture(action, offers);
+            using (picture) if (picture != null) { pixels = ScreenCapture.ToBitmapSource(picture); language = chosen; action = did; }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { RestoreOwnWindows(hidden); hidden = []; Report("OCR", ex.Message); }
         finally { RestoreOwnWindows(hidden); }
         try
         {
             if (pixels == null) return;
-            if (language != Settings.OcrLanguage) { Settings.OcrLanguage = language; Settings.Save(); }
+            var translate = action != OcrAction.CopyText;
+            if (translate && !TranslationAllowed()) return;
+            if (language != Settings.OcrLanguage || action != Settings.OcrAction) { Settings.OcrLanguage = language; Settings.OcrAction = action; Settings.Save(); }
             var host = OpenEditor();
             if (host.IsBusy) { Report(translate ? "Translate" : "OCR", "The editor is busy, so the text was not read. Try again in a moment."); return; }
-            if (translate) await TranslateTextAsync(host, pixels, null, language, Settings.TranslationTarget);
+            if (translate) await TranslateTextAsync(host, pixels, null, language, Settings.TranslationTarget, action == OcrAction.TranslateText);
             else await ReadTextAsync(host, pixels, language);
         }
         finally { busy = false; bar?.SetBusy(false); }
     }
-    private (Drawing.Bitmap? Picture, string Language) TakeOcrPicture(bool translate)
+    private (Drawing.Bitmap? Picture, string Language, OcrAction Action) TakeOcrPicture(OcrAction action, bool offers)
     {
+        var translate = action == OcrAction.TranslatePicture && offers;
         using var dpi = new ScreenCapture.DpiScope();
         var screen = ScreenCapture.VirtualScreen;
         using var desktop = ScreenCapture.Grab(screen, false);
         using var overlay = new CaptureOverlay(desktop, screen, SelectionKind.Rectangle, null,
-            translate ? "Translate: drag round the text to translate. Esc or right-click cancels." : "OCR: drag round the text to read. Esc or right-click cancels.")
-        { OcrLanguages = OcrLanguages.Choices(OcrRootOverride), OcrLanguage = Settings.OcrLanguage };
+            translate ? "Translate: drag round the text to translate. Esc or right-click cancels." : "OCR: drag round the text. Esc or right-click cancels.")
+        { OcrLanguages = OcrLanguages.Choices(OcrRootOverride), OcrLanguage = Settings.OcrLanguage, OffersTranslation = offers, Action = offers ? action : OcrAction.CopyText };
         var answered = AnswerOcrOverlay != null ? AnswerOcrOverlay(overlay) : overlay.ShowDialog() == Forms.DialogResult.OK;
-        if (!answered || overlay.SelectedRegion.Width < 2 || overlay.SelectedRegion.Height < 2) return (null, overlay.OcrLanguage);
+        var did = offers ? overlay.Action : OcrAction.CopyText;
+        if (!answered || overlay.SelectedRegion.Width < 2 || overlay.SelectedRegion.Height < 2) return (null, overlay.OcrLanguage, did);
         var area = overlay.SelectedRegion; area.Offset(-screen.X, -screen.Y);
-        return (ScreenCapture.Crop(desktop, area), overlay.OcrLanguage);
+        return (ScreenCapture.Crop(desktop, area), overlay.OcrLanguage, did);
     }
 
     // Reads frozen pixels in the given tab's progress window (Cancel stops waiting at once), then shows the result.
@@ -101,17 +110,7 @@ internal sealed partial class CaptureController
             Report("OCR", $"The text read is too long to lay out on one picture (at most {NewPictureWindow.MaxSide:N0} pixels tall), so nothing was copied and no tab was opened. Select a smaller part and read it in pieces.");
             return false;
         }
-        var path = store.NewFile("CAPTURE", ".png", new MediaOrigin(MediaOriginKind.NewImage, DateTime.Now));
-        MainWindow? shown = null;
-        try
-        {
-            WritePng(NewPictureWindow.Blank(doc.Width, doc.Height, Colors.White), path);
-            async Task<bool> Open(MainWindow tab) { if (!await tab.OpenCaptureAsync(path, false, "OCR text")) return false; shown = tab; return true; }
-            if (from.IsEmptyTab) await Open(from); else await OpenInNewTabAsync(from, Open);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Report("OCR", "The text was read but its tab couldn't be made: " + ex.Message); }
-        if (shown == null) { try { store.Wipe(path); } catch (IOException) { } return false; }
-        shown.ShowOcrText(doc);
+        if (await OpenTextTabAsync(from, doc, "OCR text", "OCR", "The text was read") is not { } shown) return false;
         LastOcrText = doc.Text;
         var copied = OcrAuthorization.CopiesText(policy, Settings) ? CopyText(doc.Text) : (bool?)null;
         var said = $"Read {doc.Text.Length:N0} characters ({OcrLanguages.DisplayName(outcome.Languages)})";
@@ -121,6 +120,22 @@ internal sealed partial class CaptureController
         if (outcome.Note != null) said += " " + outcome.Note;
         shown.Status.Text = said;
         return true;
+    }
+    // A new tab holding the text on white, editable (OCR, and candidate 5's Translate Text); null if it couldn't be made.
+    internal async Task<MainWindow?> OpenTextTabAsync(MainWindow from, OcrDocument doc, string name, string title, string what)
+    {
+        var path = store.NewFile("CAPTURE", ".png", new MediaOrigin(MediaOriginKind.NewImage, DateTime.Now));
+        MainWindow? shown = null;
+        try
+        {
+            WritePng(NewPictureWindow.Blank(doc.Width, doc.Height, Colors.White), path);
+            async Task<bool> Open(MainWindow tab) { if (!await tab.OpenCaptureAsync(path, false, name)) return false; shown = tab; return true; }
+            if (from.IsEmptyTab) await Open(from); else await OpenInNewTabAsync(from, Open);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Report(title, what + " but its tab couldn't be made: " + ex.Message); }
+        if (shown == null) { try { store.Wipe(path); } catch (IOException) { } return null; }
+        shown.ShowOcrText(doc);
+        return shown;
     }
     // Plain Unicode text, with Windows line ends; retried while another program holds the clipboard, as for pictures.
     internal static bool CopyText(string text)

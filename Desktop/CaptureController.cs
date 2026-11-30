@@ -868,7 +868,7 @@ internal sealed partial class CaptureController : IDisposable
     {
         if (busy || recorder != null || AllEditors.Any(e => !e.CanTakeCapture)) return "Finish the current work first, then try again.";
         foreach (var open in AllEditors) open.ForgetUndoHistory();
-        var shown = AllEditors.Select(e => e.ShownMediaPath).Where(p => p != null).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var shown = AllEditors.SelectMany(e => new[] { e.ShownMediaPath, e.ShownOriginalPath }).Where(p => p != null).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var wiped = 0; var failed = 0;
         foreach (var file in store.Files.ToList())
         {

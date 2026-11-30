@@ -58,6 +58,7 @@ internal static class Release360Rc2Checks
         {
             controller.Start();
             controller.Bar!.Left = -20000;
+            controller.Settings.TranslationReviewBeforeSend = true; // Candidate 5: off by default; these checks look at the review.
             controller.SetOutput(CaptureOutput.Editor);
             var icelandic = Picture(["Ég vil finna konur á aldrinum 18 til 40", "Síðasta mánuð og vill eiga stefnumót", "Hæð Þyngd Hár Myndir Notandanafn"]);
             Wait(() => controller.DeliverAsync(icelandic));

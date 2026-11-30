@@ -46,10 +46,28 @@ internal sealed partial class CaptureController
         Report("Translate", TranslationAuthorization.Blocked);
         return false;
     }
-    internal Task CaptureTranslateAsync() => CaptureTextAsync(true);
+    // OCR with Translate Picture chosen to start with (checks, and the way Grab & Translate began).
+    internal Task CaptureTranslateAsync() => CaptureTextAsync(OcrAction.TranslatePicture);
 
     /// <param name="protect">Redaction coverage in the pixels (one flag each), or null: never repainted, nor beside it.</param>
-    internal async Task<bool> TranslateTextAsync(MainWindow host, BitmapSource pixels, bool[]? protect, string language, string target)
+    /// <param name="asText">Candidate 5's Translate Text: the translation opens as text in a new tab, like OCR's, and the
+    /// picture is not rebuilt.</param>
+    // Candidate 5 (Compare): the untouched selection, beside the translation in TRT's temporary folder (wiped with the tab).
+    // If it can't be written the translation still opens, without Compare.
+    private async Task KeepOriginalAsync(MainWindow tab, BitmapSource pixels)
+    {
+        string? kept = null;
+        try
+        {
+            kept = store.NewFile("CAPTURE", ".png", new MediaOrigin(MediaOriginKind.NewImage, DateTime.Now));
+            WritePng(pixels, kept);
+            var sha = await ProjectStore.HashAsync(kept);
+            tab.KeepTranslationOriginal(new MediaReference(kept, new FileInfo(kept).Length, sha, pixels.PixelWidth, pixels.PixelHeight, 0, false));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { if (kept != null) try { store.Wipe(kept); } catch (IOException) { } }
+    }
+    internal async Task<bool> TranslateTextAsync(MainWindow host, BitmapSource pixels, bool[]? protect, string language, string target, bool asText = false)
     {
         LastTranslationText = null; LastReconstruction = null;
         if (!OcrAllowed() || !TranslationAllowed()) return false;
@@ -130,6 +148,7 @@ internal sealed partial class CaptureController
                 foreach (var block in request.Blocks)
                     if (translations.TryGetValue(block.Id, out var back) && TranslationKeep.Unchanged(block.Text, back)) { kept.Add(block.Id); translations.Remove(block.Id); }
 
+            if (asText) return await ShowTranslatedTextAsync(host, units, translations, excluded, kept, provider.Name, source, target);
             var rebuilt = Reconstruction.Run(bytes, width, height, units, translations, excluded, protect, kept);
             var picture = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, rebuilt.Pixels, width * 4);
             picture.Freeze();
@@ -144,6 +163,7 @@ internal sealed partial class CaptureController
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Report("Translate", "The text was translated but its tab couldn't be made: " + ex.Message); }
             if (shown == null) { try { store.Wipe(path); } catch (IOException) { } return false; }
+            await KeepOriginalAsync(shown, pixels);
             shown.ShowTranslation(rebuilt);
             LastReconstruction = rebuilt;
             var text = PlainText(rebuilt);
@@ -152,6 +172,32 @@ internal sealed partial class CaptureController
             shown.Status.Text = Summary(rebuilt, provider.Name, source, target, copied);
             return true;
         }
+    }
+
+    // Translate Text: the pieces in reading order, a blank line between them; kept pieces as they were, and pieces not
+    // translated marked, never silently dropped. Pieces left out at the review are left out.
+    internal static string PlainText(IReadOnlyList<TextUnit> units, IReadOnlyDictionary<string, string> translations, ISet<string> excluded, ISet<string> kept) =>
+        string.Join("\n\n", units.Where(u => !excluded.Contains(u.Id))
+            .Select(u => kept.Contains(u.Id) ? TranslationRules.Clean(u.Text) : translations.TryGetValue(u.Id, out var t) ? t : "[Not translated] " + TranslationRules.Clean(u.Text)));
+    private async Task<bool> ShowTranslatedTextAsync(MainWindow host, IReadOnlyList<TextUnit> units, IReadOnlyDictionary<string, string> translations, ISet<string> excluded, ISet<string> kept, string provider, string source, string target)
+    {
+        var text = PlainText(units, translations, excluded, kept);
+        var doc = OcrDocument.Build(text, [], VisualTreeHelper.GetDpi(host).PixelsPerDip);
+        if (doc == null)
+        {
+            Report("Translate", $"The translation is too long to lay out on one picture (at most {NewPictureWindow.MaxSide:N0} pixels tall), so nothing was copied and no tab was opened. Select a smaller part and translate it in pieces.");
+            return false;
+        }
+        if (await OpenTextTabAsync(host, doc, "Translation text", "Translate", "The text was translated") is not { } shown) return false;
+        LastTranslationText = doc.Text;
+        var copied = TranslationAuthorization.CopiesText(policy, Settings) ? CopyText(doc.Text) : (bool?)null;
+        var all = units.Count(u => !excluded.Contains(u.Id) && !kept.Contains(u.Id));
+        var said = $"Translated {units.Count(u => translations.ContainsKey(u.Id))} of {TranslationText.Plural(all, "piece")} of text into {TranslationLanguages.Name(target)}"
+            + (source == TranslationLanguages.Automatic ? "" : $" from {TranslationLanguages.Name(source)}") + $" with {provider}.";
+        if (kept.Count > 0) said += $" {TranslationText.Plural(kept.Count, "piece")} (numbers, prices or names) {(kept.Count == 1 ? "was" : "were")} kept as {(kept.Count == 1 ? "it was" : "they were")}.";
+        said += copied switch { true => " The translation is on the clipboard.", false => " " + ClipboardBusy, null => "" };
+        shown.Status.Text = said;
+        return true;
     }
 
     /// <summary>The translation as plain text in reading order; pieces left untranslated are marked, never silently dropped.</summary>

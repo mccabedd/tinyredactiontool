@@ -128,11 +128,33 @@ public sealed partial class PreviewSurface : FrameworkElement
         pan = new(0, Math.Max(0, (v.Height * scale - ActualHeight) / 2)); // The top of the picture at the top.
         ViewportChanged?.Invoke(); InvalidateVisual();
     }
-    // Scrolls a picture taller than the view, keeping it on screen.
-    private void ScrollBy(double pixels)
+    // Scrolls a picture larger than the view (down/up, or sideways), keeping it on screen. A picture already pushed
+    // beyond the edge (zoomed at the pointer) is only drawn back, never further out.
+    private void ScrollBy(double pixels, bool sideways = false)
     {
-        var overflow = Math.Max(0, (View.Height * scale - ActualHeight) / 2);
-        pan = new(pan.X, Math.Clamp(pan.Y + pixels, -overflow, overflow));
+        if (Project.Media == null) return;
+        var overflow = Math.Max(0, sideways ? (View.Width * scale - ActualWidth) / 2 : (View.Height * scale - ActualHeight) / 2);
+        var now = sideways ? pan.X : pan.Y;
+        var limit = Math.Max(overflow, Math.Abs(now));
+        var next = Math.Clamp(now + pixels, -limit, limit);
+        if (Math.Abs(now) > overflow && Math.Abs(next) > Math.Abs(now)) next = now;
+        if (next == now) return;
+        fit = false;
+        pan = sideways ? new(next, pan.Y) : new(pan.X, next);
+        ViewportChanged?.Invoke(); InvalidateVisual();
+    }
+    // 3.6.0 candidate 5 (owner, 30 Nov 2026): one wheel everywhere, pictures and video alike. The wheel scrolls up and
+    // down, Shift+wheel scrolls sideways, Ctrl+wheel zooms at the pointer. (The slideshow keeps its own wheel.)
+    internal void Wheel(int delta, ModifierKeys keys, Point pointer)
+    {
+        if (keys.HasFlag(ModifierKeys.Control)) Zoom(delta > 0 ? 1.15 : 1 / 1.15, pointer);
+        else ScrollBy(delta, keys.HasFlag(ModifierKeys.Shift)); // A wheel notch moves 120 pixels.
+    }
+    // Moves the picture by a screen offset (Compare: dragging the original pans both sides).
+    internal void PanBy(Vector by)
+    {
+        if (Project.Media == null) return;
+        fit = false; fitWidth = false; pan += by;
         ViewportChanged?.Invoke(); InvalidateVisual();
     }
     public void ActualPixels() => Zoom(1 / (VisualTreeHelper.GetDpi(this).DpiScaleX * scale), new(ActualWidth / 2, ActualHeight / 2));
@@ -391,8 +413,7 @@ public sealed partial class PreviewSurface : FrameworkElement
     }
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
-        if (fitWidth && !Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) ScrollBy(e.Delta); // A wheel notch moves 120 pixels.
-        else Zoom(e.Delta > 0 ? 1.15 : 1 / 1.15, e.GetPosition(this));
+        Wheel(e.Delta, Keyboard.Modifiers, e.GetPosition(this));
         e.Handled = true;
     }
     protected override void OnMouseDown(MouseButtonEventArgs e)

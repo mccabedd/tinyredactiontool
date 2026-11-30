@@ -77,6 +77,19 @@ internal sealed class CaptureOverlay : Forms.Form
     internal IReadOnlyList<(string Setting, string Name)>? OcrLanguages { get; init; }
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal string OcrLanguage { get; set; } = AppSettings.AutomaticOcrLanguage;
+    // Candidate 5 (owner, 30 Nov 2026): what Confirm does, chosen beside it and remembered; without translation (policy)
+    // only Copy Text is offered.
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal OcrAction Action { get; set; } = OcrAction.CopyText;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool OffersTranslation { get; init; } = true;
+    internal static string ActionName(OcrAction action) => action switch { OcrAction.TranslateText => "Translate Text", OcrAction.TranslatePicture => "Translate Picture", _ => "Copy Text" };
+    internal static string ActionTip(OcrAction action) => action switch
+    {
+        OcrAction.TranslateText => "Read the Text and Translate It into a New Text Tab",
+        OcrAction.TranslatePicture => "Read the Text and Put the Translation Back in the Picture (Grab and Translate)",
+        _ => "Read the Text and Copy It (a New Text Tab, and the Clipboard)",
+    };
     private Forms.Control? confirm;
     internal bool Confirming => confirm != null;
     internal Drawing.Rectangle? ConfirmBounds => confirm?.Bounds; // Client pixels (checks).
@@ -94,6 +107,24 @@ internal sealed class CaptureOverlay : Forms.Form
         var ok = Make("Confirm OCR", Drawing.Color.FromArgb(0x2E, 0x7D, 0x32), Drawing.Color.FromArgb(0x1B, 0x5E, 0x20), "Read the text in the selection (Enter)");
         var cancel = Make("Cancel OCR", Drawing.Color.FromArgb(0xB3, 0x26, 0x1E), Drawing.Color.FromArgb(0x7F, 0x1A, 0x15), "Stop (Esc)");
         ok.Click += (_, _) => ConfirmOcr(); cancel.Click += (_, _) => CancelOcr();
+        if (!OffersTranslation) Action = OcrAction.CopyText;
+        var actions = new List<Forms.Control>();
+        if (OffersTranslation)
+            foreach (var action in Enum.GetValues<OcrAction>())
+            {
+                var choice = new Forms.RadioButton
+                {
+                    Text = ActionName(action), Appearance = Forms.Appearance.Button, AutoSize = true, FlatStyle = Forms.FlatStyle.Flat, Font = font, Checked = action == Action, Tag = action,
+                    TextAlign = Drawing.ContentAlignment.MiddleCenter, Padding = new((int)(6 * scale), (int)(2 * scale), (int)(6 * scale), (int)(2 * scale)), Margin = new((int)(1 * scale), (int)(3 * scale), (int)(1 * scale), (int)(3 * scale)),
+                    BackColor = Drawing.Color.White, ForeColor = Drawing.Color.FromArgb(32, 32, 32), UseVisualStyleBackColor = false,
+                };
+                choice.FlatAppearance.CheckedBackColor = Drawing.Color.FromArgb(0xC8, 0xE6, 0xC9);
+                choice.FlatAppearance.BorderColor = Drawing.Color.FromArgb(0x9E, 0x9E, 0x9E);
+                choice.CheckedChanged += (_, _) => { if (choice.Checked) { Action = (OcrAction)choice.Tag!; ok.Focus(); } };
+                new Forms.ToolTip().SetToolTip(choice, ActionTip(action));
+                actions.Add(choice);
+            }
+        if (actions.Count > 0) ((Forms.Control)actions[^1]).Margin = new((int)(1 * scale), (int)(3 * scale), (int)(10 * scale), (int)(3 * scale));
         var box = new Forms.ComboBox { DropDownStyle = Forms.ComboBoxStyle.DropDownList, Font = font, Width = (int)(190 * scale), Margin = new((int)(8 * scale), (int)(5 * scale), (int)(3 * scale), (int)(3 * scale)) };
         var choices = OcrLanguages!;
         foreach (var c in choices) box.Items.Add(c.Name);
@@ -101,13 +132,14 @@ internal sealed class CaptureOverlay : Forms.Form
         box.SelectedIndex = Math.Max(0, index); OcrLanguage = choices[box.SelectedIndex].Setting;
         box.SelectedIndexChanged += (_, _) => { if (box.SelectedIndex >= 0) OcrLanguage = choices[box.SelectedIndex].Setting; };
         new Forms.ToolTip().SetToolTip(box, "The language of the text");
-        panel.Controls.AddRange([ok, cancel, box]);
+        panel.Controls.AddRange([.. actions, ok, cancel, box]);
         Controls.Add(panel); panel.PerformLayout();
         var center = new Drawing.Point(client.X + client.Width / 2 + screen.X, client.Y + client.Height / 2 + screen.Y);
         var monitor = ScreenCapture.MonitorAt(center); monitor.Offset(-screen.X, -screen.Y);
         panel.Location = PlaceBelow(client, panel.Size, monitor, (int)(10 * scale));
         confirm = panel;
-        hint = "Confirm OCR (Enter) reads the text in the selection. Cancel OCR (Esc) stops.";
+        hint = OffersTranslation ? "Choose Copy Text, Translate Text or Translate Picture. Confirm OCR (Enter) does it; Cancel OCR (Esc) stops."
+            : "Confirm OCR (Enter) reads the text in the selection. Cancel OCR (Esc) stops.";
         Invalidate(); ok.Focus();
     }
     /// <summary>Where the confirmation goes: centred under the selection; above it if there is no room below; inside its

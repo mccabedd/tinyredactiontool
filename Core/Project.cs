@@ -155,6 +155,11 @@ public sealed class RedactionProject
     public bool BakedRedaction { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool BakedEdit { get; set; }
+    // 3.6.0 candidate 5 (owner, 30 Nov 2026): Compare. A Grab and Translate result keeps the untouched picture it was made
+    // from (a PNG; a saved project keeps a copy beside it), shown beside the translation. Written only when present, so
+    // other projects keep their layout; a project that has one needs TRT 3.6.0 or later to open.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MediaReference? TranslationOriginal { get; set; }
 }
 public static class ProjectStore
 {
@@ -179,6 +184,9 @@ public static class ProjectStore
         if (p.CoordinateSpace is not ("autorotated-square-pixels-v1" or "legacy-autorotated-pixels")) throw new InvalidDataException("Unsupported coordinate space.");
         if (p.Media is not { } media || media.Width < 1 || media.Height < 1 || !double.IsFinite(media.Duration) || media.Duration < 0 ||
             media.Length < 1 || media.Sha256.Length != 64 || !media.Sha256.All(Uri.IsHexDigit)) throw new InvalidDataException("Invalid source reference.");
+        if (p.TranslationOriginal is { } original && (original.Width < 1 || original.Height < 1 || original.Length < 1 || original.IsVideo ||
+            original.Duration != 0 || string.IsNullOrWhiteSpace(original.Path) || original.Sha256.Length != 64 || !original.Sha256.All(Uri.IsHexDigit)))
+            throw new InvalidDataException("Invalid original picture reference.");
         if (p.Regions.Select(r => r.Id).Distinct().Count() != p.Regions.Count) throw new InvalidDataException("Duplicate region identity.");
         if (p.Crop is { } crop && (p.CoordinateSpace != "autorotated-square-pixels-v1" || !ImageCrop.IsPixelRect(crop) ||
             crop.Width < 1 || crop.Height < 1 || crop.X < 0 || crop.Y < 0 || crop.X + crop.Width > media.Width || crop.Y + crop.Height > media.Height))

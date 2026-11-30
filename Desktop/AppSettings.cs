@@ -37,8 +37,8 @@ public sealed class AppSettings
         "TrimToolButton", "AppendToolButton", "|",
         "OpaqueTool", "BlurTool", "PixelateTool", "|",
         "DrawRectangleTool", "DrawOvalTool", "TextTool", "LineTool", "PolylineTool", "FreehandTool", "|", // 3.2.0 (David): Outline, Ellipse, Text, Line, Polyline, Pen.
-        "OcrTool", "TranslateTool", "CropTool", "ResizeButton", "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "|",
-        "ZoomInButton", "ZoomOutButton", "FitButton", "FitWidthButton", "ActualSizeButton", "FullScreenButton", "PanTool", "SlideshowButton", "NavBarButton", "|",
+        "OcrTool", "CropTool", "ResizeButton", "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "|",
+        "ZoomInButton", "ZoomOutButton", "FitButton", "FitWidthButton", "ActualSizeButton", "FullScreenButton", "PanTool", "SlideshowButton", "NavBarButton", "CompareButton", "|",
         ">", "FileInfoButton", "|", "ToolClearRedactions", "ToolClearAnnotations", "ClearScreenButton", "|", "SettingsButton", "PanelButton",
     ];
     public static readonly string[] DefaultHiddenEditorButtons =
@@ -110,11 +110,11 @@ public sealed class AppSettings
     public bool VerticalToolbar { get; set; }
     public string ScreenshotShortcut { get; set; } = DefaultScreenshotShortcut;
     public string RecordingShortcut { get; set; } = DefaultRecordingShortcut;
-    [JsonConverter(typeof(JsonStringEnumConverter))] public CaptureOutput Output { get; set; } = CaptureOutput.Editor;
+    [JsonConverter(typeof(LenientEnum<CaptureOutput>))] public CaptureOutput Output { get; set; } = CaptureOutput.Editor;
     public bool CaptureMousePointer { get; set; }
     public int CaptureDelaySeconds { get; set; }
     public bool FullScreenAllMonitors { get; set; }
-    [JsonConverter(typeof(JsonStringEnumConverter))] public RecordingArea RecordingArea { get; set; } = RecordingArea.Region;
+    [JsonConverter(typeof(LenientEnum<RecordingArea>))] public RecordingArea RecordingArea { get; set; } = RecordingArea.Region;
     public int RecordingFramesPerSecond { get; set; } = 15;
     public bool RecordMousePointer { get; set; } = true;
     // 0.22.4 (David: dark mode was lost on import): the theme is kept in theme.preference, and travels only in an
@@ -130,7 +130,7 @@ public sealed class AppSettings
     public double? BarTop { get; set; }
     // 0.14.0: which capture bar buttons show, in their order (the Menu button always shows, last), and
     // the width of the red tab the bar hides into at the top of the screen.
-    public static readonly string[] BarButtonIds = ["ActiveWindow", "WindowObject", "Region", "Freehand", "FullScreen", "Scrolling", "Recorder", "Ocr", "Translate", "Ruler", "Editor", "Output"];
+    public static readonly string[] BarButtonIds = ["ActiveWindow", "WindowObject", "Region", "Freehand", "FullScreen", "Scrolling", "Recorder", "Ocr", "Ruler", "Editor", "Output"];
     // 3.6.0: the buttons a settings file from before 3.6.0 knew about. A button missing from BarButtons is hidden, so a
     // new one would never appear for people who already had settings; KnownBarButtons (saved from 3.6.0) tells "hidden"
     // apart from "didn't exist yet", and a button that didn't exist yet is shown in its default place.
@@ -138,8 +138,9 @@ public sealed class AppSettings
     public List<string> KnownBarButtons { get; set; } = [.. BarButtonIds];
     public const int MinStripWidth = 30, MaxStripWidth = 600, DefaultStripWidth = 30; // 3.1.3: David's default (was 60).
     // 0.27.0 (David's settings file): his order, without the Ruler (Settings › Capture bar shows it again).
-    // 3.6.0 (specs/03 M2, M4): OCR straight after the Screen Recorder, then Translate (Grab & Translate).
-    public static readonly string[] DefaultBarButtons = ["Region", "Freehand", "ActiveWindow", "WindowObject", "FullScreen", "Scrolling", "Recorder", "Ocr", "Translate", "Editor", "Output"];
+    // 3.6.0 (specs/03 M2): OCR straight after the Screen Recorder. Candidate 5 (owner, 30 Nov 2026): Grab & Translate is
+    // no longer a button of its own but one of OCR's choices (OcrAction), so a saved "Translate" is dropped.
+    public static readonly string[] DefaultBarButtons = ["Region", "Freehand", "ActiveWindow", "WindowObject", "FullScreen", "Scrolling", "Recorder", "Ocr", "Editor", "Output"];
     public List<string> BarButtons { get; set; } = [.. DefaultBarButtons];
     public int StripWidth { get; set; } = DefaultStripWidth;
     public string? LastSaveFolder { get; set; }
@@ -173,13 +174,17 @@ public sealed class AppSettings
     public string OcrLanguage { get; set; } = AutomaticOcrLanguage;
     public bool OcrCopyText { get; set; } = true;
     public bool OcrEnlargeSmallText { get; set; } = true;
+    // 3.6.0 candidate 5 (owner, 30 Nov 2026): what OCR does with the selection (Copy Text, Translate Text or Translate
+    // Picture), chosen under the selection and remembered, so Enter repeats the last choice.
+    [JsonConverter(typeof(LenientEnum<OcrAction>))] public OcrAction OcrAction { get; set; } = OcrAction.CopyText;
     // 3.6.0 (specs/03 M3) Settings › Translation. Online providers need the network switch. Candidate 3 (owner's decision,
     // 30 Nov 2026, overriding A07 / 06.x): a fresh install uses Google Translate (Free, Unofficial) with the network
-    // switch on; managed policy still blocks online translation, and review before sending starts on, so nothing is
-    // sent unseen. An unknown provider in settings.json still falls back to Offline. API keys are never here (CredentialStore).
+    // switch on; managed policy still blocks online translation. An unknown provider in settings.json still falls back to
+    // Offline. API keys are never here (CredentialStore). Candidate 5 (owner's decision D8, 30 Nov 2026): review before
+    // sending starts off; Settings › Translation › Show Me the Text Before It Is Translated turns it on.
     public string TranslationProvider { get; set; } = Translation.ProviderIds.GoogleFree;
     public bool TranslationNetworkEnabled { get; set; } = true;
-    public bool TranslationReviewBeforeSend { get; set; } = true;
+    public bool TranslationReviewBeforeSend { get; set; }
     public bool TranslationCopyText { get; set; } = true;
     // 3.6.0 quality Stage D (owner's choice): numbers, prices, names and text already in the target language are kept
     // as they were, not sent or repainted.
@@ -196,12 +201,39 @@ public sealed class AppSettings
     internal static string Path { get; set; } = System.IO.Path.Combine(ProgramFolder, "settings.json");
     // The folder people see the program in. A standalone .exe unpacks itself to a temporary folder
     // (AppContext.BaseDirectory), so its settings live beside the .exe instead (0.13.0).
-    internal static string ProgramFolder =>
-        string.IsNullOrEmpty(typeof(AppSettings).Assembly.Location) && System.IO.Path.GetDirectoryName(Environment.ProcessPath) is { } exe ? exe : AppContext.BaseDirectory;
+    // 3.6.0 candidate 5 (David: an update lost every setting): the folder is the running .exe's, unless TRT runs through
+    // dotnet.exe. It was decided from an empty Assembly.Location, but the 3.6.0 .exe unpacks its code too, so settings
+    // went to a temporary folder named afresh for every build.
+    internal static string ProgramFolder => FolderOf(Environment.ProcessPath) ?? AppContext.BaseDirectory;
+    internal static string? FolderOf(string? process) =>
+        string.IsNullOrEmpty(process) || System.IO.Path.GetFileName(process).Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase) ? null : System.IO.Path.GetDirectoryName(process);
+    // Settings and the theme a 3.6.0 candidate left in its temporary folder are moved beside the .exe once, the newest
+    // first, when nothing is there yet. Returns the files moved.
+    internal static List<string> MoveOutOfTemporary(string programFolder, string temporaryRoot)
+    {
+        var moved = new List<string>();
+        try
+        {
+            if (!Directory.Exists(temporaryRoot) || System.IO.Path.GetFullPath(programFolder).StartsWith(System.IO.Path.GetFullPath(temporaryRoot), StringComparison.OrdinalIgnoreCase)) return moved;
+            foreach (var name in new[] { "settings.json", "theme.preference" })
+            {
+                var target = System.IO.Path.Combine(programFolder, name);
+                if (File.Exists(target)) continue;
+                var newest = Directory.EnumerateDirectories(temporaryRoot, "TinyRedactionTool*").SelectMany(Directory.EnumerateDirectories)
+                    .Select(d => new FileInfo(System.IO.Path.Combine(d, name))).Where(f => f.Exists).MaxBy(f => f.LastWriteTimeUtc);
+                if (newest == null) continue;
+                File.Copy(newest.FullName, target); moved.Add(target);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return moved;
+    }
+    internal static string TemporaryRoot => System.IO.Path.Combine(System.IO.Path.GetTempPath(), ".net");
     public static AppSettings Load()
     {
         try
         {
+            if (Updater.CanReplaceItself && Path == System.IO.Path.Combine(ProgramFolder, "settings.json")) MoveOutOfTemporary(ProgramFolder, TemporaryRoot);
             if (!File.Exists(Path)) return new();
             return Parse(File.ReadAllText(Path));
         }
@@ -229,6 +261,7 @@ public sealed class AppSettings
             if (ParseKey(loaded.NextPictureKey) == null) loaded.NextPictureKey = DefaultNextKey;
             if (!Enum.IsDefined(loaded.Output)) loaded.Output = CaptureOutput.Editor;
             if (!Enum.IsDefined(loaded.RecordingArea)) loaded.RecordingArea = RecordingArea.Region;
+            if (!Enum.IsDefined(loaded.OcrAction)) loaded.OcrAction = OcrAction.CopyText;
             loaded.BarButtons = (loaded.BarButtons ?? [.. DefaultBarButtons]).Where(BarButtonIds.Contains).Distinct().ToList();
             bool hasKnown; using (var document = JsonDocument.Parse(json)) hasKnown = document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty(nameof(KnownBarButtons), out _);
             var known = hasKnown && loaded.KnownBarButtons != null ? loaded.KnownBarButtons : [.. BarButtonsBefore360];
@@ -291,4 +324,20 @@ public sealed class AppSettings
         string.Join("+", new[] { modifiers.HasFlag(ModifierKeys.Control) ? "Ctrl" : null, modifiers.HasFlag(ModifierKeys.Shift) ? "Shift" : null, modifiers.HasFlag(ModifierKeys.Alt) ? "Alt" : null, key == Key.Snapshot ? "PrintScreen" : key.ToString() }.Where(p => p != null));
     // How a shortcut reads to people: "Ctrl+Shift+Print Screen".
     public static string DisplayShortcut(string shortcut) => shortcut.Replace("PrintScreen", "Print Screen");
+}
+
+/// <summary>3.6.0 candidate 5: what OCR does with the text in a selection.</summary>
+public enum OcrAction { CopyText, TranslateText, TranslatePicture }
+// Candidate 5: an enum setting written by name or number; anything unknown reads as the type's default (then corrected by
+// Parse), so one bad value never throws away the whole settings file.
+internal sealed class LenientEnum<T> : JsonConverter<T> where T : struct, Enum
+{
+    public override T Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String && Enum.TryParse<T>(reader.GetString(), false, out var named) && Enum.IsDefined(named)) return named;
+        if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var number) && Enum.IsDefined(typeof(T), number)) return (T)Enum.ToObject(typeof(T), number);
+        reader.Skip();
+        return (T)Enum.ToObject(typeof(T), -1);
+    }
+    public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
 }

@@ -31,6 +31,7 @@ public partial class MainWindow
     private void UpdateCaptureUi()
     {
         if (OriginalButton == null) return;
+        UpdateCompare(); // Candidate 5: Compare shows only on a Grab and Translate tab.
         OriginalButton.Visibility = IsCapture && !IsNewPicture ? Visibility.Visible : Visibility.Collapsed; // A New picture has no original to keep.
         OriginalMenuItem.IsEnabled = IsCapture && !IsNewPicture; // 0.27.0: also when David's toolbar hides the Original button.
         OriginalButton.ToolTip = $"Save or Copy the {(Project.Media?.IsVideo == true ? "Recording" : "Screenshot")} as Captured, Without Edits";

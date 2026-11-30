@@ -98,6 +98,7 @@
     <MenuItem Header="F_ull Screen" InputGestureText="F11" Click="ToggleFullScreen"/>
     <MenuItem Header="Sli_deshow" InputGestureText="F5" Click="StartSlideshow"/>
     <MenuItem Header="Navigation _Bar" Click="ToggleNavBar"/>
+    <MenuItem x:Name="CompareMenuItem" Header="_Compare (Original and Translation)" IsCheckable="False" Click="ToggleCompare" Visibility="Collapsed"/>
     <Separator/>
     <MenuItem Header="_Properties Panel" Click="ToggleProperties"/>
     <MenuItem Header="_Theme">
@@ -130,7 +131,6 @@
     <MenuItem Header="Pe_n (Freehand)" Tag="FreehandTool" Click="MenuTool"/>
     <Separator/>
     <MenuItem Header="_OCR (Capture Text from a Selection)" Tag="OcrTool" Click="MenuTool" IsEnabled="{Binding IsEnabled, ElementName=OcrTool}"/>
-    <MenuItem x:Name="TranslateMenuItem" Header="Grab &amp; _Translate (Translate Text Within an Image)" Tag="TranslateTool" Click="MenuTool" IsEnabled="{Binding IsEnabled, ElementName=TranslateTool}"/>
     <MenuItem Header="_Crop" Tag="CropTool" Click="MenuTool" IsEnabled="{Binding IsEnabled, ElementName=CropTool}"/>
     <MenuItem Header="Co_nfirm Crop" InputGestureText="Enter" Click="ConfirmCrop" IsEnabled="{Binding IsEnabled, ElementName=ConfirmCropButton}"/>
     <MenuItem x:Name="RemoveCropMenuItem" Header="R_emove Crop" Click="RemoveCrop" IsEnabled="False"/>
@@ -206,7 +206,6 @@
     <Button x:Name="PolygonTool" Style="{StaticResource ToolButton}" Content="Polygon" Tag="Polygon" Click="SelectTool" ToolTip="Draw a Polygon Redaction" local:Toolbar.Icon="{StaticResource IconPolygon}" local:Toolbar.Accent="{StaticResource IconPolygon}" local:Toolbar.AccentBrush="{StaticResource AccentSolid}"/>
     <Button x:Name="PanTool" Style="{StaticResource ToolButton}" Content="Pan" Tag="Pan" Click="SelectTool" ToolTip="Move the View" local:Toolbar.Icon="{StaticResource IconPan}"/>
     <Button x:Name="OcrTool" Style="{StaticResource ToolButton}" Content="OCR" Tag="Ocr" Click="SelectTool" ToolTip="OCR: Capture Text from a Selection" local:Toolbar.Icon="{StaticResource IconOcr}"/>
-    <Button x:Name="TranslateTool" Style="{StaticResource ToolButton}" Content="Translate" Tag="Translate" Click="SelectTool" ToolTip="Translate: Capture and Translate Text Within an Image" local:Toolbar.Icon="{StaticResource IconTranslate}"/>
     <Button x:Name="CropTool" Style="{StaticResource ToolButton}" Content="Crop" Tag="Crop" Click="SelectTool" ToolTip="Crop" local:Toolbar.Icon="{StaticResource IconCrop}"/>
     <Button x:Name="ResizeButton" Style="{StaticResource ToolButton}" Content="Resize" Click="ResizePicture" ToolTip="Resize the Picture" local:Toolbar.Icon="{StaticResource IconResize}"/>
     <!-- Videos only (0.21.0, David): Trim shows or hides the trim row above the timeline; Append adds another video. -->
@@ -237,6 +236,7 @@
     <Button x:Name="SlideshowButton" Style="{StaticResource ToolButton}" Content="Slideshow" Click="StartSlideshow" ToolTip="Slideshow (F5)" local:Toolbar.Icon="{StaticResource IconSlideshow}"/>
     <!-- 0.25.0 (David): the navigation bar (the folder's pictures along the bottom). -->
     <Button x:Name="NavBarButton" Style="{StaticResource ToolButton}" Content="Nav Bar" Click="ToggleNavBar" ToolTip="Show or Hide the Navigation Bar" local:Toolbar.Icon="{StaticResource IconNavBar}"/>
+    <Button x:Name="CompareButton" Style="{StaticResource ToolButton}" Content="Compare" Click="ToggleCompare" Visibility="Collapsed" ToolTip="Compare: Original and Translation Side by Side" local:Toolbar.Icon="{StaticResource IconCompare}"/>
     <Button x:Name="FileInfoButton" Style="{StaticResource ToolButton}" Content="File Info" Click="ShowFileInfo" ToolTip="File Info (Ctrl+I)" local:Toolbar.Icon="{StaticResource IconFileInfo}"/>
     <Button x:Name="OpenProjectButton" Style="{StaticResource ToolButton}" Content="Open Project" Click="OpenProject" ToolTip="Open a Project" local:Toolbar.Icon="{StaticResource IconOpenProject}" local:Toolbar.Accent="{StaticResource IconOpenProject}" local:Toolbar.AccentBrush="{StaticResource AccentFolder}"/>
     <Button x:Name="SaveProjectButton" Style="{StaticResource ToolButton}" Content="Save Project" Click="SaveProject" IsEnabled="{Binding IsEnabled, ElementName=SaveProjectMenuItem}" ToolTipService.ShowOnDisabled="True" ToolTip="Save the Project (Keeps the Edits Editable)" local:Toolbar.Icon="{StaticResource IconSaveProject}" local:Toolbar.Accent="{StaticResource AccentSave}" local:Toolbar.AccentBrush="{StaticResource AccentBlue}"/>
@@ -298,8 +298,10 @@
    <WrapPanel x:Name="TabHeaders"/>
   </Border>
   <Grid>
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="PropertiesColumn" Width="0"/></Grid.ColumnDefinitions>
-   <Grid Grid.Column="0">
+   <Grid.ColumnDefinitions><ColumnDefinition x:Name="CompareColumn" Width="0"/><ColumnDefinition Width="*"/><ColumnDefinition x:Name="PropertiesColumn" Width="0"/></Grid.ColumnDefinitions>
+   <!-- 3.6.0 candidate 5 (owner): Compare, the original of a Grab and Translate result beside it (MainWindow.Compare.cs). -->
+   <local:CompareSurface x:Name="ComparePane" Grid.Column="0" Margin="0,0,3,0" Visibility="Collapsed"/>
+   <Grid Grid.Column="1">
     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <local:PreviewSurface x:Name="Preview"/>
     <!-- 0.25.0 (David): the navigation bar, at the bottom (MainWindow.NavBar.cs). -->
@@ -423,10 +425,16 @@
        <Button x:Name="RemoveCropButton" Content="Remove Crop" Click="RemoveCrop" Visibility="Collapsed" Padding="10,6" Margin="8,2,2,2" VerticalAlignment="Center" ToolTip="Undo the Crop"/>
       </StackPanel>
      </Border>
-     <!-- 3.6.0 (specs/03 M2): under the OCR selection: read the text, or stop, and the language to read. -->
+     <!-- 3.6.0 (specs/03 M2): under the OCR selection: read the text, or stop, and the language to read. Candidate 5:
+          first, what to do with the text (Copy Text, Translate Text, Translate Picture), remembered. -->
      <Border x:Name="OcrPopup" Visibility="Collapsed" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource ChromeLine}" BorderThickness="1" CornerRadius="3" Padding="6,4">
       <Border.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="2" Opacity="0.35"/></Border.Effect>
       <StackPanel Orientation="Horizontal">
+       <StackPanel x:Name="OcrActionPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+        <RadioButton x:Name="CopyTextChoice" GroupName="OcrAction" Style="{StaticResource {x:Type ToggleButton}}" Content="Copy Text" Tag="CopyText" Checked="OcrActionChosen" Padding="10,5" Margin="2,2,0,2" VerticalAlignment="Center" ToolTip="Read the Text and Copy It (a New Text Tab, and the Clipboard)"/>
+        <RadioButton x:Name="TranslateTextChoice" GroupName="OcrAction" Style="{StaticResource {x:Type ToggleButton}}" Content="Translate Text" Tag="TranslateText" Checked="OcrActionChosen" Padding="10,5" Margin="0,2" VerticalAlignment="Center" ToolTip="Read the Text and Translate It into a New Text Tab"/>
+        <RadioButton x:Name="TranslatePictureChoice" GroupName="OcrAction" Style="{StaticResource {x:Type ToggleButton}}" Content="Translate Picture" Tag="TranslatePicture" Checked="OcrActionChosen" Padding="10,5" Margin="0,2,2,2" VerticalAlignment="Center" ToolTip="Read the Text and Put the Translation Back in the Picture (Grab and Translate)"/>
+       </StackPanel>
        <Button x:Name="ConfirmOcrButton" Content="Confirm OCR" Click="ConfirmOcr" Background="#2E7D32" Foreground="White" BorderBrush="#1B5E20" FontWeight="SemiBold" Padding="14,6" Margin="2" VerticalAlignment="Center" ToolTip="Read the Text in the Selection (Enter)"/>
        <Button x:Name="CancelOcrButton" Content="Cancel OCR" Click="CancelOcr" Background="#B3261E" Foreground="White" BorderBrush="#7F1A15" FontWeight="SemiBold" Padding="14,6" Margin="4,2,2,2" VerticalAlignment="Center" ToolTip="Stop (Esc)"/>
        <ComboBox x:Name="OcrLanguageBox" Margin="8,2,2,2" MinWidth="150" VerticalAlignment="Center" ToolTip="The Language of the Text"/>
@@ -484,7 +492,7 @@
      </Border>
     </Canvas>
    </Grid>
-   <Border x:Name="PropertiesPanel" Grid.Column="1" Visibility="Collapsed" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource ChromeLine}" BorderThickness="1,0,0,0" Padding="8,0,8,8">
+   <Border x:Name="PropertiesPanel" Grid.Column="2" Visibility="Collapsed" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource ChromeLine}" BorderThickness="1,0,0,0" Padding="8,0,8,8">
     <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
      <StackPanel.Resources>
       <!-- 3.0.0 (David): layers. The arrows beside each list move the selected item up or down. -->

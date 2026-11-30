@@ -234,16 +234,23 @@ internal static class Release360M4Checks
         try
         {
             controller.Start();
+            controller.Settings.TranslationReviewBeforeSend = true; // Candidate 5: off by default; these checks look at the review.
             var bar = controller.Bar!; bar.Left = -20000; bar.UpdateLayout();
-            var ocrButton = (Button)bar.FindName("OcrButton"); var translateButton = (Button)bar.FindName("TranslateButton");
-            var barButtons = ((Panel)translateButton.Parent).Children.OfType<Button>().Where(b => b.Visibility == Visibility.Visible).ToList();
-            check(translateButton.IsVisible && (string)translateButton.Content == "Grab and Translate" && (string)translateButton.ToolTip == "Grab and Translate: Capture and Translate Text Within an Image" && barButtons.IndexOf(translateButton) == barButtons.IndexOf(ocrButton) + 1,
-                "3.6.0 M4 bar: Grab and Translate is shown just after OCR, with its tooltip");
+            var ocrButton = (Button)bar.FindName("OcrButton");
+            check(ocrButton.IsVisible && (string)ocrButton.Content == "OCR" && (string)ocrButton.ToolTip == "OCR: Capture Text from a Selection" && bar.FindName("TranslateButton") == null,
+                "3.6.0 c5 bar: one OCR button (Grab and Translate is one of its choices), with its name and tooltip");
 
             // Cancelling the capture screen: nothing read, no tab, nothing sent.
             Clipboard.SetText("before translate");
-            controller.AnswerOcrOverlay = _ => false;
+            CaptureOverlay? seen = null;
+            controller.AnswerOcrOverlay = o => { seen = o; return false; };
+            Wait(controller.CaptureOcrAsync);
+            check(seen is { OffersTranslation: true, Action: OcrAction.CopyText }, "3.6.0 c5 bar: the capture screen offers the three choices, starting from Copy Text");
+            controller.Settings.OcrAction = OcrAction.TranslateText; seen = null;
+            Wait(controller.CaptureOcrAsync);
+            check(seen is { Action: OcrAction.TranslateText }, "3.6.0 c5 bar: the capture screen starts from the last choice (Enter repeats it)");
             Wait(controller.CaptureTranslateAsync);
+            check(seen is { Action: OcrAction.TranslatePicture }, "3.6.0 c5 bar: Translate Picture can be chosen to start with");
             check(controller.Tabs.Count == 0 && service.Calls == 0 && errors.Count == 0 && ClipboardRetry.Text() == "before translate", "3.6.0 M4 bar: cancelling Translate changes nothing");
 
             controller.SetOutput(CaptureOutput.Editor);
@@ -252,17 +259,20 @@ internal static class Release360M4Checks
             Clipboard.SetText("before translate");
             var editor = controller.Editor!;
             T E<T>(string name) => (T)editor.FindName(name);
-            var preview = E<PreviewSurface>("Preview"); var tool = E<Button>("TranslateTool"); var popup = E<Border>("OcrPopup");
+            var preview = E<PreviewSurface>("Preview"); var tool = E<Button>("OcrTool"); var popup = E<Border>("OcrPopup");
             var tools = ((Panel)tool.Parent).Children.OfType<Button>().ToList();
-            check(tool.IsEnabled && tool.IsVisible && (string)tool.ToolTip == "Translate: Capture and Translate Text Within an Image"
-                && tools.IndexOf(E<Button>("OcrTool")) + 1 == tools.IndexOf(tool) && tools.IndexOf(tool) + 1 == tools.IndexOf(E<Button>("CropTool")),
-                "3.6.0 M4 editor: Translate sits between OCR and Crop, with its tooltip");
+            check(tool.IsEnabled && tool.IsVisible && editor.FindName("TranslateTool") == null && tools.IndexOf(tool) + 1 == tools.IndexOf(E<Button>("CropTool")),
+                "3.6.0 c5 editor: one OCR tool just before Crop; Translate is one of its choices");
+            controller.Settings.OcrAction = OcrAction.TranslatePicture; // The last choice: the tool starts from it.
             controller.Settings.OcrLanguage = "eng"; controller.Settings.TranslationSource = "en"; controller.Settings.TranslationTarget = "fr"; controller.Settings.TranslationProvider = ProviderIds.Offline; // the stand-in is offline
             tool.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
             check(preview.Tool == "Ocr" && editor.TranslateMode && popup.Visibility != Visibility.Visible, "3.6.0 M4 editor: Translate starts with no selection");
             var whole = new MediaRect(0, 0, sample.PixelWidth, sample.PixelHeight);
             void Choose() => Wait(() => { preview.ChooseOcrArea(whole); return Task.CompletedTask; });
             Choose(); Until(() => editor.OcrSnapshotPixels != null); Pump();
+            check(E<FrameworkElement>("OcrActionPanel").IsVisible && E<System.Windows.Controls.Primitives.ToggleButton>("TranslatePictureChoice").IsChecked == true
+                && E<System.Windows.Controls.Primitives.ToggleButton>("CopyTextChoice").IsChecked == false && editor.OcrAction == OcrAction.TranslatePicture,
+                "3.6.0 c5 editor: the popup offers Copy Text, Translate Text and Translate Picture, starting from the last choice");
             check(popup.Visibility == Visibility.Visible && (string)E<Button>("ConfirmOcrButton").Content == "Confirm Translation" && (string)E<Button>("CancelOcrButton").Content == "Cancel Translation"
                 && E<FrameworkElement>("TranslateTargetPanel").IsVisible && editor.TranslateTarget == "fr" && ((string)E<TextBlock>("TranslateProviderText").Text).Contains("nothing is sent"),
                 "3.6.0 M4 editor: the popup offers Confirm Translation, Cancel Translation, the target language and the service");
@@ -306,6 +316,84 @@ internal static class Release360M4Checks
                 "3.6.0 M4 editor: Flatten Translation is offered in the result tab only");
             Wait(async () => confirmed = await shown.FlattenImageAsync());
             check(confirmed && result.Project.Annotations.Count == 0, "3.6.0 M4 editor: Flatten Translation makes the translated text part of the picture");
+
+            // Candidate 5: Compare. The result tab keeps the untouched original (in TRT's temporary folder) and shows it on the
+            // left, with the same zoom and pan; the tab translated from offers no Compare.
+            var keptOriginal = result.Project.TranslationOriginal;
+            var compareButton = (Button)shown.FindName("CompareButton"); var compareItem = (MenuItem)shown.FindName("CompareMenuItem");
+            var pane = (CompareSurface)shown.FindName("ComparePane"); var compareColumn = (ColumnDefinition)shown.FindName("CompareColumn");
+            check(keptOriginal is { IsVideo: false } && keptOriginal.Width == sample.PixelWidth && keptOriginal.Height == sample.PixelHeight && controller.Store.Owns(keptOriginal.Path)
+                && File.Exists(keptOriginal.Path) && keptOriginal.Sha256.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(keptOriginal.Path))), StringComparison.OrdinalIgnoreCase),
+                "3.6.0 c5 compare: the translation tab keeps the original it was made from (checked by size and SHA-256)");
+            check(shown.CompareAvailable && compareButton.Visibility == Visibility.Visible && compareItem.Visibility == Visibility.Visible
+                && !editor.CompareAvailable && E<Button>("CompareButton").Visibility != Visibility.Visible && E<MenuItem>("CompareMenuItem").Visibility != Visibility.Visible,
+                "3.6.0 c5 compare: the Compare button and View menu item show on the translation tab only");
+            check(!shown.CompareShown && pane.Visibility != Visibility.Visible && compareColumn.Width.Value == 0, "3.6.0 c5 compare: Compare starts off (the translation alone)");
+            shown.SetCompare(true); shown.UpdateLayout(); Pump();
+            check(shown.CompareShown && pane.Visibility == Visibility.Visible && compareColumn.Width.IsStar && pane.Original != null && compareItem.IsChecked
+                && pane.Original.PixelWidth == sample.PixelWidth && pane.Placement is { } placed && placed == result.ScreenRect(new MediaRect(0, 0, result.Project.Media!.Width, result.Project.Media.Height)),
+                $"3.6.0 c5 compare: on, the original is shown at the left, placed exactly as the translation is ({pane.Placement})");
+            var wasPlaced = pane.Placement!.Value;
+            result.PanBy(new Vector(10, 5)); Pump();
+            check(pane.Placement is { } panned && Math.Abs(panned.X - wasPlaced.X - 10) < 0.01 && Math.Abs(panned.Y - wasPlaced.Y - 5) < 0.01 && panned.Width == wasPlaced.Width,
+                "3.6.0 c5 compare: panning moves both sides together");
+            result.Fit(); Pump();
+            var zoomed = 0; var rect = result.ScreenRect(new MediaRect(0, 0, result.Project.Media!.Width, result.Project.Media.Height));
+            var fitted = rect;
+            result.Wheel(-120, System.Windows.Input.ModifierKeys.None, new Point(result.ActualWidth / 2, result.ActualHeight / 2));
+            result.Wheel(-120, System.Windows.Input.ModifierKeys.Shift, new Point(result.ActualWidth / 2, result.ActualHeight / 2));
+            check(result.ScreenRect(new MediaRect(0, 0, result.Project.Media.Width, result.Project.Media.Height)) == fitted, "3.6.0 c5 wheel: a picture that fits is not scrolled by the wheel or Shift+wheel");
+            while (zoomed < 40 && (rect.Width < result.ActualWidth + 400 || rect.Height < result.ActualHeight + 400))
+            {
+                result.Wheel(120, System.Windows.Input.ModifierKeys.Control, new Point(result.ActualWidth / 2, result.ActualHeight / 2)); zoomed++;
+                rect = result.ScreenRect(new MediaRect(0, 0, result.Project.Media.Width, result.Project.Media.Height));
+            }
+            check(rect.Width > fitted.Width * 1.5 && rect.Width / fitted.Width > rect.Height / fitted.Height - 0.01, $"3.6.0 c5 wheel: Ctrl+wheel zooms ({zoomed} notches, {rect.Width:0} wide)");
+            result.Wheel(-120, System.Windows.Input.ModifierKeys.None, new Point(10, 10));
+            var down = result.ScreenRect(new MediaRect(0, 0, result.Project.Media.Width, result.Project.Media.Height));
+            result.Wheel(-120, System.Windows.Input.ModifierKeys.Shift, new Point(10, 10));
+            var side = result.ScreenRect(new MediaRect(0, 0, result.Project.Media.Width, result.Project.Media.Height));
+            check(Math.Abs(down.Y - (rect.Y - 120)) < 0.01 && down.X == rect.X && down.Width == rect.Width && Math.Abs(side.X - (down.X - 120)) < 0.01 && side.Y == down.Y && side.Width == rect.Width,
+                $"3.6.0 c5 wheel: the wheel scrolls down and Shift+wheel scrolls sideways, without zooming ({rect} → {down} → {side})");
+            check(pane.Placement == side, "3.6.0 c5 compare: the original follows the wheel's zoom and scrolling");
+
+            // Save Project keeps a checked copy of the original beside the project, and the project opens with Compare again.
+            var compareProject = Path.Combine(temp, "compare" + SaveNaming.ProjectExtension);
+            Wait(async () => confirmed = await shown.SaveProjectAsync(compareProject));
+            var besideOriginal = Path.Combine(temp, "compare_ORIGINAL.png");
+            var savedCompare = File.Exists(compareProject) ? ProjectStore.Deserialize(File.ReadAllText(compareProject)) : null;
+            check(confirmed && File.Exists(besideOriginal) && savedCompare?.TranslationOriginal is { } savedOriginal && ProjectStore.SamePath(savedOriginal.Path, besideOriginal)
+                && savedOriginal.Sha256 == keptOriginal!.Sha256 && result.Project.TranslationOriginal == keptOriginal,
+                "3.6.0 c5 compare: Save Project copies the original beside the project (_ORIGINAL) and points the project at the copy");
+            shown.SetCompare(false); Pump();
+            check(!shown.CompareShown && pane.Visibility != Visibility.Visible && compareColumn.Width.Value == 0 && !compareItem.IsChecked, "3.6.0 c5 compare: off shows the translation alone");
+            Wait(async () => confirmed = await shown.OpenProjectAsync(compareProject)); Pump();
+            var reopened = shown;
+            reopened.SetCompare(true); Pump();
+            check(confirmed && reopened.CompareAvailable && reopened.CompareShown, "3.6.0 c5 compare: the saved project opens with its original, so Compare works again");
+            reopened.SetCompare(false);
+            var tampered = ProjectStore.Deserialize(File.ReadAllText(compareProject));
+            tampered.TranslationOriginal = tampered.TranslationOriginal! with { Sha256 = new string('0', 64) };
+            var bad = false; try { ProjectStore.Validate(tampered); } catch (InvalidDataException) { bad = true; }
+            var invalid = false; try { tampered.TranslationOriginal = tampered.TranslationOriginal with { Width = 0 }; ProjectStore.Validate(tampered); } catch (InvalidDataException) { invalid = true; }
+            check(!bad && invalid, "3.6.0 c5 compare: a project's original reference is validated (a wrong hash only turns Compare off)");
+
+            // Candidate 5: Translate Text reads and reviews the same way, and opens the translation as text in a new tab.
+            controller.AnswerTranslationReview = r => { reviewed = r; return true; };
+            tool.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            Choose(); Until(() => editor.OcrSnapshotPixels != null); Pump();
+            E<System.Windows.Controls.Primitives.ToggleButton>("TranslateTextChoice").IsChecked = true; Pump();
+            check(editor.OcrAction == OcrAction.TranslateText && E<FrameworkElement>("TranslateTargetPanel").Visibility == Visibility.Visible && (string)E<Button>("ConfirmOcrButton").Content == "Confirm Translation",
+                "3.6.0 c5 editor: choosing Translate Text keeps the language to translate to");
+            var textTabs = controller.Tabs.Count; var calls = service.Calls;
+            Wait(async () => confirmed = await editor.ConfirmOcrAsync());
+            var textTab = controller.Editor!; var textPreview = (PreviewSurface)textTab.FindName("Preview");
+            check(confirmed && controller.Tabs.Count == textTabs + 1 && service.Calls == calls + 1 && controller.LastReconstruction == null
+                && textPreview.Project.Annotations.Count > 0 && textPreview.Project.Annotations.All(a => a.Kind == AnnotationKind.Text)
+                && controller.LastTranslationText!.Contains("FR ", StringComparison.Ordinal) && ClipboardRetry.Text() == controller.LastTranslationText.ReplaceLineEndings("\r\n"),
+                "3.6.0 c5 editor: Translate Text opens the translation as editable text in a new tab and copies it; the picture is not rebuilt");
+            check(controller.Settings.OcrAction == OcrAction.TranslateText, "3.6.0 c5 editor: the choice is remembered");
+            controller.Settings.OcrAction = OcrAction.TranslatePicture;
 
             // A redaction in the selection (blurred, so its pixels don't show it): its coverage is frozen with the
             // selection and the text under or beside it is never repainted.
@@ -352,12 +440,15 @@ internal static class Release360M4Checks
                 var said = new List<string>(); strict.ErrorShown = (_, text) => said.Add(text);
                 strict.EditorFactory = () => new MainWindow(strict.Policy) { WindowState = WindowState.Normal, Width = 1240, Height = 800, Left = -20000, Top = 0, ShowInTaskbar = false, ConfirmKeepQuestion = (_, _, _) => true };
                 strict.Start(); strict.Bar!.Left = -20000; strict.Bar.UpdateLayout();
-                check(!((Button)strict.Bar.FindName("TranslateButton")).IsVisible && ((Button)strict.Bar.FindName("OcrButton")).IsVisible, "3.6.0 M4 policy: DisableTranslation removes Translate from the capture bar, not OCR");
+                CaptureOverlay? offered = null; strict.AnswerOcrOverlay = o => { offered = o; return false; }; strict.Settings.OcrAction = OcrAction.TranslatePicture;
+                Wait(strict.CaptureOcrAsync);
+                check(((Button)strict.Bar.FindName("OcrButton")).IsVisible && offered is { OffersTranslation: false, Action: OcrAction.CopyText } && said.Count == 0,
+                    "3.6.0 c5 policy: DisableTranslation keeps OCR but offers only Copy Text, whatever was chosen last");
                 Wait(strict.CaptureTranslateAsync);
                 check(said.SequenceEqual([TranslationAuthorization.Blocked]) && strict.Tabs.Count == 0, "3.6.0 M4 policy: Translate from the capture bar is refused, and says why");
                 Wait(() => strict.DeliverAsync(sample));
                 var locked = strict.Editor!;
-                check(((Button)locked.FindName("TranslateTool")).Visibility == Visibility.Collapsed && !((Button)locked.FindName("TranslateTool")).IsEnabled && ((Button)locked.FindName("OcrTool")).IsEnabled,
+                check(((FrameworkElement)locked.FindName("OcrActionPanel")).Visibility == Visibility.Collapsed && ((Button)locked.FindName("OcrTool")).IsEnabled,
                     "3.6.0 M4 policy: DisableTranslation removes Translate from the editor");
                 said.Clear();
                 Wait(async () => confirmed = await strict.TranslateTextAsync(locked, sample, null, "eng", "fr"));

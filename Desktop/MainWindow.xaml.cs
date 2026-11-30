@@ -98,7 +98,7 @@ public partial class MainWindow : Window
             if (!skipCloseQuestion && !ConfirmDiscard()) { e.Cancel = true; return; }
             var shown = Project.Media?.Path;
             closing = true; Pause(); clock.Stop(); work?.Cancel(); seekWork?.Cancel(); prefetchWork?.Cancel(); thumbnails.Dispose(); Preview.Player.Dispose(); sourceLock?.Dispose(); tools.Dispose(); SystemEvents.UserPreferenceChanged -= SystemThemeChanged;
-            Preview.Project = new(); ReleaseCapture(shown); foreach (var file in historyMedia) ReleaseCapture(file);
+            Preview.Project = new(); ReleaseCapture(shown); foreach (var file in historyMedia) ReleaseCapture(file); ReleaseTranslationOriginal();
         };
         UpdateEditingState();
     }
@@ -619,6 +619,7 @@ public partial class MainWindow : Window
     // Remove History (0.28.0): the working copies Undo could return to are wiped, so the Undo list goes too.
     internal void ForgetUndoHistory() { ClearHistory(); UpdateEditingState(); }
     internal string? ShownMediaPath => Project.Media?.Path is { } p ? Path.GetFullPath(p) : null;
+    internal string? ShownOriginalPath => translationOriginalFile is { } p ? Path.GetFullPath(p) : null; // Candidate 5: Compare's original.
     private void RemoveHistory(object sender, RoutedEventArgs e)
     {
         if (captures is not { } c) { Status.Text = "Nothing to remove."; return; }
@@ -662,7 +663,7 @@ public partial class MainWindow : Window
     private void ClearWorkspace()
     {
         var shown = Project.Media?.Path;
-        Pause(); seekWork?.Cancel(); StopFrameWork(); Preview.EyedropperActive = false; Preview.CropDraft = null; Preview.Player.Close(); sourceLock?.Dispose(); sourceLock = null; ShowAnimation(null); Preview.Image = null; Preview.Selected = null; Preview.Timeline = null; frameCache.Clear(); Preview.Time = 0; Preview.TranslationWarnings.Clear(); translationResult = false; Project = new(); ClearHistory(); savedSnapshot = null; projectPath = null; saveTarget = null; savedRender = null; Status.Text = "Workspace cleared.";
+        Pause(); seekWork?.Cancel(); StopFrameWork(); Preview.EyedropperActive = false; Preview.CropDraft = null; Preview.Player.Close(); sourceLock?.Dispose(); sourceLock = null; ShowAnimation(null); Preview.Image = null; Preview.Selected = null; Preview.Timeline = null; frameCache.Clear(); Preview.Time = 0; Preview.TranslationWarnings.Clear(); translationResult = false; Project = new(); ReleaseTranslationOriginal(); ClearHistory(); savedSnapshot = null; projectPath = null; saveTarget = null; savedRender = null; Status.Text = "Workspace cleared.";
         ReleaseCapture(shown); UpdateTitle();
     }
     private void SelectTool(object sender, RoutedEventArgs e)
@@ -679,14 +680,15 @@ public partial class MainWindow : Window
         if (tool == "Ocr" && (Project.Media == null || policy.DisableOcr)) { Status.Text = policy.DisableOcr ? Ocr.OcrAuthorization.Blocked : "Open a picture or video to read text from it."; return; }
         if (tool == "Ocr" && (playing || Preview.UsePlayer)) { Pause(); _ = SeekExact(Time); }
         if (Preview.Tool == "Ocr" || tool == "Ocr") { ocrSnapshot = null; Preview.ResetOcr(); }
-        ocrTranslate = translate;
+        // Candidate 5: one OCR tool; what it does is chosen in its popup and starts from the last choice.
+        if (tool == "Ocr") OcrAction = translate ? OcrAction.TranslatePicture : policy.DisableTranslation ? OcrAction.CopyText : captures?.Settings.OcrAction ?? OcrAction.CopyText;
         Preview.EyedropperActive = false; Preview.CropDraft = null; Preview.ClearMultiSelection(); Preview.Tool = tool; Preview.Cursor = tool == "Pan" ? CustomCursors.OpenHand : null;
         if (tool == "Crop") Preview.ResetCropDraft();
         if (tool == "Ocr") { Preview.Selected = null; Preview.SelectAnnotation(null); }
         Hint(tool switch
         {
-            "Ocr" when translate => "Translate · Drag round the text (or click two corners). Confirm Translation (Enter) reads it and shows you the text before it is translated; Esc cancels. Nothing is read or sent until you confirm.",
-            "Ocr" => "OCR · Drag round the text (or click two corners). Confirm OCR (Enter) reads it; Esc cancels. Nothing is read until you confirm.",
+            "Ocr" when policy.DisableTranslation => "OCR · Drag round the text (or click two corners). Confirm OCR (Enter) reads it; Esc cancels. Nothing is read until you confirm.",
+            "Ocr" => "OCR · Drag round the text (or click two corners), then choose Copy Text, Translate Text or Translate Picture. Confirm (Enter) does it; Esc cancels. Nothing is read or sent until you confirm.",
             "Crop" => "Crop · The whole picture is selected: drag its eight handles, or drag a new rectangle and move it. Confirm crop (Enter) applies; Esc cancels.",
             "Text" => "Text · Drag a box, then type. Ctrl+Enter or a click outside finishes. Double-click a text to edit it.",
             "Line" => "Line · Drag to draw; Shift snaps to 45°. Choose arrow ends in the options bar.",

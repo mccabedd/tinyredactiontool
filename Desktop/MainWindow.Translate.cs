@@ -13,10 +13,28 @@ namespace TinyRedaction.Desktop;
 // and the reconstruction never repaints there or beside it. The result opens in a new tab; this tab is never changed.
 public partial class MainWindow
 {
-    private bool ocrTranslate;
+    // Candidate 5: what OCR does with the selection (chosen in its popup, remembered in settings).
+    private OcrAction ocrAction;
+    private bool ocrTranslate => ocrAction != OcrAction.CopyText && !policy.DisableTranslation;
     // The tab shows a Grab & Translate result: Edit › Layers › Flatten Translation is offered.
     private bool translationResult;
-    internal bool TranslateMode => ocrTranslate; // Checks.
+    internal bool TranslateMode => Preview.Tool == "Ocr" && ocrTranslate; // Checks.
+    internal OcrAction OcrAction { get => ocrAction; set { ocrAction = value; ShowOcrAction(); } } // Checks, and the popup.
+    private void ShowOcrAction()
+    {
+        if (CopyTextChoice == null) return;
+        foreach (var (choice, action) in new[] { (CopyTextChoice, OcrAction.CopyText), (TranslateTextChoice, OcrAction.TranslateText), (TranslatePictureChoice, OcrAction.TranslatePicture) })
+            choice.IsChecked = action == ocrAction;
+        UpdateTranslateControls();
+        PositionOcrPopup();
+    }
+    private void OcrActionChosen(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string tag } || !Enum.TryParse<OcrAction>(tag, out var action) || action == ocrAction) return;
+        ocrAction = action;
+        if (TranslateTargetBox.Items.Count == 0 && ocrTranslate) FillTranslateTargets();
+        UpdateTranslateControls(); PositionOcrPopup(); ConfirmOcrButton.Focus();
+    }
     internal string TranslateTarget
     {
         get => (TranslateTargetBox.SelectedItem as ComboBoxItem)?.Tag as string ?? captures?.Settings.TranslationTarget ?? "en";
