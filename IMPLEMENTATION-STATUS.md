@@ -10,7 +10,7 @@ Last updated: 30 November 2026.
 |---|---|
 | Latest published release | **3.5.3: scrolling capture rebuilt** (tag `v3.5.3`, the release commit, GitHub release "Latest"). Owner approved publication on 29 November 2026 after the fourth candidate. Candidates 1 to 3 had a freeze (dfa34ef), file-list clipping (eef5e11, 9143b6a) and animated web pages (27c7252) fixed |
 | Version in development | **3.6.0: OCR and Grab & Translate.** Approved to start 29 November 2026. M1 (engine and packaging), M2 (OCR UX and output), M3 (translation providers and components), M4 (Grab & Translate) and M5 (acceptance) done, all local commits; full suite 2280 passed; version number now 3.6.0 |
-| Release candidate | **3.6.0 candidate 3**, built 30 November 2026, in `release/3.6.0-candidate-3`; fixes the web-form layout found in candidate 2, makes Google with the Internet on the default (D7) and renames the capture bar's button Grab and Translate. Candidates 1 and 2 stay in `release/3.6.0` and `release/3.6.0-candidate-2` |
+| Release candidate | **3.6.0 candidate 3**, built 30 November 2026 from 06555e9, in `release/3.6.0-candidate-3` (exe SHA-256 `D8D70090…49B4`; packaged `--ocr-self-test` NOT RUN: the session was disconnected and WPF drew blank pictures, candidate 2's .exe failed the same way); fixes the web-form layout found in candidate 2, makes Google with the Internet on the default (D7) and renames the capture bar's button Grab and Translate. Candidates 1 and 2 stay in `release/3.6.0` and `release/3.6.0-candidate-2` |
 | Waiting on | Owner hand test of 3.6.0 candidate 3 and approval to publish (and review of the overnight M3–M5 decisions, see Log) |
 | Next | Fix what the hand test finds, or, on approval, the 3.6.0 release commit, tag and GitHub release |
 
