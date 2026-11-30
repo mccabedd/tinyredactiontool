@@ -175,6 +175,17 @@ internal static class GrabTranslateDiagnostics
             ["statuses"] = rebuilt.Units.GroupBy(u => u.Status).ToDictionary(g => g.Key.ToString(), g => g.Count()),
             ["ms"] = timings, ["allocatedMB"] = allocated / 1048576, ["peakWorkingSetMB"] = peak / 1048576,
         };
+        // Stage E: what was repainted where it should not be, piece by piece.
+        report.AppendLine().AppendLine("== Repainted outside the translate regions ==");
+        foreach (var r in preserveTouched.Concat(nonTextTouched)) report.AppendLine($"{r.Kind} {r.Id} [{r.Box.X},{r.Box.Y} {r.Box.Width}x{r.Box.Height}] touched");
+        foreach (var u in rebuilt.Units.Where(u => u.Status == UnitStatus.Replaced))
+        {
+            var b = Reconstruction.Inflate(u.Unit.Bounds, 12); var off = 0;
+            for (var y = Math.Max(0, b.Y); y < Math.Min(height, b.Y + b.Height); y++) for (var x = Math.Max(0, b.X); x < Math.Min(width, b.X + b.Width); x++)
+                if (rebuilt.Changed[y * width + x] && !textRegions.Any(r => r.Kind == "translate" && x >= r.Box.X - Slack && x < r.Box.X + r.Box.Width + Slack && y >= r.Box.Y - 8 && y < r.Box.Y + r.Box.Height + Slack)) off++;
+            if (off > 0) report.AppendLine($"{u.Unit.Id} “{u.Unit.Text}” regions [{string.Join(",", unitRegions[u.Unit.Id])}]: {off} px");
+        }
+
         report.AppendLine().AppendLine("== Metrics ==");
         foreach (var (k, v) in metrics) report.AppendLine($"{k}: {(v is IDictionary<string, int> d ? string.Join(", ", d.Select(p => $"{p.Key} {p.Value}")) : v is IDictionary<string, long> t ? string.Join(", ", t.Select(p => $"{p.Key} {p.Value}")) : v)}");
         report.AppendLine("Missed: " + string.Join(", ", missed.Select(r => r.Id)));

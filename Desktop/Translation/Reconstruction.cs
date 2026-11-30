@@ -70,8 +70,9 @@ internal static class TextUnits
         var result = new List<Segment>(); var group = new List<RecognizedWord>();
         void Close()
         {
-            // Candidate 3: a drop-down's arrow, read as "v", ends the text inside the box; it is not translated.
-            if (picture != null && group.Count > 0 && Chevron(group[^1].Text))
+            // Candidate 3: a drop-down's arrow, read as "v", ends the text inside the box; it is not translated. Stage E:
+            // also when read as any one symbol ("¥", "*"), unless it follows a number (a price's currency).
+            if (picture != null && group.Count > 0 && (Chevron(group[^1].Text) || LoneSymbol(group[^1].Text) && group.Count > 1 && !group[^2].Text.Any(char.IsDigit)))
             {
                 var arrow = group[^1].Bounds;
                 var before = group.Count > 1 ? arrow.X - (group[^2].Bounds.X + group[^2].Bounds.Width) : int.MaxValue;
@@ -232,6 +233,7 @@ internal static class TextUnits
         return word with { Text = t[1..], Bounds = new(cut, b.Y, b.X + b.Width - cut, b.Height) };
     }
     private static bool Chevron(string text) => text.Trim() is "v" or "V" or "˅" or "⌄" or "∨" or "⌵";
+    private static bool LoneSymbol(string text) => text.Trim() is { Length: 1 } t && !char.IsLetterOrDigit(t[0]) && !".,;:!?)\"'”’".Contains(t[0]);
     /// <summary>The first column strictly between x0 and x1 where a line runs the whole height of the text (a box's
     /// edge): nearly every pixel down it differs from the pixels two columns either side. -1 when there is none.</summary>
     internal static int Edge(Picture picture, int x0, int x1, int top, int bottom)
@@ -432,7 +434,40 @@ internal static class Reconstruction
         var pb = Plane(s => s.B); var pg = Plane(s => s.G); var pr = Plane(s => s.R);
         static byte At((double A, double Bx, double Cy) p, double dx, double dy) => (byte)Math.Clamp(Math.Round(p.A + p.Bx * dx + p.Cy * dy), 0, 255);
         BackgroundAt gradient = (x, y) => (At(pb, x - cx, y - cy), At(pg, x - cx, y - cy), At(pr, x - cx, y - cy));
-        return Share(samples, gradient) >= Plain ? gradient : null;
+        // Stage E: row by row when that explains the background clearly better (a band of two tones, which a gradient
+        // fits only roughly, leaving a smear of the middle tone where the two meet).
+        var rows = Rows(samples, area);
+        var fits = Share(samples, gradient) >= Plain;
+        if (rows != null && (!fits || Error(samples, rows) < 0.5 * Error(samples, gradient))) return rows;
+        return fits ? gradient : null;
+    }
+    private static double Error(List<(int X, int Y, byte B, byte G, byte R)> samples, BackgroundAt at) =>
+        samples.Average(s => { var (b, g, r) = at(s.X, s.Y); return (double)Distance(s.B, s.G, s.R, b, g, r); });
+
+    /// <summary>Stage E: a background that changes down the piece but not across it (a glossy button, a band of two
+    /// tones): each row's colour is the middle of that row's samples either side of the text, rows without enough
+    /// samples taking the nearest row that has them. Used only if it explains the background as well as the others must.</summary>
+    private static BackgroundAt? Rows(List<(int X, int Y, byte B, byte G, byte R)> samples, Int32Rect area)
+    {
+        var rows = new (byte B, byte G, byte R)?[area.Height];
+        foreach (var row in samples.GroupBy(s => s.Y - area.Y))
+        {
+            if (row.Count() < 4) continue;
+            byte Mid(Func<(int X, int Y, byte B, byte G, byte R), byte> c) { var v = row.Select(c).OrderBy(b => b).ToArray(); return v[v.Length / 2]; }
+            rows[row.Key] = (Mid(s => s.B), Mid(s => s.G), Mid(s => s.R));
+        }
+        if (rows.All(r => r == null)) return null;
+        for (var pass = 0; pass < 2; pass++)
+            for (var i = 0; i < rows.Length; i++)
+                if (rows[i] == null)
+                {
+                    var j = Enumerable.Range(1, rows.Length).Select(d => pass == 0 ? i - d : i + d).FirstOrDefault(k => k >= 0 && k < rows.Length && rows[k] != null, -1);
+                    if (j >= 0) rows[i] = rows[j];
+                }
+        if (rows.Any(r => r == null)) return null;
+        var top = area.Y; var last = rows.Length - 1;
+        BackgroundAt byRow = (_, y) => rows[Math.Clamp(y - top, 0, last)]!.Value;
+        return Share(samples, byRow) >= Plain ? byRow : null;
     }
     private static double Share(List<(int X, int Y, byte B, byte G, byte R)> samples, BackgroundAt at)
     {
@@ -482,10 +517,31 @@ internal static class Reconstruction
                 if (!allowed[i] || isCore[i]) { if (isCore[i]) inMask[i] = true; continue; }
                 if (Distance(source, i, background, width) > Noise && Near(isCore, width, height, x, y, 2)) inMask[i] = true;
             }
-        var grown = (bool[])inMask.Clone();
+        // Stage E: and what joins on to it, inside the boxes or just past them (the rest of an accent on the box's edge,
+        // an italic letter leaning out of its box), never into another piece's words or redaction.
+        var lean = Math.Max(2, unit.LineHeight / 8);
+        var reach = new bool[width * height];
+        foreach (var w in unit.Words) Fill(reach, width, height, Inflate(w, Pad + lean));
+        bool Open(int j) => allowed[j] || reach[j] && text?[j] != true && protect?[j] != true;
+        var zone = Clip(Inflate(unit.Bounds, Pad + lean), width, height);
+        var follow = new Stack<int>();
         for (var y = area.Y; y < area.Y + area.Height; y++)
-            for (var x = area.X; x < area.X + area.Width; x++)
-                if (allowed[y * width + x] && !inMask[y * width + x] && Near(inMask, width, height, x, y, 1)) grown[y * width + x] = true;
+            for (var x = area.X; x < area.X + area.Width; x++) if (inMask[y * width + x]) follow.Push(y * width + x);
+        while (follow.Count > 0)
+        {
+            var i = follow.Pop(); int fx = i % width, fy = i / width;
+            for (var dy = -1; dy <= 1; dy++)
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    int nx = fx + dx, ny = fy + dy, j = ny * width + nx;
+                    if (nx < zone.X || ny < zone.Y || nx >= zone.X + zone.Width || ny >= zone.Y + zone.Height || inMask[j] || !Open(j)) continue;
+                    if (Distance(source, j, background, width) > Noise) { inMask[j] = true; follow.Push(j); }
+                }
+        }
+        var grown = (bool[])inMask.Clone();
+        for (var y = zone.Y; y < zone.Y + zone.Height; y++)
+            for (var x = zone.X; x < zone.X + zone.Width; x++)
+                if (Open(y * width + x) && !inMask[y * width + x] && Near(inMask, width, height, x, y, 1)) grown[y * width + x] = true;
         // Marks reaching the edge of the boxes belong to something else as well: leave the piece alone.
         int edge = 0, touching = 0;
         for (var y = area.Y; y < area.Y + area.Height; y++)
@@ -499,8 +555,8 @@ internal static class Reconstruction
             }
         if (edge == 0 || touching > edge * 0.12) return null;
         var pixels = new List<int>();
-        for (var y = area.Y; y < area.Y + area.Height; y++)
-            for (var x = area.X; x < area.X + area.Width; x++)
+        for (var y = zone.Y; y < zone.Y + zone.Height; y++)
+            for (var x = zone.X; x < zone.X + zone.Width; x++)
                 if (grown[y * width + x]) pixels.Add(y * width + x);
         pixels.AddRange(Accents(source, width, height, unit, background, allowed, text, protect));
         coreCount = core.Count;
@@ -515,7 +571,8 @@ internal static class Reconstruction
         var found = new HashSet<int>();
         foreach (var w in unit.Words)
         {
-            int x0 = Math.Max(0, w.X - Pad), x1 = Math.Min(width, w.X + w.Width + Pad), y1 = Math.Max(0, w.Y - Pad), y0 = Math.Max(0, y1 - (int)Math.Ceiling(0.45 * h));
+            // Stage E: two pixels wider than the word, for an accent's fringe hanging past a narrow letter ("í").
+            int x0 = Math.Max(0, w.X - Pad - 2), x1 = Math.Min(width, w.X + w.Width + Pad + 2), y1 = Math.Max(0, w.Y - Pad), y0 = Math.Max(0, y1 - (int)Math.Ceiling(0.45 * h));
             if (y1 - y0 < 2 || x1 - x0 < 2) continue;
             bool Mark(int x, int y) => !allowed[y * width + x] && Distance(source, y * width + x, background, width) > Noise;
             var seen = new bool[(x1 - x0) * (y1 - y0)];
@@ -524,11 +581,12 @@ internal static class Reconstruction
                 {
                     if (seen[(sy - y0) * (x1 - x0) + sx - x0] || !Mark(sx, sy)) continue;
                     var part = new List<int>(); var queue = new Queue<(int X, int Y)>(); queue.Enqueue((sx, sy)); seen[(sy - y0) * (x1 - x0) + sx - x0] = true;
-                    var alone = true;
+                    var alone = true; var inText = false;
                     while (queue.Count > 0)
                     {
                         var (x, y) = queue.Dequeue(); part.Add(y * width + x);
-                        if (y == y0 && y0 > 0 || x == x0 || x == x1 - 1 || protect?[y * width + x] == true || text?[y * width + x] == true) alone = false;
+                        if (y == y0 && y0 > 0 || x == x0 || x == x1 - 1 || protect?[y * width + x] == true) alone = false;
+                        if (text?[y * width + x] == true) inText = true;
                         for (var dy = -1; dy <= 1; dy++)
                             for (var dx = -1; dx <= 1; dx++)
                             {
@@ -536,6 +594,14 @@ internal static class Reconstruction
                                 if (nx < x0 || ny < y0 || nx >= x1 || ny >= y1 || seen[(ny - y0) * (x1 - x0) + nx - x0] || !Mark(nx, ny)) continue;
                                 seen[(ny - y0) * (x1 - x0) + nx - x0] = true; queue.Enqueue((nx, ny));
                             }
+                    }
+                    // Stage E: inside another piece's word box only when a clear row sets it apart from that piece's
+                    // letters above (OCR boxes often reach below the ink).
+                    if (inText)
+                    {
+                        var top = part.Min(i => i / width);
+                        if (top < 2 || Enumerable.Range(x0, x1 - x0).Any(x => Distance(source, (top - 1) * width + x, background, width) > Noise)
+                            || Enumerable.Range(x0, x1 - x0).Any(x => Distance(source, (top - 2) * width + x, background, width) > Noise)) alone = false;
                     }
                     if (!alone || part.Count > 0.2 * h * h) continue;
                     foreach (var i in part)

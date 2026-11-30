@@ -112,3 +112,35 @@ Every figure below comes from `--translate-diagnose` on the two owner fixtures (
 - The review keeps prices with the option on and sends everything with it off, and follows corrections.
 - The option is on by default.
 - The OpenAI instruction has the context and still the data-only rule.
+
+## Stage E: Masks and background
+
+**What changed (`Desktop/Translation/Reconstruction.cs`):**
+- **Ink that leans out of its box.** After the fringe, the mask now follows the ink that joins on to it into a band just past the word boxes (Pad plus an eighth of the line height, 2 px at least). It never enters another piece's word boxes or redaction. This covers italic letters leaning past upright boxes, and the rest of an accent on a box's edge. The guard against marks running into a border or a box is unchanged, so a piece whose ink crosses its box edges a lot is still left alone (Complex Background).
+- **Accents.**
+  - The search above each word is 2 px wider, for an accent's fringe hanging past a narrow letter ("í").
+  - An accent inside another piece's word box (OCR boxes often reach below the ink) is taken only when the two rows above it are clear, so it is set apart from that piece's letters. Before, any mark in another piece's box was left. The clear-row test now uses the rows above the mark itself, so it also works when OCR's box covers little more than the x-height.
+- **Two-tone backgrounds.** A row-by-row background (the median of each row's samples either side of the text) is used when the plain colour and the gradient don't explain the background, or when it explains it with less than half the gradient's error. This is for a glossy button, or a band of two tones with the change running through the text, where the gradient left a smear of the middle tone.
+- **A drop-down's arrow.** An arrow read by OCR as one symbol ("¥", "v") after a word is left out of the piece, so it is not repainted as text. After a number, the symbol is a currency and stays ("100 ¥").
+
+**Diagnostics.** `--translate-diagnose` now lists each preserve or icon region that was touched, and, for each replaced piece, how many pixels it changed outside the translate regions.
+
+**Result** (offline provider, Icelandic → English, Keep on; before = Stage D):
+
+| Metric | 01 before → after | 02 before → after | Target |
+|---|---|---|---|
+| Preserve regions repainted | 1 → 1 | 0 → 0 | 0 |
+| Icon or photo regions repainted | 0 → 0 | 1 → **0** | 0 |
+| Pixels changed outside the translate regions | 392 → 402 | 78 → **0** | 0 |
+| Pixels changed outside the masks | 0 → 0 | 0 → 0 | 0 |
+| Pieces replaced / kept | 36 / 19 → 36 / 19 | 19 / 3 → 19 / 3 | |
+
+- **Fixed by eye:** the accent left over "Á" on 01's cards, the fringe of the "í" accent in 02's search placeholder, the tails of the italic "og vill eiga" on 01, and the drop-down arrow on 02 that had been repainted with its label.
+- **01's remaining 402 px are all "Álftanesi".** It is translated rather than kept (see Stage D), and its mask is now complete, accent included, so it covers a few more pixels than before.
+- The heading dashes and the "| X" on 01 stay as they were, by Stage C's design (symbols on their own are not text to replace).
+
+**Checks (`Release360QualityChecks.StageE`).** Each was confirmed to fail on the Stage D code and pass on this one:
+- A drop-down's arrow read as "¥" is left out of the label's piece; after "100" it stays.
+- An accent inside a kept price's overhanging box, above an x-height OCR box, is painted out with its word (0 px left), and the price is untouched.
+- Italic words with upright per-word boxes are painted out whole (0 px left; the Stage D code leaves 9 px).
+- A two-tone button's text is replaced with nothing left (the Stage D code leaves 923 px of smear).
