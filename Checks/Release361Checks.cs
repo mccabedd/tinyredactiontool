@@ -9,9 +9,12 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using TinyRedaction.Core;
 using TinyRedaction.Desktop;
+using TinyRedaction.Desktop.Ocr;
 using TinyRedaction.Desktop.Translation;
 
 internal static class Release361Checks
@@ -24,6 +27,7 @@ internal static class Release361Checks
             Rules(check);
             RunAsync(() => Providers(check));
             Rebuild(check);
+            Graphics(check);
         }
         finally { TranslationService.TestHandler = null; TranslationService.TestDelay = null; }
     }
@@ -151,5 +155,122 @@ internal static class Release361Checks
         var result = Reconstruction.Run(pixels, width, height, [unit], new Dictionary<string, string>(), new HashSet<string>(), null, null, new HashSet<string> { "u1" });
         check(result.Units[0].Status == UnitStatus.ValuesChanged && result.Units[0].Text == null && result.Pixels.SequenceEqual(pixels) && result.Units[0].Reason.Contains("number, date, code or address"),
             "3.6.1 DEF-14: a piece whose values would have changed keeps every pixel and is reported with that reason");
+    }
+
+    // ---- DEF-02 / DEF-01: chart bars, swatches, icons and tick boxes read as letters ----------------------------------
+    // Drawn here, in colour, with WPF; nothing is taken from a fixture picture.
+    private sealed class Paint(int width, int height, Color background)
+    {
+        public readonly int Width = width, Height = height;
+        private readonly List<Action<DrawingContext>> draws = [];
+        public void Add(Action<DrawingContext> draw) => draws.Add(draw);
+        public byte[] Pixels(Action<DrawingContext>? only = null)
+        {
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(new SolidColorBrush(background), null, new Rect(0, 0, Width, Height));
+                if (only != null) only(dc); else foreach (var d in draws) d(dc);
+            }
+            var rtb = new RenderTargetBitmap(Width, Height, 96, 96, PixelFormats.Pbgra32); rtb.Render(visual);
+            var p = new byte[Width * Height * 4]; rtb.CopyPixels(p, Width * 4, 0);
+            for (var i = 3; i < p.Length; i += 4) p[i] = 255;
+            return p;
+        }
+        /// <summary>The box round the ink of one drawing made alone, as OCR would report it.</summary>
+        public Int32Rect Ink(Action<DrawingContext> draw)
+        {
+            var p = Pixels(draw); int left = Width, top = Height, right = -1, bottom = -1;
+            for (var y = 0; y < Height; y++) for (var x = 0; x < Width; x++)
+                {
+                    var i = (y * Width + x) * 4;
+                    if (Math.Max(Math.Abs(p[i] - background.B), Math.Max(Math.Abs(p[i + 1] - background.G), Math.Abs(p[i + 2] - background.R))) > 60)
+                    { left = Math.Min(left, x); right = Math.Max(right, x); top = Math.Min(top, y); bottom = Math.Max(bottom, y); }
+                }
+            return new(left, top, right - left + 1, bottom - top + 1);
+        }
+    }
+    private static Action<DrawingContext> Words(string text, double size, Point at, Color colour, bool bold = false) => dc => dc.DrawText(
+        new FormattedText(text, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal), size, new SolidColorBrush(colour), 1.0), at);
+    private static RecognitionResult Line(int width, int height, params (string Text, Int32Rect Box)[] words)
+    {
+        var all = words.Select(w => new RecognizedWord(w.Text, w.Box, 90)).ToList();
+        var bounds = TextUnits.Union(words.Select(w => w.Box).ToList());
+        var line = new RecognizedLine(1, string.Join(' ', words.Select(w => w.Text)), bounds, all);
+        return new(width, height, new Point(), "pol", line.Text, 90, [new RecognizedBlock(1, 0, bounds, [line])], [], TimeSpan.Zero, TimeSpan.Zero);
+    }
+    private static string Show(IEnumerable<TextUnit> units) => string.Join(" | ", units.Select(u => u.Text));
+
+    private static void Graphics(Action<bool, string> check)
+    {
+        var ink = Color.FromRgb(40, 40, 40); var white = Colors.White;
+
+        // A chart's bar between its label and its value, read as "a" (its box running on into the gap after it).
+        {
+            const int width = 400, height = 50; var c = new Paint(width, height, white);
+            var label = Words("Teknik", 18, new(10, 12), ink); var value = Words("82", 18, new(312, 12), ink);
+            var bar = new Int32Rect(100, 14, 200, 22);
+            c.Add(label); c.Add(dc => dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(38, 166, 154)), null, new Rect(bar.X, bar.Y, bar.Width, bar.Height))); c.Add(value);
+            var picture = new Picture(c.Pixels(), width, height);
+            var labelBox = c.Ink(label); var valueBox = c.Ink(value);
+            check(Blocks.Covers(picture, new Int32Rect(bar.X, bar.Y, bar.Width + 6, bar.Height)) && !Blocks.Covers(picture, labelBox) && !Blocks.Covers(picture, valueBox),
+                "3.6.1 DEF-02: a solid bar read as a letter is found as a block; the words beside it are not");
+            var units = TextUnits.From(Line(width, height, ("Teknik", labelBox), ("a", new Int32Rect(bar.X, bar.Y, bar.Width + 6, bar.Height)), ("82", valueBox)), picture);
+            check(units.All(u => u.Text != "a" && !u.Text.Contains(" a") && !(u.Bounds.X < bar.X + bar.Width - 4 && bar.X + 4 < u.Bounds.X + u.Bounds.Width)),
+                "3.6.1 DEF-02: no piece holds the bar, so it is never painted out (" + Show(units) + ")");
+        }
+
+        // A colour swatch inside the box of the word beside it: the piece is left as it was, not painted out round it.
+        {
+            const int width = 200, height = 40; var c = new Paint(width, height, white);
+            var word = Words("Czerwony", 16, new(34, 10), ink); c.Add(word);
+            c.Add(dc => dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(200, 40, 40)), null, new Rect(12, 13, 14, 14)));
+            var pixels = c.Pixels(); var w = c.Ink(word); var box = new Int32Rect(12, Math.Min(13, w.Y), w.X + w.Width - 12, Math.Max(27, w.Y + w.Height) - Math.Min(13, w.Y));
+            var unit = new TextUnit("u1", "Czerwony", box, [box], [box], box.Height, AnnotationAlign.Left);
+            var result = Reconstruction.Run(pixels, width, height, [unit], new Dictionary<string, string> { ["u1"] = "Red" }, new HashSet<string>(), null);
+            check(result.Units[0].Text == null && result.Pixels.SequenceEqual(pixels),
+                $"3.6.1 DEF-02: a piece whose box holds a solid swatch keeps every pixel (status {result.Units[0].Status})");
+        }
+
+        // A grey magnifier before a white word on a dark bar, read as "Q,"; and a light tick box read as "L]".
+        var dark = Color.FromRgb(32, 38, 45);
+        {
+            const int width = 220, height = 44; var c = new Paint(width, height, dark);
+            var grey = new Pen(new SolidColorBrush(Color.FromRgb(139, 154, 169)), 2.2);
+            Action<DrawingContext> glass = dc => { dc.DrawEllipse(null, grey, new Point(21, 20), 7, 7); dc.DrawLine(grey, new Point(26, 25), new Point(32, 31)); };
+            var word = Words("Search", 18, new(50, 9), white); c.Add(glass); c.Add(word);
+            var picture = new Picture(c.Pixels(), width, height);
+            var units = TextUnits.From(Line(width, height, ("Q,", c.Ink(glass)), ("Search", c.Ink(word))), picture);
+            check(units.Select(u => u.Text).SequenceEqual(["Search"]), "3.6.1 DEF-01: an icon in another colour read as \"Q,\" is not part of the word after it (" + Show(units) + ")");
+            var dotted = TextUnits.From(Line(width, height, ("Ql.", c.Ink(glass)), ("Search", c.Ink(word))), picture);
+            check(dotted.Select(u => u.Text).SequenceEqual(["Search"]), "3.6.1 DEF-01: the same icon read as \"Ql.\" (a full stop after it) is not part of it either (" + Show(dotted) + ")");
+        }
+        {
+            const int width = 220, height = 44; var c = new Paint(width, height, dark);
+            var pen = new Pen(new SolidColorBrush(Color.FromRgb(230, 235, 240)), 1.5);
+            Action<DrawingContext> tick = dc => dc.DrawRectangle(null, pen, new Rect(10.75, 12.75, 17, 17));
+            var word = Words("Ask first", 18, new(38, 9), Color.FromRgb(231, 237, 241)); c.Add(tick); c.Add(word);
+            var picture = new Picture(c.Pixels(), width, height);
+            var units = TextUnits.From(Line(width, height, ("L]", c.Ink(tick)), ("Ask first", c.Ink(word))), picture);
+            check(units.Select(u => u.Text).SequenceEqual(["Ask first"]), "3.6.1 DEF-01: an empty tick box (same colour as the text) read as \"L]\" is not part of its label (" + Show(units) + ")");
+        }
+
+        // Letters are not graphics: a round "O" before a word in the same colour, and the stem of a large bold "I".
+        {
+            const int width = 220, height = 60; var c = new Paint(width, height, dark);
+            var o = Words("O", 18, new(10, 9), white); var open = Words("Open", 18, new(40, 9), white); var i = Words("I", 40, new(150, 2), white, bold: true);
+            c.Add(o); c.Add(open); c.Add(i);
+            var picture = new Picture(c.Pixels(), width, height);
+            var oBox = c.Ink(o); var openBox = c.Ink(open);
+            check(!Blocks.Graphic(picture, new RecognizedWord("O", oBox, 90), new RecognizedWord("Open", openBox, 90)) && !Blocks.Covers(picture, c.Ink(i)),
+                "3.6.1 DEF-01/02: a letter \"O\" in the text's colour is not an icon, and a bold \"I\" is not a block");
+        }
+
+        // A drop-down's small flat arrow read as "x"; a letter "x" is as tall as the small letters beside it.
+        check(Blocks.Mark(new RecognizedWord("x", new Int32Rect(870, 100, 10, 5), 33), new RecognizedWord("landinu", new Int32Rect(732, 93, 124, 17), 83))
+            && !Blocks.Mark(new RecognizedWord("x", new Int32Rect(870, 97, 9, 9), 90), new RecognizedWord("landinu", new Int32Rect(732, 93, 124, 17), 83))
+            && !Blocks.Mark(new RecognizedWord("-", new Int32Rect(870, 100, 10, 3), 90), new RecognizedWord("landinu", new Int32Rect(732, 93, 124, 17), 83)),
+            "3.6.1 DEF-01: a small flat arrow read as \"x\" is a mark; a letter \"x\" and a dash are not");
     }
 }

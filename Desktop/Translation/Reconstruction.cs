@@ -97,6 +97,13 @@ internal static class TextUnits
             int after = n == words.Count - 1 ? int.MaxValue : words[n + 1].Bounds.X - (word.Bounds.X + word.Bounds.Width);
             var spaced = Math.Max(before, after) > 0.5 * height;
             if (ControlGlyph(word.Text) || dashes && Dash(word.Text) || picture != null && spaced && Icon(picture, word)) { Close(); continue; }
+            // 3.6.1 DEF-02: a solid block (a chart's bar, a colour swatch) read as letters is a graphic: it ends the piece
+            // and is never part of one, however sure or unsure the engine was.
+            if (picture != null && Blocks.Covers(picture, word.Bounds)) { Close(); continue; }
+            // 3.6.1 DEF-01: an icon or a tick box read as one or two letters ("Q,", "L]"), with some space between it and the
+            // nearest word (a third of that word's height; letters set closer are one word).
+            var near = n > 0 && before <= after ? words[n - 1] : n + 1 < words.Count ? words[n + 1] : null;
+            if (picture != null && (near == null || Math.Min(before, after) >= 0.3 * near.Bounds.Height) && (Blocks.Graphic(picture, word, near) || Blocks.Mark(word, near))) { Close(); continue; }
             if (group.Count > 0 && word.Bounds.X - (group[^1].Bounds.X + group[^1].Bounds.Width) > apart) Close();
             // Candidate 3: the edge of a box between two words (a drop-down beside its label) ends the piece too.
             if (group.Count > 0 && picture != null && Edge(picture, group[^1].Bounds.X + group[^1].Bounds.Width, word.Bounds.X, top, bottom) >= 0) Close();
@@ -337,6 +344,151 @@ internal static class TextUnits
     }
 }
 
+/// <summary>3.6.1 DEF-02: solid blocks of one colour (a chart's bar, a colour swatch, a filled box), found as connected
+/// marks: at least <see cref="Least"/> pixels each way, filling nearly all of their own rectangle, nearly all one colour.
+/// No letter is that: letters have counters, curves and gaps, and a letter's solid stem is thin. Tall narrow blocks must be
+/// wider still (<see cref="LeastTall"/>), so that the stem of a large "I" or "l" is not taken for one. Nothing here uses
+/// what OCR read or how sure it was.</summary>
+internal static class Blocks
+{
+    internal const int Least = 8, LeastTall = 12;
+    internal const double Solid = 0.9, OneColour = 0.9;
+    private const int Ink = 40, Tone = 14;
+
+    /// <summary>The blocks among the connected marks inside <paramref name="area"/> (pixel indexes for which
+    /// <paramref name="ink"/> is true, joined across corners), as rectangles.</summary>
+    internal static List<Int32Rect> Find(byte[] p, int width, Int32Rect area, Func<int, bool> ink)
+    {
+        var found = new List<Int32Rect>();
+        if (area.Width < Least || area.Height < Least) return found;
+        var seen = new bool[area.Width * area.Height]; var stack = new Stack<int>(); var part = new List<int>();
+        for (var sy = area.Y; sy < area.Y + area.Height; sy++)
+            for (var sx = area.X; sx < area.X + area.Width; sx++)
+            {
+                var s = (sy - area.Y) * area.Width + sx - area.X;
+                if (seen[s] || !ink(sy * width + sx)) continue;
+                seen[s] = true; stack.Push(sy * width + sx); part.Clear();
+                int left = sx, right = sx, top = sy, bottom = sy;
+                while (stack.Count > 0)
+                {
+                    var i = stack.Pop(); part.Add(i);
+                    int x = i % width, y = i / width;
+                    left = Math.Min(left, x); right = Math.Max(right, x); top = Math.Min(top, y); bottom = Math.Max(bottom, y);
+                    for (var dy = -1; dy <= 1; dy++)
+                        for (var dx = -1; dx <= 1; dx++)
+                        {
+                            int nx = x + dx, ny = y + dy;
+                            if (nx < area.X || ny < area.Y || nx >= area.X + area.Width || ny >= area.Y + area.Height) continue;
+                            var n = (ny - area.Y) * area.Width + nx - area.X;
+                            if (seen[n] || !ink(ny * width + nx)) continue;
+                            seen[n] = true; stack.Push(ny * width + nx);
+                        }
+                }
+                int w = right - left + 1, h = bottom - top + 1;
+                if (Math.Min(w, h) < Least || h > w && w < LeastTall || part.Count < Solid * w * h) continue;
+                byte Mid(int c) { var v = part.Select(i => p[i * 4 + c]).OrderBy(b => b).ToArray(); return v[v.Length / 2]; }
+                var (mb, mg, mr) = (Mid(0), Mid(1), Mid(2));
+                var same = part.Count(i => Math.Max(Math.Abs(p[i * 4] - mb), Math.Max(Math.Abs(p[i * 4 + 1] - mg), Math.Abs(p[i * 4 + 2] - mr))) <= Tone);
+                if (same >= OneColour * part.Count) found.Add(new(left, top, w, h));
+            }
+        return found;
+    }
+
+    /// <summary>Whether a word's box is mostly a solid block: the marks unlike the background round the box (the middle
+    /// colour of the ring two pixels outside it) hold a block covering at least half the box.</summary>
+    internal static bool Covers(Picture picture, Int32Rect b)
+    {
+        if (b.Width < Least || b.Height < Least || MarksIn(picture, b) is not { } marks) return false;
+        var width = picture.Width;
+        bool Marked(int i) => marks.Ink[(i / width - b.Y) * b.Width + i % width - b.X];
+        return Find(picture.Pixels, width, b, Marked).Any(k => (long)k.Width * k.Height >= 0.5 * b.Width * b.Height);
+    }
+
+    /// <summary>The background round a box (the middle colour of the ring two pixels outside it), which pixels inside
+    /// differ clearly from it, and the colour of the strongest of those (the ink's own colour, not its anti-aliased edge).
+    /// Null when the box is at the picture's edge or holds no clear marks.</summary>
+    private sealed record Marks(bool[] Ink, int Width, int Height, (byte B, byte G, byte R) Colour);
+    private static Marks? MarksIn(Picture picture, Int32Rect b)
+    {
+        if (b.X < 2 || b.Y < 2 || b.X + b.Width + 2 > picture.Width || b.Y + b.Height + 2 > picture.Height) return null;
+        var (p, width) = (picture.Pixels, picture.Width);
+        var ring = new List<int>();
+        for (var x = b.X - 2; x < b.X + b.Width + 2; x++) { ring.Add(((b.Y - 2) * width + x) * 4); ring.Add(((b.Y + b.Height + 1) * width + x) * 4); }
+        for (var y = b.Y - 2; y < b.Y + b.Height + 2; y++) { ring.Add((y * width + b.X - 2) * 4); ring.Add((y * width + b.X + b.Width + 1) * 4); }
+        byte Mid(int c) { var v = ring.Select(i => p[i + c]).OrderBy(x => x).ToArray(); return v[v.Length / 2]; }
+        var (bb, bg, br) = (Mid(0), Mid(1), Mid(2));
+        var diff = new int[b.Width * b.Height]; var strongest = 0;
+        for (var y = 0; y < b.Height; y++)
+            for (var x = 0; x < b.Width; x++)
+            {
+                var i = ((b.Y + y) * width + b.X + x) * 4;
+                var d = Math.Max(Math.Abs(p[i] - bb), Math.Max(Math.Abs(p[i + 1] - bg), Math.Abs(p[i + 2] - br)));
+                diff[y * b.Width + x] = d; strongest = Math.Max(strongest, d);
+            }
+        if (strongest <= Ink) return null;
+        var strong = new List<int>();
+        for (var k = 0; k < diff.Length; k++) if (diff[k] >= 0.7 * strongest) strong.Add(((b.Y + k / b.Width) * width + b.X + k % b.Width) * 4);
+        byte Of(int c) { var v = strong.Select(i => p[i + c]).OrderBy(x => x).ToArray(); return v[v.Length / 2]; }
+        return new([.. diff.Select(d => d > Ink)], b.Width, b.Height, (Of(0), Of(1), Of(2)));
+    }
+
+    internal const int OtherColour = 48;
+    /// <summary>3.6.1 DEF-01: a "word" of one or two characters (no digit) in an about square box that is really a
+    /// graphic: an outlined box (a tick box: marks along all four sides of their rectangle, nothing inside), or a shape
+    /// drawn in clearly another colour than the text beside it (an icon before a menu item). The caller has already found
+    /// it set apart from that text.</summary>
+    /// <summary>A small flat mark read as a letter (a drop-down's arrow read as "x" or "v"): one or two characters with a
+    /// letter and no digit, under two fifths as tall as the word beside it and at least half as wide again as it is tall.
+    /// A letter on its own is at least as tall as the small letters of the words beside it and about as wide as tall.</summary>
+    internal static bool Mark(RecognizedWord word, RecognizedWord? beside)
+    {
+        var t = word.Text.Trim(); var b = word.Bounds;
+        return beside != null && t.Length is 1 or 2 && t.Any(char.IsLetter) && !t.Any(char.IsDigit)
+            && b.Height < SmallMark * beside.Bounds.Height && b.Width >= 1.5 * b.Height;
+    }
+    internal const double SmallMark = 0.4;
+
+    internal static bool Graphic(Picture picture, RecognizedWord word, RecognizedWord? beside)
+    {
+        // Full stops and commas after it are the engine's guess at the icon's edge ("Ql.", "Q,"), not letters.
+        var t = word.Text.Trim().TrimEnd('.', ',', ':', ';'); var b = word.Bounds;
+        if (t.Length is 0 or > 2 || t.Any(char.IsDigit) || b.Width < Least || b.Height < Least || b.Width > 1.35 * b.Height || b.Height > 1.35 * b.Width) return false;
+        var marks = MarksIn(picture, b);
+        if (marks == null) return false;
+        if (Frame(marks)) return true;
+        if (beside == null || MarksIn(picture, beside.Bounds) is not { } text) return false;
+        var (c, o) = (marks.Colour, text.Colour);
+        return Math.Max(Math.Abs(c.B - o.B), Math.Max(Math.Abs(c.G - o.G), Math.Abs(c.R - o.R))) > OtherColour;
+    }
+
+    /// <summary>Marks that outline a rectangle: along each side, nearly every position has a mark within two pixels of
+    /// that side, and the inside (a quarter in from each side) is nearly empty. Round letters ("O", "Q") touch their
+    /// rectangle's sides only near the middle; letters with straight sides leave one side open or fill the middle.</summary>
+    private static bool Frame(Marks m)
+    {
+        int left = m.Width, right = -1, top = m.Height, bottom = -1;
+        for (var y = 0; y < m.Height; y++)
+            for (var x = 0; x < m.Width; x++)
+                if (m.Ink[y * m.Width + x]) { left = Math.Min(left, x); right = Math.Max(right, x); top = Math.Min(top, y); bottom = Math.Max(bottom, y); }
+        int w = right - left + 1, h = bottom - top + 1;
+        if (right < 0 || w < Least || h < Least || w > 1.35 * h || h > 1.35 * w) return false;
+        bool Any(int x0, int y0, int x1, int y1)
+        {
+            for (var y = Math.Max(top, y0); y <= Math.Min(bottom, y1); y++)
+                for (var x = Math.Max(left, x0); x <= Math.Min(right, x1); x++)
+                    if (m.Ink[y * m.Width + x]) return true;
+            return false;
+        }
+        double Side(Func<int, bool> at, int from, int to) => Enumerable.Range(from, to - from + 1).Count(at) / (double)(to - from + 1);
+        if (Side(y => Any(left, y, left + 2, y), top, bottom) < 0.85 || Side(y => Any(right - 2, y, right, y), top, bottom) < 0.85
+            || Side(x => Any(x, top, x, top + 2), left, right) < 0.85 || Side(x => Any(x, bottom - 2, x, bottom), left, right) < 0.85) return false;
+        int ix = Math.Max(3, w / 4), iy = Math.Max(3, h / 4), inside = 0, count = 0;
+        for (var y = top + iy; y <= bottom - iy; y++)
+            for (var x = left + ix; x <= right - ix; x++) { count++; if (m.Ink[y * m.Width + x]) inside++; }
+        return count > 0 && inside <= 0.05 * count;
+    }
+}
+
 /// <summary>Why a piece of text was or wasn't replaced.</summary>
 internal enum UnitStatus { Replaced, NotTranslated, Excluded, Protected, ComplexBackground, DoesNotFit, Kept, ValuesChanged }
 
@@ -534,6 +686,9 @@ internal static class Reconstruction
                 if (allowed[i] && Distance(source, i, background, width) >= coreLevel) { core.Add(i); isCore[i] = true; }
             }
         if (core.Count == 0) return null;
+        // 3.6.1 DEF-02: a solid block among the marks (a bar or swatch inside a word box) is a graphic, not text: the piece
+        // is left as it was rather than painting the graphic out.
+        if (Blocks.Find(source, width, area, i => isCore[i]).Count > 0) return null;
         var inMask = new bool[width * height];
         // Fringe: unlike the background and within two pixels of the core; then one pixel more, all inside the boxes.
         for (var y = area.Y; y < area.Y + area.Height; y++)
