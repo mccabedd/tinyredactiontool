@@ -396,12 +396,31 @@ internal static class V361Baseline
             }
             if (name == "offline") OfflineEngine.Sweep(all: true);
             Assess(f, kept!, units, unitRegions, regionUnits, text, bytes, width, height, protectedPx, footprint, label, name, sub, evidence, setting, rawCer, cleanedCer, rawWer, recall, precision, merges, splits, pieceMissed, say);
+            // 3.6.1 Stage 5: when TRT was unsure of the language offline, the review asks; this row is the user choosing the
+            // fixture's language there. The provider stays offline (never switched to another or to an online one).
+            if (name == "offline")
+            {
+                using var probe = make();
+                var (proposed, unsureOffline) = TranslationLanguages.Resolve(new AppSettings().TranslationSource, string.Join(' ', units.Select(u => u.Text)), outcome, probe.UsesNetwork);
+                if (unsureOffline && proposed != f.Language)
+                {
+                    Translated? chosen = null;
+                    for (var run = 0; run <= n; run++)
+                    {
+                        using var provider = make();
+                        if (provider.UsesNetwork) throw new InvalidOperationException("offline recovery row must stay offline");
+                        chosen = Translate(f, units, bytes, width, height, provider, setting, outcome, run, run == 0, evidence, cjk, f.Language);
+                    }
+                    OfflineEngine.Sweep(all: true);
+                    Assess(f, chosen!, units, unitRegions, regionUnits, text, bytes, width, height, protectedPx, footprint, label, "offline (language chosen in review)", sub, evidence, setting, rawCer, cleanedCer, rawWer, recall, precision, merges, splits, pieceMissed, say);
+                }
+            }
         }
     }
 
     private sealed record Translated(ReconstructionResult? Rebuilt, byte[]? Flat, string Source, string? Error, IReadOnlyDictionary<string, string> Translations, HashSet<string> KeptByRule, HashSet<string> KeptUnchanged, int Unmatched, TranslationResult? Result);
 
-    private static Translated Translate(Fixture f, IReadOnlyList<TextUnit> units, byte[] bytes, int width, int height, ITranslationProvider provider, string setting, OcrOutcome outcome, int run, bool warm, string evidence, bool cjk)
+    private static Translated Translate(Fixture f, IReadOnlyList<TextUnit> units, byte[] bytes, int width, int height, ITranslationProvider provider, string setting, OcrOutcome outcome, int run, bool warm, string evidence, bool cjk, string? chosenInReview = null)
     {
         var settings = new AppSettings(); var policy = new ManagedPolicy(); var target = settings.TranslationTarget;
         var watch = Stopwatch.StartNew();
@@ -412,6 +431,9 @@ internal static class V361Baseline
         var (source, unsure) = TranslationLanguages.Resolve(settings.TranslationSource, text, outcome, provider.UsesNetwork);
         var identified = TranslationLanguages.FromText(text);
         var sourceLabel = $"{source}{(unsure ? " (unsure: asked in the review)" : "")} (identified from text: {identified ?? "none"}; statistics: {TranslationLanguages.FromStatistics(text) ?? "none"}; OCR read as {outcome.Languages})";
+        // 3.6.1 Stage 5: the recovery path. The review offered `source` and said TRT is not sure; the user chose the
+        // language of the text there (as CaptureController does with review.Source). Same provider, same OCR reading.
+        if (chosenInReview != null) { sourceLabel = $"{chosenInReview} (language chosen in the review; proposed {sourceLabel})"; source = chosenInReview; unsure = false; }
         var keptRule = settings.TranslationKeepUnchanged ? units.Where(u => TranslationKeep.Reason(TranslationRules.Clean(u.Text), source, target) != null).Select(u => u.Id).ToHashSet() : [];
         var included = units.Where(u => !keptRule.Contains(u.Id) && !string.IsNullOrWhiteSpace(u.Text)).ToList();
         var keptUnchanged = new HashSet<string>();
@@ -432,7 +454,7 @@ internal static class V361Baseline
                 if (translations.TryGetValue(block.Id, out var back) && TranslationKeep.Unchanged(block.Text, back)) { keptUnchanged.Add(block.Id); translations.Remove(block.Id); }
         var kept = keptRule.Concat(keptUnchanged).ToHashSet();
         if (result.TranslatedCount == 0)
-            return new(null, null, sourceLabel, "nothing was translated (TRT opens no tab)", translations, keptRule, keptUnchanged, 0, result);
+            return new(null, null, sourceLabel, "nothing was translated (TRT opens no tab)" + (result.Blocks.Select(b => b.Error).FirstOrDefault(e => e != null) is { } why0 ? ": " + why0 : ""), translations, keptRule, keptUnchanged, 0, result);
 
         ReconstructionResult rebuilt; byte[] flat;
         using (var s = new Sampler())
@@ -468,7 +490,7 @@ internal static class V361Baseline
             // No tab: nothing changed. Echo should end here (everything comes back unchanged and is kept).
             var noTab = provider == "echo" && t.Error != null && t.Error.StartsWith("nothing", StringComparison.Ordinal) ? "measured (no tab, 0 px changed)" : "measured (no tab)";
             say($"{pfx}: {t.Error}; kept by rule {t.KeptByRule.Count}, kept unchanged {t.KeptUnchanged.Count}, unmatched {t.Unmatched}");
-            Row(Results, build, f.Id, label + " translate", setting, provider, Math.Round(rawCer, 4), Math.Round(cleanedCer, 4), rawWer is { } w0 ? Math.Round(w0, 4) : "N/A", Math.Round(recall, 4), Math.Round(precision, 4), merges, splits, provider == "mock-text" ? t.Unmatched : null, missed, null, 0, 0, noTab, evidence, t.Error);
+            Row(Results, build, f.Id, label + " translate", setting, provider, Math.Round(rawCer, 4), Math.Round(cleanedCer, 4), rawWer is { } w0 ? Math.Round(w0, 4) : "N/A", Math.Round(recall, 4), Math.Round(precision, 4), merges, splits, provider == "mock-text" ? t.Unmatched : null, missed, null, 0, 0, noTab, evidence, $"{t.Error}; source={t.Source}");
             return;
         }
         var rebuilt = t.Rebuilt; var flat = t.Flat;
