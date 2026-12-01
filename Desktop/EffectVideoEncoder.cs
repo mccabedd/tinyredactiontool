@@ -69,6 +69,8 @@ internal static class EffectVideoEncoder
             Stop(encoder); Stop(decoder);
             await Task.WhenAll(encoder.WaitForExitAsync(), decoder.WaitForExitAsync());
             cancellation.ThrowIfCancellationRequested();
+            // 3.6.1 DEF-12: the clear "Windows isn't drawing" refusal is passed on as it is, not as an FFmpeg failure.
+            if (ex is AnnotationRaster.RendererUnavailableException) throw;
             var message = Safe(await decodeErrors + "\n" + await encodeErrors, source.Path);
             throw new IOException("Effect video processing failed. " + (string.IsNullOrWhiteSpace(message) ? ex.Message : message), ex);
         }

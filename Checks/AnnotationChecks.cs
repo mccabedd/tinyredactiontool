@@ -159,6 +159,55 @@ internal static class AnnotationChecks
         check(File.Exists(only), "a project with only annotations can be exported");
     }
 
+    // 3.6.1 DEF-12 (review): with Windows drawing nothing for the session, no export, copy, flatten, resize or new picture
+    // may succeed without the annotations it should hold. Redactions are worked out pixel by pixel and stay exact.
+    public static async Task RunRendererGuard(MediaTools tools, string output, Action<bool, string> check)
+    {
+        var sourcePath = Path.Combine(output, "guard-source.png"); if (File.Exists(sourcePath)) File.Delete(sourcePath);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(White()));
+        using (var file = File.Create(sourcePath)) encoder.Save(file);
+        var project = new RedactionProject { Media = new(sourcePath, new FileInfo(sourcePath).Length, await ProjectStore.HashAsync(sourcePath), W, H, 0, false) };
+        var box = new Region { Shape = RegionShape.Rectangle, Color = "#000000", Start = 0, End = 0, ShowDecorations = false, Order = 1 }; box.PutManual(0, new(100, 10, 90, 80)); project.Regions.Add(box);
+        project.Annotations.Add(Line(10, 50, 90, 50, 2, 6));
+        var frames = new List<BitmapSource> { White(), White() };
+        var animation = (GifAnimation)Activator.CreateInstance(typeof(GifAnimation), BindingFlags.NonPublic | BindingFlags.Instance, null, [frames, new List<int> { 100, 100 }, W, H], null)!;
+        var works = AnnotationRaster.RendererWorks;
+        static bool Refused(Exception? e) => e is AnnotationRaster.RendererUnavailableException { Message: var m } && m.Contains("Nothing was changed", StringComparison.Ordinal);
+        bool Leftovers(string name) => Directory.EnumerateFiles(output, name + ".partial.*").Any();
+        try
+        {
+            AnnotationRaster.RendererWorks = () => false;
+            foreach (var (extension, gif) in new[] { (".png", (GifAnimation?)null), (".jpg", null), (".webp", null), (".gif", null), (".gif", animation) })
+            {
+                var name = "guard-refused" + (gif != null ? "-animated" : "") + extension; var destination = Path.Combine(output, name); if (File.Exists(destination)) File.Delete(destination);
+                Exception? caught = null;
+                try { await ImageExport.ExportAsync(destination, project, new(), White(), CancellationToken.None, tools, gif); } catch (Exception ex) { caught = ex; }
+                check(Refused(caught) && !File.Exists(destination) && !Leftovers(name),
+                    $"3.6.1 DEF-12: {(gif != null ? "an animated GIF" : extension[1..].ToUpperInvariant())} export with annotations is refused, and no file is left, when Windows draws nothing ({caught?.GetType().Name ?? "exported"})");
+            }
+            Exception? copy = null; try { MainWindow.RenderForCopy(White(), project, 0, null, CancellationToken.None); } catch (Exception ex) { copy = ex; }
+            check(Refused(copy), "3.6.1 DEF-12: Copy and Flatten Image (one renderer) refuse when Windows draws nothing");
+            Exception? resize = null; try { MainWindow.ScaleBitmap(White(), 50, 25); } catch (Exception ex) { resize = ex; }
+            check(Refused(resize), "3.6.1 DEF-12: Resize refuses when Windows draws nothing, so no blank working copy is made");
+            Exception? compose = null; try { NewPictureWindow.Compose(NewPictureWindow.Blank(300, 200, Colors.White), White()); } catch (Exception ex) { compose = ex; }
+            check(Refused(compose), "3.6.1 DEF-12: a new picture carrying the current one refuses when Windows draws nothing");
+            var half = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null, new byte[] { 0, 0, 255, 128 }, 4);
+            var flat = Pixels(Transparency.Flatten(half, Colors.White));
+            check(flat[0] == 127 && flat[1] == 127 && flat[2] == 255, $"3.6.1 DEF-12: a transparent picture is put on white by its pixels, the same with or without a display ({flat[2]},{flat[1]},{flat[0]})");
+            // Redactions alone don't need WPF to draw: the export goes ahead and the box is exact.
+            var plain = ProjectStore.Deserialize(ProjectStore.Serialize(project)); plain.Annotations.Clear();
+            var redacted = Path.Combine(output, "guard-redactions-only.png"); if (File.Exists(redacted)) File.Delete(redacted);
+            await ImageExport.ExportAsync(redacted, plain, new(), White(), CancellationToken.None, tools);
+            var decoded = Pixels(await tools.FrameAsync(redacted, null, null, CancellationToken.None));
+            check(Shade(decoded, W, 150, 50, 0, 0) && Shade(decoded, W, 50, 50, 255, 0), "3.6.1 DEF-12: an export with only redactions is exact even when Windows draws nothing");
+        }
+        finally { AnnotationRaster.RendererWorks = works; }
+        var after = Path.Combine(output, "guard-after.png"); if (File.Exists(after)) File.Delete(after);
+        await ImageExport.ExportAsync(after, project, new(), White(), CancellationToken.None, tools);
+        var drawn = Pixels(await tools.FrameAsync(after, null, null, CancellationToken.None));
+        check(Red(drawn, W, 50, 50) && Shade(drawn, W, 150, 50, 0, 0), "3.6.1 DEF-12: with the display back, the same export draws the annotation and the redaction");
+    }
+
     // Real FFmpeg video exports: coloured-box overlay path and the Blur/Pixelate path.
     public static async Task RunVideoExport(MediaTools tools, string output, Action<bool, string> check)
     {
@@ -181,6 +230,14 @@ internal static class AnnotationChecks
                 if (Red(pixels, width, width / 2, height / 2, 90)) shown.Add(i);
             }
             check(shown.SequenceEqual([4, 5, 6]), $"{(withBlur ? "effect" : "coloured-box")} video export draws the annotation on exactly frames 5–7 (got {string.Join(",", shown.Select(i => i + 1))})");
+            // 3.6.1 DEF-12: the same export while Windows draws nothing is refused with the clear message; no file is left.
+            var refused = Path.Combine(output, withBlur ? "guard-effect.mp4" : "guard-overlay.mp4"); if (File.Exists(refused)) File.Delete(refused);
+            var works = AnnotationRaster.RendererWorks; Exception? caught = null;
+            AnnotationRaster.RendererWorks = () => false;
+            try { await exporter.ExportAsync(refused, project, map, new(), null, CancellationToken.None); } catch (Exception ex) { caught = ex; }
+            finally { AnnotationRaster.RendererWorks = works; }
+            check(caught is AnnotationRaster.RendererUnavailableException && !File.Exists(refused) && !Directory.EnumerateFiles(output, Path.GetFileName(refused) + "*").Any(),
+                $"3.6.1 DEF-12: {(withBlur ? "an effect" : "a coloured-box")} video export with annotations is refused, and no file is left, when Windows draws nothing ({caught?.GetType().Name ?? "exported"})");
         }
     }
 

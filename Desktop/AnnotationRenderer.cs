@@ -229,6 +229,16 @@ public sealed class AnnotationRaster
         return pixel[3] != 0;
     }
     private static void RequireRenderer() { if (!RendererWorks()) throw new RendererUnavailableException(); }
+    // 3.6.1 DEF-12 (review): any other picture TRT keeps that WPF draws (a resized picture, a picture placed on a new
+    // background) becomes the working copy that is later flattened and exported, so it is drawn through this and fails
+    // in the same clear way instead of coming back blank.
+    public static RenderTargetBitmap Rendered(Visual visual, int width, int height)
+    {
+        RequireRenderer();
+        var target = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32); target.Render(visual);
+        RequireRenderer();
+        return target;
+    }
     // Composites active layers in creation order over straight-alpha BGRA pixels. Pixels that a
     // redaction committed after the annotation covers are left as they are (the redaction wins).
     public void Composite(byte[] pixels, int width, int height, Func<Annotation, bool> active, Func<Annotation, int, int, bool> coveredByLaterRedaction, CancellationToken cancellation = default)

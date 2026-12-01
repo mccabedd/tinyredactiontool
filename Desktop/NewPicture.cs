@@ -127,7 +127,7 @@ internal sealed class NewPictureWindow : Window
             dc.DrawImage(background, new Rect(0, 0, w, h));
             dc.DrawImage(picture, new Rect(Math.Floor((w - pw) / 2), Math.Floor((h - ph) / 2), pw, ph));
         }
-        var target = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32); target.Render(visual);
+        var target = AnnotationRaster.Rendered(visual, w, h);
         var bgra = new FormatConvertedBitmap(target, PixelFormats.Bgra32, null, 0);
         var pixels = new byte[checked(w * h * 4)]; bgra.CopyPixels(pixels, w * 4, 0);
         var plain = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, pixels, w * 4);
@@ -168,17 +168,21 @@ public partial class MainWindow
         var dialog = new NewPictureWindow(clipboard, current) { Owner = IsLoaded ? this : null };
         var answered = AnswerNewPicture != null ? AnswerNewPicture(dialog) : dialog.ShowDialog() == true;
         if (!answered || dialog.Result is not { } chosen) return false;
+        // The new picture is made first: if Windows isn't drawing for the session, nothing is created (3.6.1 DEF-12).
+        var carried = chosen.Carry && current != null;
+        var blank = NewPictureWindow.Blank(chosen.Width, chosen.Height, chosen.Background);
+        BitmapSource made;
+        try { made = carried ? NewPictureWindow.Compose(blank, current!) : blank; }
+        catch (AnnotationRaster.RendererUnavailableException ex) { Status.Text = ex.Message; return false; }
         var path = captures.Store.NewFile("CAPTURE", ".png", new MediaOrigin(MediaOriginKind.NewImage, DateTime.Now));
         // 3.3.0: a carried picture brings its redactions and edits along (they are in the new image's pixels).
         var carriedRedaction = Project.BakedRedaction || Project.Regions.Count > 0;
         var carriedEdit = Project.BakedEdit || Project.Annotations.Count > 0 || Project.Crop != null;
         // Carried over, nothing is lost, so the "unsaved screenshot" question isn't asked.
-        var carried = chosen.Carry && current != null;
         // 3.2.0 (David): the carried picture is part of the new picture's own pixels, not an item on top. As an item the
         // same size as the canvas it caught every click (it stayed selected, nothing could be drawn on it) and Save
         // Media As saved only the background.
-        var blank = NewPictureWindow.Blank(chosen.Width, chosen.Height, chosen.Background);
-        CaptureController.WritePng(carried ? NewPictureWindow.Compose(blank, current!) : blank, path);
+        CaptureController.WritePng(made, path);
         var opened = await OpenCaptureAsync(path, ask: !carried, incoming: "new picture");
         if (!opened) { ReleaseCapture(path); return false; }
         newPicture = true; textResult = false; UpdateCaptureUi();

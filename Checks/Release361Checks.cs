@@ -70,6 +70,16 @@ internal static class Release361Checks
         Case("Good morning", "Guten Morgen", "Guten Morgen", "text with no values is untouched");
         Case("Room 12 and room 12", "Raum 12 und Raum 12", "Raum 12 und Raum 12", "a value that appears twice is matched twice");
         Case("Room 12 and room 12", "Raum 12 und Raum", null, "one of two equal values dropped leaves the piece as it was");
+        // Adversarial (review of DEF-14): several identifiers with the same digits and the same length.
+        Case("Ref AB-12 and CD-12", "Ref XY-12 und ZW-12", null, "two changed IDs with the same digits and length are not guessed back");
+        Case("AB-12 and AC-12", "AC-12 und AC-12", null, "a spare copy of one ID standing in for a changed one is not repaired");
+        Case("AB-12 and AC-12", "AB-12 und AB-12", null, "the other way round: a spare copy is not repaired either");
+        Case("Ship AB-12 to Anna, CD-12 to Bo", "Schicke CD-12 an Anna, AB-12 an Bo", null, "two IDs with the same digits that changed places are not accepted");
+        Case("Ship AB-12 to Anna, CD-12 to Bo", "Schicke AB-12 an Anna, CD-12 an Bo", "Schicke AB-12 an Anna, CD-12 an Bo", "two such IDs in their own places are accepted");
+        Case("AB-12, CD-12, EF-12", "AB-12, XY-12, ZW-12", null, "one of three alike IDs kept, two changed: not guessed");
+        Case("AB-12 and CD-34", "XB-12 und CD-34", "AB-12 und CD-34", "one changed ID with nothing else it could be is still put back");
+        Case("AB-12 and CD-12", "AB-12 und XD-12", "AB-12 und CD-12", "one of two alike IDs changed, the other kept: only one place, put back");
+        Case("Date 12.03.2024 Time 10:30", "Time 10:30 date 12.03.2024", "Time 10:30 date 12.03.2024", "values with different digits may still change places");
         var values = Invariants.Of("Ref. AB-12/7, 1.234,56 kr, +46 8 123 45 67, www.example.se, a@b.se");
         check(values.Select(v => v.Text).SequenceEqual(["AB-12/7", "1.234,56", "46", "8", "123", "45", "67", "www.example.se", "a@b.se"]),
             "3.6.1 DEF-14: codes, amounts, phone numbers and addresses in one line are all found (" + string.Join(" | ", values.Select(v => v.Text)) + ")");

@@ -54,8 +54,10 @@ internal static class Invariants
     {
         var want = Of(original);
         var have = Of(translation);
-        // Exactly the same values, in any order: nothing to do.
-        if (Same(want, have)) return translation;
+        // Exactly the same values, in any order: used as they came back, unless two values that differ only in letters or
+        // separators (same digits, same length: "AB-12" and "CD-12") have changed places. Which of them belongs to which
+        // part of the sentence can't be told then, so it is not guessed.
+        if (Same(want, have)) return Alike(want).SequenceEqual(Alike(have), StringComparer.Ordinal) ? translation : null;
         // A number the original didn't have, or a value missing with nothing to stand for it: not safe.
         if (want.Count != have.Count) return null;
         var used = new bool[have.Count]; var swap = new (Value From, string To)?[want.Count];
@@ -63,19 +65,30 @@ internal static class Invariants
         for (var i = 0; i < want.Count; i++)
             for (var j = 0; j < have.Count; j++)
                 if (!used[j] && have[j].Text == want[i].Text) { used[j] = true; swap[i] = (have[j], want[i].Text); break; }
-        for (var i = 0; i < want.Count; i++)
+        // A value is put back only where there is exactly one place it can go and no other value could go there too.
+        // Two changed values with the same digits and length ("AB-12", "CD-12" back as "XY-12", "ZW-12"), or a spare copy
+        // of another original value standing where a changed one should be ("AB-12 and AC-12" back as "AC-12 and AC-12"),
+        // could be put back either way round: the piece is left as it was rather than guessed.
+        var originals = want.Select(v => v.Text).ToHashSet(StringComparer.Ordinal);
+        var left = Enumerable.Range(0, want.Count).Where(i => swap[i] == null).ToList();
+        var places = left.ToDictionary(i => i, i => Enumerable.Range(0, have.Count)
+            .Where(j => !used[j] && want[i].Digits.Length > 0 && have[j].Digits == want[i].Digits && have[j].Text.Length == want[i].Text.Length).ToList());
+        foreach (var i in left)
         {
-            if (swap[i] != null) continue;
-            var w = want[i];
-            var at = Enumerable.Range(0, have.Count).Where(j => !used[j] && w.Digits.Length > 0 && have[j].Digits == w.Digits && have[j].Text.Length == w.Text.Length).DefaultIfEmpty(-1).First();
-            if (at < 0) return null;
-            used[at] = true; swap[i] = (have[at], w.Text);
+            if (places[i].Count != 1) return null;
+            var at = places[i][0];
+            if (originals.Contains(have[at].Text) || left.Count(k => places[k].Contains(at)) != 1) return null;
+            used[at] = true; swap[i] = (have[at], want[i].Text);
         }
         var result = new StringBuilder(translation);
         foreach (var (from, to) in swap.Select(s => s!.Value).OrderByDescending(s => s.From.Index)) { result.Remove(from.Index, from.Text.Length); result.Insert(from.Index, to); }
         var repaired = result.ToString();
         return Same(want, Of(repaired)) ? repaired : null;
     }
+
+    // In order, the values that could be mistaken for another one of different text: same digits, same length.
+    private static IEnumerable<string> Alike(List<Value> values) =>
+        values.Where(v => v.Digits.Length > 0 && values.Any(o => o.Text != v.Text && o.Digits == v.Digits && o.Text.Length == v.Text.Length)).Select(v => v.Text);
 
     private static bool Same(List<Value> a, List<Value> b) =>
         a.Count == b.Count && a.Select(v => v.Text).OrderBy(t => t, StringComparer.Ordinal).SequenceEqual(b.Select(v => v.Text).OrderBy(t => t, StringComparer.Ordinal), StringComparer.Ordinal);

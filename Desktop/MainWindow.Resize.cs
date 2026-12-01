@@ -48,8 +48,7 @@ public partial class MainWindow
         var visual = new DrawingVisual();
         RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
         using (var dc = visual.RenderOpen()) dc.DrawImage(source, new Rect(0, 0, width, height));
-        var target = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-        target.Render(visual);
+        var target = AnnotationRaster.Rendered(visual, width, height);
         var result = new FormatConvertedBitmap(target, PixelFormats.Bgra32, null, 0); result.Freeze(); return result;
     }
     internal async Task<bool> ResizePictureAsync(int width, int height)

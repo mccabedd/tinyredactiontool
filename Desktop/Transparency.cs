@@ -18,17 +18,21 @@ internal static class Transparency
         for (var i = 3; i < pixels.Length; i += 4) if (pixels[i] < 255) return true;
         return false;
     }
-    // The picture over a plain background, for formats and programs without transparency.
+    // The picture over a plain background, for formats and programs without transparency. Worked out pixel by pixel
+    // (3.6.1 DEF-12 review), not drawn by WPF, so it is the same whether or not Windows is drawing for the session.
     public static BitmapSource Flatten(BitmapSource image, Color background)
     {
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
+        int w = image.PixelWidth, h = image.PixelHeight;
+        var bgra = image.Format.Equals(PixelFormats.Bgra32) ? image : new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+        var pixels = new byte[checked(w * h * 4)]; bgra.CopyPixels(pixels, w * 4, 0);
+        byte[] under = [background.B, background.G, background.R];
+        for (var i = 0; i < pixels.Length; i += 4)
         {
-            var area = new Rect(0, 0, image.PixelWidth, image.PixelHeight);
-            dc.DrawRectangle(new SolidColorBrush(background), null, area); dc.DrawImage(image, area);
+            var a = pixels[i + 3];
+            for (var c = 0; c < 3; c++) pixels[i + c] = (byte)((pixels[i + c] * a + under[c] * (255 - a) + 127) / 255);
+            pixels[i + 3] = 255;
         }
-        var target = new RenderTargetBitmap(image.PixelWidth, image.PixelHeight, 96, 96, PixelFormats.Pbgra32); target.Render(visual);
-        var flat = new FormatConvertedBitmap(target, PixelFormats.Bgr32, null, 0); flat.Freeze(); return flat;
+        var flat = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, pixels, w * 4); flat.Freeze(); return flat;
     }
     public static byte[] Png(BitmapSource image)
     {

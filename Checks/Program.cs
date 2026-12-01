@@ -302,6 +302,7 @@ internal static class Program
                 using (var t022 = new MediaTools()) Release022Checks.Run(t022, output, Check);
                 Console.WriteLine($"{passed} checks passed."); return 0;
             }
+            if (args.Contains("--renderer-guard-only")) { new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent(); SynchronizationContext.SetSynchronizationContext(null); using var guardTools = new MediaTools(); await AnnotationChecks.RunRendererGuard(guardTools, output, Check); Console.WriteLine($"{passed} checks passed."); return 0; }
             if (args.Contains("--annotation-model-only")) { new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent(); AnnotationChecks.RunModel(output, Check); Console.WriteLine($"{passed} checks passed."); return 0; }
             if (args.Contains("--layout-only"))
             {
@@ -365,6 +366,7 @@ internal static class Program
                 SynchronizationContext.SetSynchronizationContext(null);
                 using var stillTools = new MediaTools(); await StillImageChecks.Run(stillTools, output, Check); await CropChecks.Run(stillTools, output, Check);
                 await AnnotationChecks.RunStillExport(stillTools, output, Check);
+                await AnnotationChecks.RunRendererGuard(stillTools, output, Check);
                 Console.WriteLine($"{passed} still-image, eyedropper and crop checks passed."); return 0;
             }
             FollowLossChecks.Run(output, Check);
@@ -504,6 +506,7 @@ internal static class Program
             await StillImageChecks.Run(tools, output, Check);
             await CropChecks.Run(tools, output, Check);
             await AnnotationChecks.RunStillExport(tools, output, Check);
+            await AnnotationChecks.RunRendererGuard(tools, output, Check);
             await AnnotationChecks.RunVideoExport(tools, output, Check);
             await PlaybackChecks.Run(tools, output, Check);
             await TrackingChecks.Run(tools, output, Check);
