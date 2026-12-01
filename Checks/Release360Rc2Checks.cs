@@ -76,6 +76,24 @@ internal static class Release360Rc2Checks
             Wait(async () => ok = await controller.TranslateTextAsync(editor, english, null, AppSettings.AutomaticOcrLanguage, "en"));
             check(!ok && reviewed == null && controller.Tabs.Count == tabs && errors.Count == 1 && errors[0].Contains("already in English"),
                 "3.6.0 c2: English text with English as the target is refused as already in English (" + string.Join(" | ", errors) + ")");
+
+            // 3.6.1 DEF-05: a word too short to tell, read in English by Automatic, is not "already in English": the review
+            // is shown (even turned off), says TRT is not sure, and the language the user chooses there is used. Left as
+            // English, nothing is translated and the message says how to correct it. The provider is never changed.
+            controller.Settings.TranslationReviewBeforeSend = false;
+            var shortWord = Picture(["Annuler"]);
+            errors.Clear(); reviewed = null; tabs = controller.Tabs.Count; var calls = service.Calls;
+            controller.AnswerTranslationReview = r => { reviewed = r; r.Source = "fr"; return true; };
+            Wait(async () => ok = await controller.TranslateTextAsync(editor, shortWord, null, AppSettings.AutomaticOcrLanguage, "en"));
+            check(reviewed is { SourceUncertain: true } && ok && errors.Count == 0 && service.Calls == calls + 1 && controller.Tabs.Count == tabs + 1,
+                $"3.6.1 DEF-05: an unsure source equal to the target opens the review (turned off) and the language chosen there is used (review {(reviewed == null ? "not shown" : "shown, unsure " + reviewed.SourceUncertain)}; {string.Join(" | ", errors)})");
+            errors.Clear(); reviewed = null; tabs = controller.Tabs.Count; calls = service.Calls;
+            controller.AnswerTranslationReview = r => { reviewed = r; return true; };
+            Wait(async () => ok = await controller.TranslateTextAsync(editor, shortWord, null, AppSettings.AutomaticOcrLanguage, "en"));
+            check(reviewed != null && !ok && service.Calls == calls && controller.Tabs.Count == tabs && errors.Count == 1 && errors[0].Contains("Choose the language of the text"),
+                "3.6.1 DEF-05: an unsure source left as the target in the review sends nothing and says how to correct it (" + string.Join(" | ", errors) + ")");
+            controller.Settings.TranslationReviewBeforeSend = true;
+            controller.AnswerTranslationReview = r => { reviewed = r; return true; };
         }
         finally
         {

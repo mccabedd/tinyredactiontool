@@ -57,7 +57,7 @@ internal static class Invariants
         // Exactly the same values, in any order: used as they came back, unless two values that differ only in letters or
         // separators (same digits, same length: "AB-12" and "CD-12") have changed places. Which of them belongs to which
         // part of the sentence can't be told then, so it is not guessed.
-        if (Same(want, have)) return Alike(want).SequenceEqual(Alike(have), StringComparer.Ordinal) ? translation : null;
+        if (Same(want, have)) return Alike(want).SequenceEqual(Alike(have), StringComparer.Ordinal) && Associated(original, want, translation, have) ? translation : null;
         // A number the original didn't have, or a value missing with nothing to stand for it: not safe.
         if (want.Count != have.Count) return null;
         var used = new bool[have.Count]; var swap = new (Value From, string To)?[want.Count];
@@ -83,7 +83,47 @@ internal static class Invariants
         var result = new StringBuilder(translation);
         foreach (var (from, to) in swap.Select(s => s!.Value).OrderByDescending(s => s.From.Index)) { result.Remove(from.Index, from.Text.Length); result.Insert(from.Index, to); }
         var repaired = result.ToString();
-        return Same(want, Of(repaired)) ? repaired : null;
+        return Same(want, Of(repaired) is var back ? back : []) && Associated(original, want, repaired, back) ? repaired : null;
+    }
+
+    // 3.6.1 (Stage 4 review): the same values are not proof that each is still attached to the same words: "Room 12,
+    // Device 24" back as "Raum 24, Gerät 12" has the right numbers in the wrong places. Which word a number belongs to
+    // can't be checked across languages, so values that could stand in for each other (the same kind: plain numbers with
+    // the same number of digit groups, times, codes with letters, addresses) must come back in the same order as each
+    // other. Values of different kinds may change places freely ("Date 12.03.2024 Time 10:30" as "Zeit 10:30 Datum
+    // 12.03.2024"): a date can't be mistaken for a time. One exception where same-kind values legitimately change order
+    // and the association can still be checked:
+    //  - the translation is written without spaces (Chinese, Japanese: "page 3 of 10" is "10ページ中3ページ"), and every
+    //    value stays in its own part of the text (parts end at commas, semicolons, bars, bullets and line breaks outside
+    //    a value), so values that moved between parts are still refused.
+    // A translation that moves a number together with its words to another place in the sentence ("Gerät 24 im Raum 12")
+    // is refused too: the piece is left as it was and outlined, rather than guessed.
+    private const string Breaks = ",;|\n•·、，；";
+    private static readonly Regex Digits = new(@"\d+", RegexOptions.CultureInvariant);
+    internal static string Kind(string value) =>
+        value.Contains('@') || value.Contains("://", StringComparison.Ordinal) || value.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? "address"
+        : value.Any(char.IsLetter) ? "code" : value.Contains(':') ? "time" : "number" + Digits.Matches(value).Count;
+    internal static bool Associated(string original, List<Value> want, string translation, List<Value> have)
+    {
+        IEnumerable<string> Order(List<Value> values, string kind) => values.Where(v => Kind(v.Text) == kind).Select(v => v.Text);
+        if (want.Select(v => Kind(v.Text)).Distinct().All(k => Order(want, k).SequenceEqual(Order(have, k), StringComparer.Ordinal))) return true;
+        if (!translation.Any(Wide)) return false;
+        var a = Parts(original, want); var b = Parts(translation, have);
+        return a.Count == b.Count && a.Zip(b).All(p => p.First.SequenceEqual(p.Second, StringComparer.Ordinal));
+    }
+
+    // The values of each part of a text, sorted; parts end at a break character outside every value.
+    private static List<List<string>> Parts(string text, List<Value> values)
+    {
+        var parts = new List<List<string>> { new() }; var v = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (v < values.Count && i == values[v].Index) { parts[^1].Add(values[v].Text); i += values[v].Text.Length - 1; v++; continue; }
+            if (Breaks.Contains(text[i]) && parts[^1].Count > 0) parts.Add([]);
+        }
+        foreach (var p in parts) p.Sort(StringComparer.Ordinal);
+        if (parts[^1].Count == 0 && parts.Count > 1) parts.RemoveAt(parts.Count - 1);
+        return parts;
     }
 
     // In order, the values that could be mistaken for another one of different text: same digits, same length.

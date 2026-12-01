@@ -6,6 +6,7 @@
 // a letter reads "ð" as "d" or "o") and letters that only some languages use (þ and ð: Icelandic). A word several
 // languages share counts for each of them in part. It answers only when one language is clearly ahead; otherwise null.
 using System.Globalization;
+using System.IO;
 using System.Text;
 
 namespace TinyRedaction.Desktop.Ocr;
@@ -113,6 +114,77 @@ internal static class TextLanguage
         if (score.Count == 0) return null;
         var ranked = score.OrderByDescending(p => p.Value).ThenBy(p => p.Key, StringComparer.Ordinal).Select(p => (p.Key, p.Value)).ToList();
         return new(ranked[0].Key, ranked[0].Value, ranked.Count > 1 ? ranked[1].Value : 0, ranked);
+    }
+
+    // 3.6.1 DEF-04: statistical evidence. Letter-sequence profiles (3 and 4 letters, words folded to a-z and padded with a
+    // boundary) for the Latin-script languages, derived from the word lists in the shipped Tesseract packs by
+    // tools/langprofile_build.py (provenance in THIRD-PARTY.md). Each language scores the mean log share of the text's
+    // sequences in its profile; a sequence a profile lacks scores Floor. Loaded on first use only.
+    /// <summary>The languages ranked by their mean score per letter sequence (higher is likelier), and how many
+    /// sequences the text gave.</summary>
+    internal sealed record Evidence(IReadOnlyList<(string Code, double Score)> Ranked, int Sequences)
+    {
+        internal string Code => Ranked[0].Code;
+        internal double Best => Ranked[0].Score;
+        internal double Margin => Ranked.Count > 1 ? Ranked[0].Score - Ranked[1].Score : double.PositiveInfinity;
+        /// <summary>Enough text, and one language clearly ahead (<see cref="ClearMargin"/>).</summary>
+        internal bool Clear => Sequences >= MinSequences && Margin >= ClearMargin && Best >= Unlike;
+        /// <summary>Enough text to rank languages at all.</summary>
+        internal bool Enough => Sequences >= MinSequences;
+        /// <summary>Enough text that reads like none of the profiled languages (another script read as Latin letters).</summary>
+        internal bool Foreign => Sequences >= MinSequences && Best < Unlike;
+    }
+    // Measured on independent sentences in each language with 0-10% letters changed at random (no fixture text): with at
+    // least 40 sequences, a margin of 0.1 chose wrongly in 6 of 2509 cases; the right language was within 0.15 of the
+    // best in all but a few. Natural text in a profiled language scored above -9.6 per sequence.
+    internal const int MinSequences = 40;
+    internal const double ClearMargin = 0.10, CloseMargin = 0.15, Unlike = -10.0;
+    private static readonly Lazy<(Dictionary<string, Dictionary<string, double>> Profiles, double Floor)> Profiles = new(LoadProfiles);
+
+    private static (Dictionary<string, Dictionary<string, double>>, double) LoadProfiles()
+    {
+        using var stream = typeof(TextLanguage).Assembly.GetManifestResourceStream("language-profiles.txt") ?? throw new InvalidDataException("The language profiles are missing.");
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var profiles = new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);
+        var worst = 0.0;
+        for (var line = reader.ReadLine(); line is not null; line = reader.ReadLine())
+        {
+            if (line.Length == 0 || line[0] == '#') continue;
+            var tab = line.IndexOf('\t');
+            var profile = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var entry in line[(tab + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var eq = entry.LastIndexOf('=');
+                var value = -int.Parse(entry.AsSpan(eq + 1), CultureInfo.InvariantCulture) / 10.0;
+                profile[entry[..eq].Replace('_', ' ')] = value;
+                worst = Math.Min(worst, value);
+            }
+            profiles[line[..tab]] = profile;
+        }
+        return (profiles, worst - 1);
+    }
+
+    /// <summary>The profiled language codes (Tesseract codes).</summary>
+    internal static IReadOnlyCollection<string> Profiled => Profiles.Value.Profiles.Keys;
+
+    /// <summary>Statistical evidence for the Latin-script language of <paramref name="text"/>; null when it has no Latin letters.</summary>
+    internal static Evidence? Statistics(string text)
+    {
+        var sequences = new List<string>();
+        foreach (var raw in text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            foreach (var part in SplitLetters(raw))
+            {
+                var folded = new string(Fold(part).Where(c => c is >= 'a' and <= 'z').ToArray());
+                if (folded.Length == 0) continue;
+                var padded = " " + folded + " ";
+                for (var n = 3; n <= 4; n++)
+                    for (var i = 0; i + n <= padded.Length; i++) sequences.Add(padded.Substring(i, n));
+            }
+        if (sequences.Count == 0) return null;
+        var (profiles, floor) = Profiles.Value;
+        var ranked = profiles.Select(p => (Code: p.Key, Score: sequences.Sum(s => p.Value.TryGetValue(s, out var v) ? v : floor) / sequences.Count))
+            .OrderByDescending(r => r.Score).ThenBy(r => r.Code, StringComparer.Ordinal).ToList();
+        return new(ranked, sequences.Count);
     }
 
     private static IEnumerable<string> SplitLetters(string s)

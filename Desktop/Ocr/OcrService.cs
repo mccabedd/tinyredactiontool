@@ -109,6 +109,8 @@ internal sealed class OcrService : IDisposable
     internal const float GoodEnough = 75, CloseCall = 5, Weak = 60;
     // Refined (Stage B): the language the words point to keeps the reading unless another is this much surer.
     internal const float PointedMargin = 10;
+    // 3.6.1 DEF-04: when no language is clearly ahead on the letter evidence, those within this of the best are all read.
+    internal const double CloseMargin = TextLanguage.CloseMargin;
     internal const int AutomaticGuesses = 3;
     // Enlarging: only selections up to this many pixels are doubled, so the engine's input stays under ~4 megapixels.
     internal const int EnlargeMaxPixels = 1_000_000;
@@ -164,46 +166,81 @@ internal sealed class OcrService : IDisposable
         var runs = new List<RecognitionResult>();
         progress?.Report("Reading the text (Automatic: " + OcrLanguages.DisplayName(first) + ")…");
         runs.Add(Shrink(await recognizer.RecognizeAsync(input, default, first, token).ConfigureAwait(false), factor));
-        // The languages the first reading's words point to, each with English.
-        foreach (var guess in Guesses(OcrDocument.TextOf(runs[0]), installed, first))
+        // 3.6.1 DEF-04 (after review): the first reading's letter sequences are compared with each Latin-script language's
+        // profile (TextLanguage.Statistics), whatever the engine's confidence: a confident English reading of German is
+        // still German. One language clearly ahead: one reading with its pack. Several close: each of them (at most
+        // AutomaticGuesses). Too little text for the profiles: the common words, as before. Text like none of them
+        // (another script read as Latin letters): no Latin reading, the script probe below.
+        var firstText = OcrDocument.TextOf(runs[0]);
+        var stats = TextLanguage.Statistics(firstText);
+        bool Installed(string code) => installed.Any(l => l.Code == code);
+        string? language = null; // The language the statistics clearly point to.
+        IReadOnlyList<string> tries;
+        if (stats is { Foreign: true }) tries = [];
+        else if (stats is { Enough: true })
+        {
+            var near = stats.Ranked.Where(r => Installed(r.Code) && stats.Best - r.Score < (stats.Clear ? 1e-9 : CloseMargin)).Take(AutomaticGuesses).ToList();
+            if (stats.Clear && near.Count == 1) language = near[0].Code;
+            tries = near.Where(r => r.Code != "eng").Select(r => r.Code + "+eng").Where(t => t != first).ToList();
+        }
+        else tries = Guesses(firstText, installed, first);
+        // 3.6.1 DEF-04: when no reading is good, a few lines are read once with one pack per script and the script is
+        // decided from the letters found, whether or not the words pointed to a language. A non-Latin script is then read
+        // with its own pack only: readings in different scripts are never ranked by the engine's confidence. Measured on
+        // drawn text: English readings of Russian, Japanese and Chinese score -9.7 to -8.9 against the Latin profiles
+        // (genuine Latin text -8.6 to -8.0), so the statistics alone cannot tell another script; the engine's confidence
+        // in the first reading decides whether the probe goes before the Latin readings (weak first reading and no
+        // clear Latin language) or only after them (no reading good).
+        var probed = false;
+        async Task<OcrOutcome?> Probe()
+        {
+            probed = true;
+            token.ThrowIfCancellationRequested();
+            progress?.Report("Reading the text (Automatic: checking the script)…");
+            original ??= OcrPreprocess.Bgra(snapshot);
+            if (await ProbeScript(original, snapshot.PixelWidth, snapshot.PixelHeight, installed, token).ConfigureAwait(false) is not { } probe) return null;
+            token.ThrowIfCancellationRequested();
+            progress?.Report("Reading the text (Automatic: " + OcrLanguages.DisplayName(probe.Code) + ")…");
+            var read = await Finish(Shrink(await recognizer.RecognizeAsync(input, default, probe.Code, token).ConfigureAwait(false), factor)).ConfigureAwait(false);
+            var weak = Score(read) < Weak;
+            var said = $"Automatic found {probe.Script} text and read it as {OcrLanguages.DisplayName(probe.Code)} ({Score(read):0}% engine confidence).";
+            if (probe.Runner is { } runner) said += $" {OcrLanguages.DisplayName(runner)} scored almost as well.";
+            else if (weak) said += " The engine was not sure of much of it.";
+            said += " If the text looks wrong, choose the language and read it again.";
+            return new(read, probe.Code, true, weak || probe.Runner is not null, said);
+        }
+        if (Score(runs[0]) < GoodEnough && stats is not { Clear: true } && await Probe().ConfigureAwait(false) is { } early) return early;
+        foreach (var guess in tries)
         {
             token.ThrowIfCancellationRequested();
             progress?.Report("Reading the text (Automatic: trying " + OcrLanguages.DisplayName(guess) + ")…");
             runs.Add(Shrink(await recognizer.RecognizeAsync(input, default, guess, token).ConfigureAwait(false), factor));
         }
-        // 3.6.1 DEF-04: when no reading so far is good, a few lines are read once with one pack per script and the script
-        // is decided from the letters found, whether or not the words pointed to a language. A non-Latin script is then
-        // read with its own pack only: readings in different scripts are never ranked by the engine's confidence.
-        if (runs.Max(Score) < GoodEnough)
-        {
-            token.ThrowIfCancellationRequested();
-            progress?.Report("Reading the text (Automatic: checking the script)…");
-            original ??= OcrPreprocess.Bgra(snapshot);
-            if (await ProbeScript(original, snapshot.PixelWidth, snapshot.PixelHeight, installed, token).ConfigureAwait(false) is { } probe)
-            {
-                token.ThrowIfCancellationRequested();
-                progress?.Report("Reading the text (Automatic: " + OcrLanguages.DisplayName(probe.Code) + ")…");
-                var read = await Finish(Shrink(await recognizer.RecognizeAsync(input, default, probe.Code, token).ConfigureAwait(false), factor)).ConfigureAwait(false);
-                var weak = Score(read) < Weak;
-                var said = $"Automatic found {probe.Script} text and read it as {OcrLanguages.DisplayName(probe.Code)} ({Score(read):0}% engine confidence).";
-                if (probe.Runner is { } runner) said += $" {OcrLanguages.DisplayName(runner)} scored almost as well.";
-                else if (weak) said += " The engine was not sure of much of it.";
-                said += " If the text looks wrong, choose the language and read it again.";
-                return new(read, probe.Code, true, weak || probe.Runner is not null, said);
-            }
-        }
+        if (!probed && (runs.Max(Score) < GoodEnough || stats is null or { Foreign: true }) && await Probe().ConfigureAwait(false) is { } late) return late;
         // Here the text is Latin (clear, or the probe said so): all these readings are Latin.
         var ranked = runs.OrderByDescending(Score).ToList();
-        // Refined (Stage B): the language the first reading's words point to most strongly (the first guess) wins a close
-        // call, so a neighbouring language's pack (Norwegian for Icelandic) doesn't win on a few points of confidence.
-        if (refinement is not null && runs.Count >= 2 && runs[1] is var pointed && ranked[0] != pointed && Score(ranked[0]) - Score(pointed) < PointedMargin)
+        // The language the letter statistics clearly point to keeps its reading unless another is PointedMargin surer: the
+        // engine's confidence says how well a pack read the letters, not which language they are in.
+        var pointed = language is null ? null
+            : runs.FirstOrDefault(r => r.Languages == language + "+eng") ?? (language == "eng" || first.StartsWith(language + "+", StringComparison.Ordinal) ? runs[0] : null);
+        // Refined (Stage B), short text only: the first word guess (Norwegian must not beat Icelandic on a few points).
+        if (pointed is null && stats is not { Enough: true } && refinement is not null && runs.Count >= 2) pointed = runs[1];
+        if (pointed is not null && ranked[0] != pointed && Score(ranked[0]) - Score(pointed) < PointedMargin)
             ranked = [pointed, .. ranked.Where(r => r != pointed)];
         var best = await Finish(ranked[0]).ConfigureAwait(false);
-        var close = ranked.Count > 1 && Math.Abs(Score(ranked[0]) - Score(ranked[1])) < CloseCall;
-        var uncertain = close || Score(ranked[0]) < Weak;
+        // Two readings the engine was almost equally sure of: uncertain only when the letters did not settle the language
+        // (a German reading with German + English is not made doubtful by English alone scoring nearly as well).
+        var close = ranked.Count > 1 && Math.Abs(Score(ranked[0]) - Score(ranked[1])) < CloseCall && !(language is not null && ranked[0] == pointed);
+        // Several languages were close on the letter evidence: said, whichever the engine preferred.
+        var ambiguous = language is null && stats is { Enough: true, Foreign: false } && tries.Count > 0;
+        var little = stats is not { Enough: true } && TextLanguage.Identify(firstText) is null;
+        var uncertain = close || ambiguous || little || Score(ranked[0]) < Weak;
         var note = $"Automatic read this as {OcrLanguages.DisplayName(best.Languages)} ({Score(ranked[0]):0}% engine confidence";
         note += runs.Count > 1 ? $", {runs.Count} languages compared)." : ").";
-        if (uncertain) note += close ? $" {OcrLanguages.DisplayName(ranked[1].Languages)} scored almost as well." : " The engine was not sure of much of it.";
+        if (ambiguous && ranked.Count > 1) note += $" The words could also be {OcrLanguages.DisplayName(ranked[1].Languages)}.";
+        else if (close) note += $" {OcrLanguages.DisplayName(ranked[1].Languages)} scored almost as well.";
+        if (little) note += " There was too little text to tell the language for certain.";
+        else if (Score(ranked[0]) < Weak) note += " The engine was not sure of much of it.";
         note += " Automatic chooses the languages to compare from the words it finds. If the text looks wrong, choose the language and read it again.";
         return new(best, best.Languages, true, uncertain, note);
     }

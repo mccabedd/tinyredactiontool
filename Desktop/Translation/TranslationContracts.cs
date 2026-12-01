@@ -116,6 +116,31 @@ internal static class TranslationLanguages
     public static bool IsSource(string? code) => code == Automatic || IsTarget(code);
     /// <summary>The language the text itself is in (Ocr.TextLanguage), or null when its words don't say clearly.</summary>
     public static string? FromText(string text) => Ocr.TextLanguage.Identify(text) is { } code && Ocr.OcrLanguages.Find(code)?.ProviderCode is { } p && IsTarget(p) ? p : null;
+    /// <summary>The language of the text when it was read with one clearly ahead on its letter sequences, or null.</summary>
+    public static string? FromStatistics(string text) => Ocr.TextLanguage.Statistics(text) is { Clear: true } e && Ocr.OcrLanguages.Find(e.Code)?.ProviderCode is { } p && IsTarget(p) ? p : null;
+
+    /// <summary>3.6.1 DEF-05: the language to translate from, and whether TRT is sure of it. A language the user chose
+    /// (for translation, or for reading the text) is sure. Under Automatic, the words (TextLanguage.Identify) and the
+    /// letter statistics (TextLanguage.Statistics) decide when they agree, or when only one of them says; the languages
+    /// Automatic OCR read the text with come next. When nothing says, an online service is left to tell for itself
+    /// ("auto", not uncertain: the service reports what it found); offline, the reading's language is used but marked
+    /// uncertain, so the user is asked rather than told the text is already in the language to translate to.</summary>
+    public static (string Source, bool Uncertain) Resolve(string setting, string text, Ocr.OcrOutcome? ocr, bool online)
+    {
+        if (setting != Automatic) return (setting, false);
+        var words = FromText(text); var letters = FromStatistics(text);
+        if (words != null && (letters == null || letters == words)) return (words, false);
+        if (letters != null && words == null) return (letters, false);
+        if (words != null) return (words, true); // The two disagree: the words, but asked.
+        var read = FromOcr(ocr?.Languages);
+        if (ocr is { Automatic: false } && read != null) return (read, false); // The user chose the OCR language.
+        // Automatic OCR's choice: sure only when it named a language other than English with no doubt of its own (the
+        // English reading is the starting point, not evidence that the text is English).
+        if (read != null && read != "en" && ocr is { Uncertain: false }) return (read, false);
+        if (online) return (Automatic, false);
+        return read != null ? (read, true) : (Automatic, true);
+    }
+
     /// <summary>The translation language of an OCR language setting ("isl", "isl+eng"): the first one, if TRT knows it.</summary>
     public static string? FromOcr(string? ocr)
     {

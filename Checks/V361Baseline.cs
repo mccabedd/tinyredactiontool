@@ -405,11 +405,13 @@ internal static class V361Baseline
     {
         var settings = new AppSettings(); var policy = new ManagedPolicy(); var target = settings.TranslationTarget;
         var watch = Stopwatch.StartNew();
-        // As CaptureController.TranslateAsync: the source from the text, else (a provider that is not online) from OCR.
-        var source = settings.TranslationSource;
-        var identified = TranslationLanguages.FromText(string.Join(' ', units.Select(u => u.Text)));
-        if (source == TranslationLanguages.Automatic) source = identified ?? (provider.UsesNetwork ? TranslationLanguages.Automatic : TranslationLanguages.FromOcr(outcome.Languages) ?? TranslationLanguages.Automatic);
-        var sourceLabel = $"{source} (identified from text: {identified ?? "none"}; OCR read as {outcome.Languages})";
+        // As CaptureController.TranslateAsync (3.6.1 DEF-05: TranslationLanguages.Resolve). An unsure source is put to the
+        // user in the review; unattended, the review is accepted as proposed, so an unsure source equal to the target ends
+        // with the recovery message, never a translation from the wrong language.
+        var text = string.Join(' ', units.Select(u => u.Text));
+        var (source, unsure) = TranslationLanguages.Resolve(settings.TranslationSource, text, outcome, provider.UsesNetwork);
+        var identified = TranslationLanguages.FromText(text);
+        var sourceLabel = $"{source}{(unsure ? " (unsure: asked in the review)" : "")} (identified from text: {identified ?? "none"}; statistics: {TranslationLanguages.FromStatistics(text) ?? "none"}; OCR read as {outcome.Languages})";
         var keptRule = settings.TranslationKeepUnchanged ? units.Where(u => TranslationKeep.Reason(TranslationRules.Clean(u.Text), source, target) != null).Select(u => u.Id).ToHashSet() : [];
         var included = units.Where(u => !keptRule.Contains(u.Id) && !string.IsNullOrWhiteSpace(u.Text)).ToList();
         var keptUnchanged = new HashSet<string>();
@@ -420,7 +422,7 @@ internal static class V361Baseline
         {
             try { result = TranslationService.TranslateAsync(policy, settings, provider, request, CancellationToken.None).GetAwaiter().GetResult(); }
             catch (Exception ex) when (ex is TranslationException or UnauthorizedAccessException)
-            { s.Dispose(); RunRow("gat", f.Id, "translate", run, warm, setting, provider.Id, watch.Elapsed.TotalMilliseconds, s, "failed", evidence, ex.Message); return new(null, null, sourceLabel, ex.Message, new Dictionary<string, string>(), keptRule, keptUnchanged, 0, null); }
+            { var why = unsure && source == target ? "unsure source equal to the target: the review asks for the language of the text" : ex.Message; s.Dispose(); RunRow("gat", f.Id, "translate", run, warm, setting, provider.Id, watch.Elapsed.TotalMilliseconds, s, "failed", evidence, why); return new(null, null, sourceLabel, why, new Dictionary<string, string>(), keptRule, keptUnchanged, 0, null); }
             watch.Stop(); s.Dispose();
             RunRow("gat", f.Id, "translate", run, warm, setting, provider.Id, watch.Elapsed.TotalMilliseconds, s, "ok", evidence, $"source={source}; blocks={request.Blocks.Count}; translated={result.TranslatedCount}");
         }

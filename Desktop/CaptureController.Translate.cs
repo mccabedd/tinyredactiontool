@@ -24,6 +24,12 @@ internal sealed record TranslationReview(string Provider, string Where, bool Sen
 {
     /// <summary>"Keep Numbers, Prices and Names Unchanged": pieces with a KeepReason are kept as they were and not sent.</summary>
     public bool Keep { get; set; }
+    /// <summary>3.6.1 DEF-05: the language to translate from; the review lets the user change it.</summary>
+    public string Source { get; set; } = Source;
+    /// <summary>3.6.1 DEF-05: TRT is not sure of Source (the review then says so, and is shown even when turned off).</summary>
+    public bool SourceUncertain { get; init; }
+    /// <summary>The languages the review offers as the language of the text ("auto" only when a service can tell).</summary>
+    public IReadOnlyList<string> Sources => [.. (Sends ? [TranslationLanguages.Automatic] : Array.Empty<string>()), .. TranslationLanguages.All.Select(l => l.Code)];
     public bool Kept(TranslationReviewItem item) => Keep && item.Include && TranslationKeep.Reason(item.Text, Source, Target) != null;
 }
 
@@ -95,26 +101,31 @@ internal sealed partial class CaptureController
             // Candidate 2: the language comes from the words read, not from the packs that read them (an Icelandic page
             // read with the English pack is still Icelandic). When the words don't say, an online service is left to
             // tell for itself; offline needs a language, so the packs that read the text best decide.
-            var source = Settings.TranslationSource;
-            var identified = TranslationLanguages.FromText(string.Join(' ', units.Select(u => u.Text)));
-            if (source == TranslationLanguages.Automatic) source = identified ?? (provider.UsesNetwork ? TranslationLanguages.Automatic : TranslationLanguages.FromOcr(outcome.Languages) ?? TranslationLanguages.Automatic);
-            if (source == target)
+            // 3.6.1 DEF-05: Resolve says whether TRT is sure. Only a sure language that is the one to translate into stops
+            // here; an unsure one (often the English reading Automatic starts from) is put to the user in the review,
+            // which is then shown even when turned off. The provider is never changed.
+            var (source, unsure) = TranslationLanguages.Resolve(Settings.TranslationSource, string.Join(' ', units.Select(u => u.Text)), outcome, provider.UsesNetwork);
+            if (source == target && !unsure)
             {
-                Report("Translate", Settings.TranslationSource != TranslationLanguages.Automatic || identified != null
-                    ? $"The text is already in {TranslationLanguages.Name(target)}. Choose another language to translate to."
-                    : $"TRT could not tell which language the text is in, and read it as {TranslationLanguages.Name(target)}, the language to translate to. Choose the language of the text in Settings › Translation, or another language to translate to.");
+                Report("Translate", $"The text is already in {TranslationLanguages.Name(target)}. Choose another language to translate to.");
                 return false;
             }
 
             var review = new TranslationReview(provider.Name, provider.Endpoint?.AbsoluteUri ?? "", provider.UsesNetwork, source, target,
                 [.. units.Select(u => new TranslationReviewItem(u.Id, TranslationRules.Clean(u.Text)) { KeepReason = TranslationKeep.Reason(TranslationRules.Clean(u.Text), source, target) })])
-                { Keep = Settings.TranslationKeepUnchanged };
+                { Keep = Settings.TranslationKeepUnchanged, SourceUncertain = unsure };
             // Online text is always shown before it is sent unless the user turned the review off; offline, the review
             // is where OCR mistakes are corrected, so it follows the same setting.
-            if (Settings.TranslationReviewBeforeSend)
+            if (Settings.TranslationReviewBeforeSend || unsure)
             {
                 var go = AnswerTranslationReview != null ? AnswerTranslationReview(review) : ShowReview(host, review);
                 if (!go) { host.Status.Text = "Translation cancelled. Nothing was sent and no tab was opened."; return false; }
+            }
+            source = review.Source;
+            if (source == target)
+            {
+                Report("Translate", $"The language of the text and the language to translate to are both {TranslationLanguages.Name(target)}, so nothing was translated. Choose the language of the text, or another language to translate to.");
+                return false;
             }
             // Stage D: what is kept as it was is not sent (it needs no translation, and stays on this PC).
             var kept = review.Items.Where(review.Kept).Select(i => i.Id).ToHashSet();
@@ -286,6 +297,25 @@ internal sealed partial class CaptureController
             ToolTip = "Pieces Marked “Kept as It Was” Are Not Sent and Stay as They Are in the Picture" };
         DockPanel.SetDock(keep, Dock.Top);
         layout.Children.Add(keep);
+        // 3.6.1 DEF-05: the language of the text, as TRT found it, and the user's way to correct it.
+        var from = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var fromLabel = new TextBlock { Text = "Language of the Text:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        var fromBox = new ComboBox { MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left, ToolTip = "The Language the Text Is Translated From" };
+        foreach (var code in review.Sources) fromBox.Items.Add(new ComboBoxItem { Content = code == TranslationLanguages.Automatic ? "Automatic (the Service Decides)" : TranslationLanguages.Name(code), Tag = code });
+        fromBox.SelectedItem = fromBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == review.Source);
+        DockPanel.SetDock(fromLabel, Dock.Left);
+        from.Children.Add(fromLabel); from.Children.Add(fromBox);
+        DockPanel.SetDock(from, Dock.Top);
+        layout.Children.Add(from);
+        if (review.SourceUncertain)
+        {
+            var unsure = new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8),
+                Text = review.Source == TranslationLanguages.Automatic
+                    ? "TRT could not tell which language this text is in. Choose it above before translating."
+                    : $"TRT is not sure this text is in {TranslationLanguages.Name(review.Source)}. Check the language above before translating." };
+            DockPanel.SetDock(unsure, Dock.Top);
+            layout.Children.Add(unsure);
+        }
         var list = new StackPanel();
         var refresh = new List<Action>();
         foreach (var item in review.Items)
@@ -305,6 +335,7 @@ internal sealed partial class CaptureController
         }
         keep.Checked += (_, _) => { review.Keep = true; refresh.ForEach(a => a()); };
         keep.Unchecked += (_, _) => { review.Keep = false; refresh.ForEach(a => a()); };
+        fromBox.SelectionChanged += (_, _) => { if (fromBox.SelectedItem is ComboBoxItem { Tag: string code }) { review.Source = code; refresh.ForEach(a => a()); } };
         layout.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         var area = SystemParameters.WorkArea;
         var window = new Window

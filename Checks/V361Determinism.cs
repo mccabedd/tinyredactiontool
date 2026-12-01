@@ -98,9 +98,7 @@ internal static class V361Determinism
         // As the baseline harness (and CaptureController): keep rules, the service's own checks, then the unchanged-keep step.
         var settings = new AppSettings(); var policy = new ManagedPolicy(); var target = settings.TranslationTarget;
         using var provider = new Mock();
-        var source = settings.TranslationSource;
-        var identified = TranslationLanguages.FromText(string.Join(' ', units.Select(u => u.Text)));
-        if (source == TranslationLanguages.Automatic) source = identified ?? TranslationLanguages.FromOcr(outcome.Languages) ?? TranslationLanguages.Automatic;
+        var (source, _) = TranslationLanguages.Resolve(settings.TranslationSource, string.Join(' ', units.Select(u => u.Text)), outcome, provider.UsesNetwork); // 3.6.1 DEF-05
         var keptRule = units.Where(u => TranslationKeep.Reason(TranslationRules.Clean(u.Text), source, target) != null).Select(u => u.Id).ToHashSet();
         var included = units.Where(u => !keptRule.Contains(u.Id) && !string.IsNullOrWhiteSpace(u.Text)).ToList();
         var translations = new Dictionary<string, string>();

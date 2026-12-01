@@ -29,6 +29,7 @@ internal static class Release361Checks
             Rebuild(check);
             Graphics(check);
             Detection(check);
+            Source(check);
         }
         finally { TranslationService.TestHandler = null; TranslationService.TestDelay = null; }
     }
@@ -42,6 +43,30 @@ internal static class Release361Checks
         Dispatcher.PushFrame(frame); timer.Stop();
         if (task?.IsCompleted != true) throw new TimeoutException("3.6.1 check timed out.");
         task.GetAwaiter().GetResult();
+    }
+
+    // 3.6.1 DEF-05: the language to translate from, and whether TRT is sure of it (TranslationLanguages.Resolve). Only a
+    // sure language equal to the target is "already in" it; an unsure one is asked in the review. Never another provider.
+    private static void Source(Action<bool, string> check)
+    {
+        static OcrOutcome Read(string languages, bool automatic, bool uncertain) => new(new RecognitionResult(0, 0, default, languages, "", null, [], [], TimeSpan.Zero, TimeSpan.Zero), languages, automatic, uncertain, null);
+        var auto = TranslationLanguages.Automatic;
+        check(TranslationLanguages.Resolve("de", "Please save the file", Read("eng", true, false), false) == ("de", false),
+            "3.6.1 DEF-05: a source language the user chose is used as it is");
+        check(TranslationLanguages.Resolve(auto, "Please remember to save your changes before you close the window", Read("eng", true, false), false) == ("en", false),
+            "3.6.1 DEF-05: clearly English text is sure to be English (so \"already in English\" is right)");
+        check(TranslationLanguages.Resolve(auto, "Bitte speichern Sie Ihre Änderungen, bevor Sie das Fenster schließen", Read("eng", true, false), false) == ("de", false),
+            "3.6.1 DEF-05: German text read with the English pack is German, from its words and letters, not English from the pack");
+        check(TranslationLanguages.Resolve(auto, "Annuler", Read("eng", true, true), false) == ("en", true)
+            && TranslationLanguages.Resolve(auto, "Annuler", Read("eng", true, false), false) == ("en", true),
+            "3.6.1 DEF-05: offline, a word too short to tell read with English is English but unsure, so the user is asked");
+        check(TranslationLanguages.Resolve(auto, "Annuler", Read("eng", true, true), true) == (auto, false),
+            "3.6.1 DEF-05: online, a word too short to tell is left for the service to tell");
+        check(TranslationLanguages.Resolve(auto, "Annuler", Read("fra", false, false), false) == ("fr", false),
+            "3.6.1 DEF-05: a word too short to tell, read with an OCR language the user chose, is in that language");
+        check(TranslationLanguages.Resolve(auto, "Annuler", Read("fra+eng", true, false), false) == ("fr", false)
+            && TranslationLanguages.Resolve(auto, "Annuler", Read("fra+eng", true, true), false) == ("fr", true),
+            "3.6.1 DEF-05: Automatic OCR's language is sure only when it named one other than English without doubt");
     }
 
     private static void Values(Action<bool, string> check)
@@ -81,6 +106,18 @@ internal static class Release361Checks
         Case("AB-12 and CD-34", "XB-12 und CD-34", "AB-12 und CD-34", "one changed ID with nothing else it could be is still put back");
         Case("AB-12 and CD-12", "AB-12 und XD-12", "AB-12 und CD-12", "one of two alike IDs changed, the other kept: only one place, put back");
         Case("Date 12.03.2024 Time 10:30", "Time 10:30 date 12.03.2024", "Time 10:30 date 12.03.2024", "values with different digits may still change places");
+        // Stage 4 review: semantic reassociation. The same values are not proof the meaning is kept.
+        Case("Room 12, Device 24", "Raum 24, Gerät 12", null, "numbers that changed places between their words are not accepted");
+        Case("Room 12, Device 24", "Raum 12, Gerät 24", "Raum 12, Gerät 24", "the same numbers in their own places are accepted");
+        Case("Room 12 and device 24", "Raum 24 und Gerät 12", null, "numbers swapped within one clause are not accepted");
+        Case("Room 12 and device 24", "Gerät 24 im Raum 12", null, "a number moved with its words to another place is refused (conservative; can't be checked)");
+        Case("Order AB-12 for Anna, CD-34 for Bo", "Bestellung CD-34 für Anna, AB-12 für Bo", null, "two codes swapped between their names are not accepted");
+        Case("From 9:00 to 17:00", "Von 17:00 bis 9:00", null, "two times swapped are not accepted");
+        Case("Page 3 of 10", "Seite 3 von 10", "Seite 3 von 10", "numbers in the same order are accepted");
+        Case("Page 3 of 10", "10ページ中3ページ", "10ページ中3ページ", "a Japanese translation that puts the total first within the same part is accepted");
+        Case("Room 12, Device 24", "部屋24、デバイス12", null, "a Japanese translation that moves numbers between parts is not accepted");
+        Case("Room 12, Device 24", "部屋12、デバイス24", "部屋12、デバイス24", "a Japanese translation with each number in its own part is accepted");
+        Case("Total 12.50 EUR on 12.03.2024", "Am 12.03.2024 insgesamt 12.50 EUR", "Am 12.03.2024 insgesamt 12.50 EUR", "an amount and a date may change places: they can't stand in for each other");
         var values = Invariants.Of("Ref. AB-12/7, 1.234,56 kr, +46 8 123 45 67, www.example.se, a@b.se");
         check(values.Select(v => v.Text).SequenceEqual(["AB-12/7", "1.234,56", "46", "8", "123", "45", "67", "www.example.se", "a@b.se"]),
             "3.6.1 DEF-14: codes, amounts, phone numbers and addresses in one line are all found (" + string.Join(" | ", values.Select(v => v.Text)) + ")");
@@ -301,7 +338,7 @@ internal static class Release361Checks
             "3.6.1 DEF-04: the script probe reads at most four lines with English and one pack per other script, never every language");
         var installed = OcrLanguages.Installed().Select(l => l.Code).ToHashSet();
         using var service = new OcrService(new ManagedPolicy());
-        (string Languages, string Note) Read(string[] lines)
+        (string Languages, string Note, bool Uncertain) Read(string[] lines)
         {
             var visual = new DrawingVisual();
             using (var dc = visual.RenderOpen())
@@ -313,7 +350,7 @@ internal static class Release361Checks
             var rtb = new RenderTargetBitmap(720, 60 + 48 * lines.Length, 96, 96, PixelFormats.Pbgra32); rtb.Render(visual);
             var bgr = new FormatConvertedBitmap(rtb, PixelFormats.Bgr32, null, 0); bgr.Freeze();
             var outcome = service.ReadAsync(bgr, AppSettings.AutomaticOcrLanguage, true, null, CancellationToken.None).GetAwaiter().GetResult();
-            return (outcome.Languages, outcome.Note ?? "");
+            return (outcome.Languages, outcome.Note ?? "", outcome.Uncertain);
         }
         if (installed.Contains("rus"))
         {
@@ -330,6 +367,38 @@ internal static class Release361Checks
             var r = Read(["请在这里输入您的名字", "今天的天气非常好"]);
             check(r.Languages is "chi_sim" or "chi_tra" && r.Note.Contains("Chinese"), $"3.6.1 DEF-04: Chinese text is read with a Chinese pack, chosen between the two Chinese packs only (read as {r.Languages})");
         }
+        // 3.6.1 DEF-04 (after review): the letter statistics (TextLanguage.Statistics) on plain text, then Automatic on
+        // drawn text. None of this text is in a fixture or was used to make the profiles or to set their margins.
+        string? Top(string text) => TextLanguage.Statistics(text) is { Enough: true } e ? e.Code : null;
+        check(Top("Bitte warten Sie, bis der Vorgang abgeschlossen ist und die Daten gespeichert wurden") == "deu"
+            && Top("Hon skickade ett brev till sin vän i staden förra veckan och fick svar idag") == "swe"
+            && Top("Hon skickade ett brev till sin van i staden forra veckan och fick svar idag") == "swe"
+            && Top("Wyloguj Zaloguj Szukaj Wstecz Dalej Zamknij Pobierz Usuń Edytuj Kopiuj") == "pol"
+            && Top("The quick reply was sent to everyone in the project channel this morning") == "eng",
+            "3.6.1 DEF-04: the letter statistics name German with ordinary letters, Swedish with and without its own letters, short Polish labels and English");
+        check(TextLanguage.Statistics("Откройте настройки перед началом работы") is null && TextLanguage.Statistics("今日はとても良い天気です") is null
+            && TextLanguage.Statistics("Save") is not { Enough: true } && TextLanguage.Statistics("Cancel  OK") is not { Enough: true },
+            "3.6.1 DEF-04: the letter statistics say nothing about text with no Latin letters, and too little about a word or two");
+        check(TextLanguage.Statistics("Ring til kundeservice hvis du har spørsmål om bestillingen din") is { Enough: true, Clear: false } dn
+            && dn.Ranked.Take(3).Any(r => r.Code == "dan") && dn.Ranked.Take(3).Any(r => r.Code == "nor"),
+            "3.6.1 DEF-04: Danish-or-Norwegian text is not made clear by the statistics: both stay in the running");
+        using (var profiles = typeof(TextLanguage).Assembly.GetManifestResourceStream("language-profiles.txt"))
+            check(profiles is { Length: > 100_000 and < 400_000 }, $"3.6.1 DEF-04: the language profiles are compact ({profiles?.Length ?? 0} bytes, under 400 KB)");
+        void Expect(string what, string[] lines, string languages, bool? uncertain = null, string? said = null)
+        {
+            var r = Read(lines);
+            check(r.Languages == languages && (uncertain is null || r.Uncertain == uncertain) && (said is null || r.Note.Contains(said)),
+                $"3.6.1 DEF-04: {what} (read as {r.Languages}, {(r.Uncertain ? "uncertain" : "certain")})");
+        }
+        bool Has(params string[] codes) => codes.All(installed.Contains);
+        Expect("confident English stays English, certain, in one reading", ["Remember to back up your work every evening", "The printer on the second floor is out of paper"], "eng", false);
+        if (Has("deu")) Expect("German written mostly in ordinary letters is read with German although English read it confidently", ["Bitte warten Sie einen Moment", "Die Anmeldung war nicht erfolgreich", "Versuchen Sie es mit einem anderen Benutzernamen"], "deu+eng", false);
+        if (Has("swe")) Expect("Swedish without its own letters is read with Swedish", ["Skicka ett nytt meddelande till gruppen", "Det gick inte att hitta sidan", "Prova att starta om programmet"], "swe+eng");
+        if (Has("pol")) Expect("short Polish interface labels are read with Polish", ["Wyloguj", "Szukaj", "Zamknij okno", "Edytuj profil", "Pobierz"], "pol+eng");
+        if (Has("fra")) Expect("a mixed English and French screen is read with French and English together", ["Home   Search   Help", "Recent files", "Impossible de joindre le serveur pour le moment", "Veuillez patienter quelques minutes"], "fra+eng");
+        if (Has("fra")) Expect("a single short French word is too little to tell: said, and left for the user to correct", ["Fermer"], "eng", true, "too little text");
+        if (Has("dan", "nor") && Read(["Vælg en skabelon for at oprette et nyt dokument", "Dine filer er blevet uploadet til den delte mappe", "Faktureringsadresse og betalingsmetode", "Log ud af alle andre enheder"]) is var dk)
+            check(dk.Languages is "dan+eng" or "nor+eng" && dk.Uncertain && dk.Note.Contains("could also be"), $"3.6.1 DEF-04: Danish-or-Norwegian text is read with one of them and says it could be the other (read as {dk.Languages}, {(dk.Uncertain ? "uncertain" : "certain")}: {dk.Note})");
         var english = Read(["Please read the notes before you start", "Your settings were saved"]);
         check(english.Languages.Split('+').Contains("eng") && !english.Note.Contains("found"), $"3.6.1 DEF-04: clear English text is read in one pass, with no script probe (read as {english.Languages})");
     }
