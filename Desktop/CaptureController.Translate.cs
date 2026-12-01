@@ -149,7 +149,8 @@ internal sealed partial class CaptureController
                     if (translations.TryGetValue(block.Id, out var back) && TranslationKeep.Unchanged(block.Text, back)) { kept.Add(block.Id); translations.Remove(block.Id); }
 
             if (asText) return await ShowTranslatedTextAsync(host, outcome.Result, units, translations, excluded, kept, provider.Name, source, target);
-            var rebuilt = Reconstruction.Run(bytes, width, height, units, translations, excluded, protect, kept);
+            var valuesChanged = result.Blocks.Where(b => b.Status == BlockStatus.Failed && b.Error == Invariants.Error).Select(b => b.Id).ToHashSet();
+            var rebuilt = Reconstruction.Run(bytes, width, height, units, translations, excluded, protect, kept, valuesChanged);
             var picture = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, rebuilt.Pixels, width * 4);
             picture.Freeze();
 

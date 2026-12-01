@@ -1,0 +1,82 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace TinyRedaction.Desktop.Translation;
+
+// 3.6.1 DEF-14: values that must come back from any translation exactly as they were read. Numbers, dates, times,
+// prices, IDs and codes (any run with a digit in it: "INV-2024-0871", "12.03.2024", "1.234,56", "A4"), web addresses and
+// email addresses. A translation that changes one of them ("INV" to "INF", "1.234,56" to "1,234.56"), drops one, or adds a
+// number the text didn't have is not used as it came back:
+//  - when every value can be matched one for one, in any order, to a value in the translation with the same digits and the
+//    same length (only letters or separators differ), the original value is put back in its place;
+//  - otherwise the piece is left as it was in the picture, outlined, with the reason given.
+// Nothing here knows any one picture, language or provider; it is applied to every provider's answer (TranslationRules.Check).
+internal static class Invariants
+{
+    public const string Error = "A number, date, code or address would have changed in translation, so this text was left as it was.";
+
+    // A run of letters (not CJK ideographs or kana, which carry no spaces), digits and the separators used inside numbers
+    // and codes, with a digit somewhere in it.
+    private static readonly Regex Run = new(@"[\p{L}\p{N}](?:[\p{L}\p{N}.,:/\-+%#№_]*[\p{L}\p{N}%])?", RegexOptions.CultureInvariant);
+    private static readonly Regex Url = new(@"\b(?:https?://|www\.)[^\s<>""“”]+[^\s<>""“”.,;:!?)\]]", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    private static readonly Regex Email = new(@"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b", RegexOptions.CultureInvariant);
+
+    private static bool Wide(char c) => c is >= '぀' and <= 'ヿ' or >= '㐀' and <= '鿿' or >= '豈' and <= '﫿' or >= 'ｦ' and <= 'ﾟ' or >= '가' and <= '힯';
+
+    internal sealed record Value(string Text, int Index) { public string Digits { get; } = new([.. Text.Where(char.IsDigit)]); }
+
+    /// <summary>The values in a text that a translation must keep exactly, in the order they appear.</summary>
+    internal static List<Value> Of(string text)
+    {
+        var found = new List<Value>(); var taken = new bool[text.Length];
+        void Add(int index, int length) { found.Add(new(text.Substring(index, length), index)); for (var i = index; i < index + length; i++) taken[i] = true; }
+        foreach (Match m in Url.Matches(text)) Add(m.Index, m.Length);
+        foreach (Match m in Email.Matches(text)) if (!taken[m.Index]) Add(m.Index, m.Length);
+        // CJK characters end a run: "10:30発" holds the value "10:30".
+        var plain = new StringBuilder(text.Length); foreach (var c in text) plain.Append(Wide(c) ? ' ' : c);
+        foreach (Match m in Run.Matches(plain.ToString()))
+        {
+            if (taken[m.Index] || !m.Value.Any(char.IsDigit)) continue;
+            // An ordinary word joined to a number is translated with it ("2-Zimmer-Wohnung" is "2-room apartment"): only the
+            // part with the digits is a value. Ordinary word = 4 letters or more with a small letter ("INV" stays).
+            var start = m.Index; var end = m.Index + m.Length;
+            static bool Word(string s) => s.Length >= 4 && s.All(char.IsLetter) && s.Any(char.IsLower);
+            while (text.IndexOfAny(['-', '/'], start, end - start) is var cut and >= 0 && Word(text[start..cut])) start = cut + 1;
+            while (text.LastIndexOfAny(['-', '/'], end - 1, end - start) is var cut and >= 0 && Word(text[(cut + 1)..end])) end = cut;
+            if (end > start) Add(start, end - start);
+        }
+        found.Sort((a, b) => a.Index.CompareTo(b.Index));
+        return found;
+    }
+
+    /// <summary>The translation with every value of the original in it exactly, or null when that can't be done safely.</summary>
+    internal static string? Keep(string original, string translation)
+    {
+        var want = Of(original);
+        var have = Of(translation);
+        // Exactly the same values, in any order: nothing to do.
+        if (Same(want, have)) return translation;
+        // A number the original didn't have, or a value missing with nothing to stand for it: not safe.
+        if (want.Count != have.Count) return null;
+        var used = new bool[have.Count]; var swap = new (Value From, string To)?[want.Count];
+        // The same values as they are, first; then each of the rest to one with the same digits and the same length.
+        for (var i = 0; i < want.Count; i++)
+            for (var j = 0; j < have.Count; j++)
+                if (!used[j] && have[j].Text == want[i].Text) { used[j] = true; swap[i] = (have[j], want[i].Text); break; }
+        for (var i = 0; i < want.Count; i++)
+        {
+            if (swap[i] != null) continue;
+            var w = want[i];
+            var at = Enumerable.Range(0, have.Count).Where(j => !used[j] && w.Digits.Length > 0 && have[j].Digits == w.Digits && have[j].Text.Length == w.Text.Length).DefaultIfEmpty(-1).First();
+            if (at < 0) return null;
+            used[at] = true; swap[i] = (have[at], w.Text);
+        }
+        var result = new StringBuilder(translation);
+        foreach (var (from, to) in swap.Select(s => s!.Value).OrderByDescending(s => s.From.Index)) { result.Remove(from.Index, from.Text.Length); result.Insert(from.Index, to); }
+        var repaired = result.ToString();
+        return Same(want, Of(repaired)) ? repaired : null;
+    }
+
+    private static bool Same(List<Value> a, List<Value> b) =>
+        a.Count == b.Count && a.Select(v => v.Text).OrderBy(t => t, StringComparer.Ordinal).SequenceEqual(b.Select(v => v.Text).OrderBy(t => t, StringComparer.Ordinal), StringComparer.Ordinal);
+}

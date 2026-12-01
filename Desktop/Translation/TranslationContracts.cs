@@ -90,7 +90,10 @@ internal static class TranslationRules
             if (got.Id != asked.Id) return TranslationResult.AllFailed(request, result.Provider, "The translation didn't match the text sent, so none of it was used.");
             if (got.Status == BlockStatus.Translated && (!IsCleanText(got.Text, MaxReply(asked.Text)) || string.IsNullOrWhiteSpace(got.Text)))
                 blocks.Add(new(asked.Id, asked.Text, null, BlockStatus.Failed, "The translation of this text wasn't plain text of a sensible length, so it wasn't used."));
-            else blocks.Add(got with { Original = asked.Text, Text = got.Status == BlockStatus.Translated ? got.Text : null });
+            else if (got.Status != BlockStatus.Translated) blocks.Add(got with { Original = asked.Text, Text = null });
+            // 3.6.1 DEF-14: numbers, dates, codes and addresses come back exactly as they were, or the piece isn't used.
+            else if (Invariants.Keep(asked.Text, got.Text!) is { } exact) blocks.Add(got with { Original = asked.Text, Text = exact });
+            else blocks.Add(new(asked.Id, asked.Text, null, BlockStatus.Failed, Invariants.Error));
         }
         var detected = result.DetectedLanguage is { Length: > 0 and <= 16 } d && Regex.IsMatch(d, @"\A[A-Za-z-]+\z") ? d : null;
         return new(blocks, detected, result.Provider);
