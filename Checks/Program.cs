@@ -189,6 +189,14 @@ internal static class Program
                 return 0;
             }
             // 3.6.1 Phase 2 Stage 1 (development only): `--v361-glyphtest <out-file>` (DEF-12 glyph-rendering diagnostic).
+            // 3.6.1 Phase 2 Stage 4 (development only): `--v361-detect-probe <out-file> <picture>...`.
+            var detectAt = Array.IndexOf(args, "--v361-detect-probe");
+            if (detectAt >= 0 && detectAt + 2 < args.Length)
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                var text = V361DetectProbe.Run(args.Skip(detectAt + 2)); File.WriteAllText(args[detectAt + 1], text);
+                return 0;
+            }
             var glyphAt = Array.IndexOf(args, "--v361-glyphtest");
             if (glyphAt >= 0 && glyphAt + 1 < args.Length)
             {

@@ -4,8 +4,9 @@
 //  - OcrService: one recognition (or, in Automatic, a few bounded candidate runs), with an optional 2× enlargement.
 //    Automatic reads once in English (with Windows' language), then (candidate 2) looks at the words it found
 //    (TextLanguage) and reads again with up to three languages they point to, each with English; when the first reading
-//    is weak and the words say nothing, it tries a short, fixed list of other scripts. It keeps the reading the engine
-//    was most sure of and says which, and how sure, so a language can be chosen and the text read again.
+//    is weak, a few lines are read once per script (3.6.1 DEF-04) and a non-Latin script is read with its own pack;
+//    Latin readings are compared by the engine's confidence, never readings in different scripts. It says which, and how
+//    sure, so a language can be chosen and the text read again.
 //  - OcrDocument: the text read as editable 12-point black text annotations on a white canvas.
 using System.Globalization;
 using System.Windows;
@@ -103,12 +104,11 @@ internal enum OcrPrepare { None, Luminance, Polarity, Ink }
 internal sealed class OcrService : IDisposable
 {
     // Automatic: a pass in English (with Windows' own language when a pack for it is installed); then the languages its
-    // words point to (at most AutomaticGuesses); only when that pass is weak and the words point nowhere, a bounded list
-    // of other scripts. Never more than 1 + AutomaticGuesses + AutomaticOthers.Length runs.
+    // words point to (at most AutomaticGuesses); when no reading is good, the script probe (3.6.1 DEF-04) and, for a
+    // non-Latin script, one reading with its pack instead. Never more than 2 + AutomaticGuesses full readings.
     internal const float GoodEnough = 75, CloseCall = 5, Weak = 60;
     // Refined (Stage B): the language the words point to keeps the reading unless another is this much surer.
     internal const float PointedMargin = 10;
-    internal static readonly string[] AutomaticOthers = ["rus", "chi_sim", "chi_tra", "jpn"];
     internal const int AutomaticGuesses = 3;
     // Enlarging: only selections up to this many pixels are doubled, so the engine's input stays under ~4 megapixels.
     internal const int EnlargeMaxPixels = 1_000_000;
@@ -164,19 +164,35 @@ internal sealed class OcrService : IDisposable
         var runs = new List<RecognitionResult>();
         progress?.Report("Reading the text (Automatic: " + OcrLanguages.DisplayName(first) + ")…");
         runs.Add(Shrink(await recognizer.RecognizeAsync(input, default, first, token).ConfigureAwait(false), factor));
+        // The languages the first reading's words point to, each with English.
         foreach (var guess in Guesses(OcrDocument.TextOf(runs[0]), installed, first))
         {
             token.ThrowIfCancellationRequested();
             progress?.Report("Reading the text (Automatic: trying " + OcrLanguages.DisplayName(guess) + ")…");
             runs.Add(Shrink(await recognizer.RecognizeAsync(input, default, guess, token).ConfigureAwait(false), factor));
         }
-        if (Score(runs[0]) < GoodEnough && runs.Count == 1)
-            foreach (var other in AutomaticOthers.Where(o => installed.Any(l => l.Code == o) && o != first))
+        // 3.6.1 DEF-04: when no reading so far is good, a few lines are read once with one pack per script and the script
+        // is decided from the letters found, whether or not the words pointed to a language. A non-Latin script is then
+        // read with its own pack only: readings in different scripts are never ranked by the engine's confidence.
+        if (runs.Max(Score) < GoodEnough)
+        {
+            token.ThrowIfCancellationRequested();
+            progress?.Report("Reading the text (Automatic: checking the script)…");
+            original ??= OcrPreprocess.Bgra(snapshot);
+            if (await ProbeScript(original, snapshot.PixelWidth, snapshot.PixelHeight, installed, token).ConfigureAwait(false) is { } probe)
             {
                 token.ThrowIfCancellationRequested();
-                progress?.Report("Reading the text (Automatic: trying " + OcrLanguages.DisplayName(other) + ")…");
-                runs.Add(Shrink(await recognizer.RecognizeAsync(input, default, other, token).ConfigureAwait(false), factor));
+                progress?.Report("Reading the text (Automatic: " + OcrLanguages.DisplayName(probe.Code) + ")…");
+                var read = await Finish(Shrink(await recognizer.RecognizeAsync(input, default, probe.Code, token).ConfigureAwait(false), factor)).ConfigureAwait(false);
+                var weak = Score(read) < Weak;
+                var said = $"Automatic found {probe.Script} text and read it as {OcrLanguages.DisplayName(probe.Code)} ({Score(read):0}% engine confidence).";
+                if (probe.Runner is { } runner) said += $" {OcrLanguages.DisplayName(runner)} scored almost as well.";
+                else if (weak) said += " The engine was not sure of much of it.";
+                said += " If the text looks wrong, choose the language and read it again.";
+                return new(read, probe.Code, true, weak || probe.Runner is not null, said);
             }
+        }
+        // Here the text is Latin (clear, or the probe said so): all these readings are Latin.
         var ranked = runs.OrderByDescending(Score).ToList();
         // Refined (Stage B): the language the first reading's words point to most strongly (the first guess) wins a close
         // call, so a neighbouring language's pack (Norwegian for Icelandic) doesn't win on a few points of confidence.
@@ -190,6 +206,79 @@ internal sealed class OcrService : IDisposable
         if (uncertain) note += close ? $" {OcrLanguages.DisplayName(ranked[1].Languages)} scored almost as well." : " The engine was not sure of much of it.";
         note += " Automatic chooses the languages to compare from the words it finds. If the text looks wrong, choose the language and read it again.";
         return new(best, best.Languages, true, uncertain, note);
+    }
+
+    // 3.6.1 DEF-04: the script probe. ProbeLines lines (or, when none is found, the whole picture) are read once with
+    // English and one pack for each other script (Cyrillic, Chinese, Japanese) that is installed; never every language.
+    internal const int ProbeLines = 4;
+    internal static readonly string[] ScriptPacks = ["rus", "chi_sim", "jpn"];
+    internal enum Script { Latin, Cyrillic, Japanese, Chinese }
+
+    /// <summary>The script of the words read, from their letters: whichever of Latin, Cyrillic and Han with Kana has the
+    /// most letters (Latin on a tie); Japanese when at least a tenth of the Han and Kana letters are Kana. Null when there
+    /// are no letters.</summary>
+    internal static Script? ScriptOf(IEnumerable<string> words)
+    {
+        int latin = 0, cyrillic = 0, han = 0, kana = 0;
+        foreach (var c in words.SelectMany(w => w))
+        {
+            if (!char.IsLetter(c)) continue;
+            if (c is >= 'Ѐ' and <= 'ӿ') cyrillic++;
+            else if (c is >= '぀' and <= 'ヿ') kana++;
+            else if (c is >= '一' and <= '鿿') han++;
+            else latin++;
+        }
+        if (latin + cyrillic + han + kana == 0) return null;
+        if (cyrillic > latin && cyrillic > han + kana) return Script.Cyrillic;
+        if (han + kana > latin && han + kana > cyrillic) return kana >= 2 && kana * 10 >= han + kana ? Script.Japanese : Script.Chinese;
+        return Script.Latin;
+    }
+
+    /// <summary>The pack a non-Latin script is read with, if it is installed. Chinese is Simplified or Traditional by
+    /// which of the two packs the engine is surer of on the same lines (a comparison within one script); Runner is the
+    /// other when it scored within <see cref="CloseCall"/>. Null for Latin text, or when the script's pack is missing.</summary>
+    private async Task<(string Code, string Script, string? Runner)?> ProbeScript(byte[] bgra, int width, int height, IReadOnlyList<OcrLanguages.Language> installed, CancellationToken token)
+    {
+        bool Has(string code) => installed.Any(l => l.Code == code);
+        var packs = ScriptPacks.Where(Has).ToList();
+        if (packs.Count == 0) return null;
+        var lines = new List<BitmapSource>();
+        foreach (var area in OcrPreprocess.Uncovered(OcrPreprocess.Page(bgra, width, height), []))
+        {
+            if (lines.Count == ProbeLines) break;
+            if (OcrPreprocess.Line(bgra, width, height, area, out _, out _) is { } grey) lines.Add(OcrPreprocess.ToBitmap(grey));
+        }
+        async Task<(List<string> Words, float Score)> Read(string pack)
+        {
+            static IEnumerable<string> Words(RecognitionResult r) => r.Blocks.SelectMany(b => b.Lines).SelectMany(l => l.Words).Select(w => w.Text);
+            if (lines.Count == 0)
+            {
+                var whole = await recognizer.RecognizeAsync(OcrPreprocess.ToBitmap(OcrPreprocess.Luminance(bgra, width, height)), default, pack, token).ConfigureAwait(false);
+                return (Words(whole).ToList(), Score(whole));
+            }
+            var words = new List<string>(); var scores = new List<float>();
+            foreach (var line in lines)
+            {
+                token.ThrowIfCancellationRequested();
+                var r = await recognizer.RecognizeAsync(line, default, pack, Tesseract.PageSegMode.SingleLine, token).ConfigureAwait(false);
+                words.AddRange(Words(r)); scores.Add(Score(r));
+            }
+            return (words, scores.Average());
+        }
+        var script = ScriptOf((await Read(string.Join('+', packs.Prepend("eng"))).ConfigureAwait(false)).Words);
+        switch (script)
+        {
+            case Script.Cyrillic: return Has("rus") ? ("rus", "Cyrillic", null) : null;
+            case Script.Japanese: return Has("jpn") ? ("jpn", "Japanese", null) : null;
+            case Script.Chinese:
+                if (!Has("chi_sim") || !Has("chi_tra")) return Has("chi_sim") ? ("chi_sim", "Chinese", null) : Has("chi_tra") ? ("chi_tra", "Chinese", null) : null;
+                // Traditional first, so the more common Simplified is still loaded when it is chosen.
+                var traditional = (await Read("chi_tra").ConfigureAwait(false)).Score;
+                var simplified = (await Read("chi_sim").ConfigureAwait(false)).Score;
+                var (code, runner) = traditional > simplified ? ("chi_tra", "chi_sim") : ("chi_sim", "chi_tra");
+                return (code, "Chinese", Math.Abs(traditional - simplified) < CloseCall ? runner : null);
+            default: return null;
+        }
     }
 
     /// <summary>The readings worth trying after the first: the languages the first reading's words point to (each with

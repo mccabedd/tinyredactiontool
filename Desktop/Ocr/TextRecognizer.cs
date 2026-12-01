@@ -10,7 +10,8 @@ using System.Windows.Media.Imaging;
 namespace TinyRedaction.Desktop.Ocr;
 
 /// <summary>A word as the engine read it. <see cref="Confidence"/> is Tesseract's own 0–100 value, never estimated.</summary>
-internal sealed record RecognizedWord(string Text, System.Windows.Int32Rect Bounds, float? Confidence);
+/// <see cref="Language"/> (3.6.1 DEF-04): the pack the engine read the word with, when it was given more than one.
+internal sealed record RecognizedWord(string Text, System.Windows.Int32Rect Bounds, float? Confidence, string? Language = null);
 /// <summary><see cref="StartsParagraph"/>: the engine found a new paragraph here (M2 keeps paragraphs apart in the result).</summary>
 internal sealed record RecognizedLine(int Id, string Text, System.Windows.Int32Rect Bounds, IReadOnlyList<RecognizedWord> Words, bool StartsParagraph = false);
 internal sealed record RecognizedBlock(int Id, int ReadingOrder, System.Windows.Int32Rect Bounds, IReadOnlyList<RecognizedLine> Lines);
@@ -75,7 +76,7 @@ internal sealed class TextRecognizer : IDisposable
         using var pix = ToPix(bgra, width, height);
         using var page = engine.Process(pix, mode);
         var text = page.GetText() ?? "";
-        var blocks = ReadBlocks(page);
+        var blocks = ReadBlocks(page, requested.Length > 1);
         float? mean = blocks.Count == 0 ? null : page.GetMeanConfidence() * 100f;
         run.Stop();
         evictTimer = new Timer(_ => Evict(), null, idleEviction, Timeout.InfiniteTimeSpan);
@@ -104,7 +105,7 @@ internal sealed class TextRecognizer : IDisposable
         catch { pix.Dispose(); throw; }
     }
 
-    private static List<RecognizedBlock> ReadBlocks(Tesseract.Page page)
+    private static List<RecognizedBlock> ReadBlocks(Tesseract.Page page, bool several)
     {
         var blocks = new List<RecognizedBlock>();
         using var it = page.GetIterator();
@@ -126,7 +127,7 @@ internal sealed class TextRecognizer : IDisposable
             var word = it.GetText(Tesseract.PageIteratorLevel.Word);
             if (string.IsNullOrWhiteSpace(word)) continue;
             lines ??= []; words ??= [];
-            words.Add(new(word.Trim(), Box(it, Tesseract.PageIteratorLevel.Word), it.GetConfidence(Tesseract.PageIteratorLevel.Word)));
+            words.Add(new(word.Trim(), Box(it, Tesseract.PageIteratorLevel.Word), it.GetConfidence(Tesseract.PageIteratorLevel.Word), several ? it.GetWordRecognitionLanguage() : null));
         } while (it.Next(Tesseract.PageIteratorLevel.Word));
         EndBlock();
         return blocks;

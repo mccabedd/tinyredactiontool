@@ -28,6 +28,7 @@ internal static class Release361Checks
             RunAsync(() => Providers(check));
             Rebuild(check);
             Graphics(check);
+            Detection(check);
         }
         finally { TranslationService.TestHandler = null; TranslationService.TestDelay = null; }
     }
@@ -282,5 +283,54 @@ internal static class Release361Checks
             && !Blocks.Mark(new RecognizedWord("x", new Int32Rect(870, 97, 9, 9), 90), new RecognizedWord("landinu", new Int32Rect(732, 93, 124, 17), 83))
             && !Blocks.Mark(new RecognizedWord("-", new Int32Rect(870, 100, 10, 3), 90), new RecognizedWord("landinu", new Int32Rect(732, 93, 124, 17), 83)),
             "3.6.1 DEF-01: a small flat arrow read as \"x\" is a mark; a letter \"x\" and a dash are not");
+    }
+
+    // 3.6.1 DEF-04: Automatic decides the script before the language and never ranks readings in different scripts by
+    // the engine's confidence. Pictures are drawn here, with text that is in no fixture.
+    private static void Detection(Action<bool, string> check)
+    {
+        check(OcrService.ScriptOf(["Откройте", "настройки"]) == OcrService.Script.Cyrillic
+            && OcrService.ScriptOf(["今天", "天气", "非常好"]) == OcrService.Script.Chinese
+            && OcrService.ScriptOf(["今日", "は", "とても", "良い"]) == OcrService.Script.Japanese
+            && OcrService.ScriptOf(["Open", "the", "settings"]) == OcrService.Script.Latin
+            && OcrService.ScriptOf(["Hello", "мир"]) == OcrService.Script.Latin
+            && OcrService.ScriptOf(["abc", "абв"]) == OcrService.Script.Latin
+            && OcrService.ScriptOf(["12", "--"]) is null && OcrService.ScriptOf([]) is null,
+            "3.6.1 DEF-04: the script is decided from the letters read (Cyrillic, Chinese, Japanese by its Kana, Latin on a tie; none without letters)");
+        check(OcrService.ScriptPacks.Length == 3 && !OcrService.ScriptPacks.Contains("chi_tra") && OcrService.ProbeLines <= 4,
+            "3.6.1 DEF-04: the script probe reads at most four lines with English and one pack per other script, never every language");
+        var installed = OcrLanguages.Installed().Select(l => l.Code).ToHashSet();
+        using var service = new OcrService(new ManagedPolicy());
+        (string Languages, string Note) Read(string[] lines)
+        {
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, 720, 60 + 48 * lines.Length));
+                for (var i = 0; i < lines.Length; i++)
+                    dc.DrawText(new FormattedText(lines[i], System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 26, Brushes.Black, 1.0), new Point(24, 24 + 48 * i));
+            }
+            var rtb = new RenderTargetBitmap(720, 60 + 48 * lines.Length, 96, 96, PixelFormats.Pbgra32); rtb.Render(visual);
+            var bgr = new FormatConvertedBitmap(rtb, PixelFormats.Bgr32, null, 0); bgr.Freeze();
+            var outcome = service.ReadAsync(bgr, AppSettings.AutomaticOcrLanguage, true, null, CancellationToken.None).GetAwaiter().GetResult();
+            return (outcome.Languages, outcome.Note ?? "");
+        }
+        if (installed.Contains("rus"))
+        {
+            var r = Read(["Откройте настройки перед началом работы", "Добро пожаловать в нашу библиотеку"]);
+            check(r.Languages == "rus" && r.Note.Contains("Cyrillic"), $"3.6.1 DEF-04: Russian text is found to be Cyrillic and read with the Russian pack only (read as {r.Languages})");
+        }
+        if (installed.Contains("jpn"))
+        {
+            var r = Read(["ここに名前を入力してください", "今日はとても良い天気です"]);
+            check(r.Languages == "jpn", $"3.6.1 DEF-04: Japanese text is read with the Japanese pack (read as {r.Languages})");
+        }
+        if (installed.Contains("chi_sim") && installed.Contains("chi_tra"))
+        {
+            var r = Read(["请在这里输入您的名字", "今天的天气非常好"]);
+            check(r.Languages is "chi_sim" or "chi_tra" && r.Note.Contains("Chinese"), $"3.6.1 DEF-04: Chinese text is read with a Chinese pack, chosen between the two Chinese packs only (read as {r.Languages})");
+        }
+        var english = Read(["Please read the notes before you start", "Your settings were saved"]);
+        check(english.Languages.Split('+').Contains("eng") && !english.Note.Contains("found"), $"3.6.1 DEF-04: clear English text is read in one pass, with no script probe (read as {english.Languages})");
     }
 }
