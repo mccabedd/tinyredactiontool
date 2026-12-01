@@ -183,6 +183,7 @@ public sealed class AnnotationRaster
         var annotations = project.Annotations.OrderBy(a => a.Order).ToArray();
         List<Layer> Draw()
         {
+            RequireRenderer();
             var sx = width / (double)media.Width; var sy = height / (double)media.Height; var scale = (sx + sy) / 2;
             var layers = new List<Layer>();
             foreach (var a in annotations)
@@ -199,15 +200,35 @@ public sealed class AnnotationRaster
                 var pixels = new byte[checked((right - left) * (bottom - top) * 4)]; bitmap.CopyPixels(pixels, (right - left) * 4, 0);
                 layers.Add(new(a, left, top, right - left, bottom - top, pixels));
             }
+            RequireRenderer();
             return layers;
         }
         if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA) return new(Draw());
         List<Layer>? result = null; Exception? failure = null;
         var thread = new Thread(() => { try { result = Draw(); } catch (Exception ex) { failure = ex; } });
         thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
+        if (failure is RendererUnavailableException) throw failure;
         if (failure != null) throw new InvalidOperationException("Annotations could not be drawn.", failure);
         return new(result!);
     }
+    // While Windows has no display for the session (seen with a disconnected Remote Desktop session), WPF
+    // draws nothing into a RenderTargetBitmap: every layer, even a filled rectangle, comes back fully
+    // transparent with no error. An export would then silently lose every annotation, including translated
+    // text whose original glyphs were already removed. So a one-pixel opaque reference is drawn before and
+    // after the layers, on the same thread, and an empty reference fails the raster with a clear message.
+    // It is checked, not retried or waited out: the state lasts until the session has a display again.
+    public sealed class RendererUnavailableException() : InvalidOperationException(
+        "Annotations could not be drawn because Windows isn't drawing for this session right now (for example, a Remote Desktop session is disconnected). Nothing was changed. Try again when the session is connected.");
+    internal static Func<bool> RendererWorks { get; set; } = DrawsReference;
+    private static bool DrawsReference()
+    {
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen()) dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 1, 1));
+        var bitmap = new RenderTargetBitmap(1, 1, 96, 96, PixelFormats.Pbgra32); bitmap.Render(visual);
+        var pixel = new byte[4]; bitmap.CopyPixels(pixel, 4, 0);
+        return pixel[3] != 0;
+    }
+    private static void RequireRenderer() { if (!RendererWorks()) throw new RendererUnavailableException(); }
     // Composites active layers in creation order over straight-alpha BGRA pixels. Pixels that a
     // redaction committed after the annotation covers are left as they are (the redaction wins).
     public void Composite(byte[] pixels, int width, int height, Func<Annotation, bool> active, Func<Annotation, int, int, bool> coveredByLaterRedaction, CancellationToken cancellation = default)

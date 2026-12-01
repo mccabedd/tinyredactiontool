@@ -167,6 +167,44 @@ internal static class Program
                 GrabTranslateDiagnostics.Run(output, args[diagnoseAt + 1], args[diagnoseAt + 2], Option("--ocr", AppSettings.AutomaticOcrLanguage), Option("--provider", "offline"), Option("--prepare", "pipeline"), Option("--lines", "pipeline"), Option("--keep-unchanged", "on") != "off");
                 return 0;
             }
+            // 3.6.1 Phase 1 (development only): `--v361-appbench <picture> [--cycles N] [--repeats N] [--grabs N] [--source deu] [--offline-models root]`.
+            var appBenchAt = Array.IndexOf(args, "--v361-appbench");
+            if (appBenchAt >= 0 && appBenchAt + 1 < args.Length)
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                string Option(string name, string? fallback) { var at = Array.IndexOf(args, name); return at >= 0 && at + 1 < args.Length ? args[at + 1] : fallback!; }
+                int Number(string name, string fallback) => int.Parse(Option(name, fallback), System.Globalization.CultureInfo.InvariantCulture);
+                V361AppBench.Run(output, args[appBenchAt + 1], Number("--cycles", "30"), Number("--repeats", "3"), Number("--grabs", "10"), Option("--source", "deu"), Option("--offline-models", null));
+                return 0;
+            }
+            // 3.6.1 Phase 1 (development only): `--v361-baseline <package-root> [--historical <folder>] [--runs N] [--offline-runs N] [--only id,id] [--build label] [--commit id]`.
+            var baselineAt = Array.IndexOf(args, "--v361-baseline");
+            if (baselineAt >= 0 && baselineAt + 1 < args.Length)
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                string Option(string name, string? fallback) { var at = Array.IndexOf(args, name); return at >= 0 && at + 1 < args.Length ? args[at + 1] : fallback!; }
+                var onlyIds = Option("--only", null);
+                V361Baseline.Run(output, args[baselineAt + 1], Option("--historical", null), int.Parse(Option("--runs", "5"), System.Globalization.CultureInfo.InvariantCulture), int.Parse(Option("--offline-runs", "3"), System.Globalization.CultureInfo.InvariantCulture),
+                    onlyIds == null ? null : onlyIds.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(), Option("--build", "checks"), Option("--commit", ""));
+                return 0;
+            }
+            // 3.6.1 Phase 2 Stage 1 (development only): `--v361-glyphtest <out-file>` (DEF-12 glyph-rendering diagnostic).
+            var glyphAt = Array.IndexOf(args, "--v361-glyphtest");
+            if (glyphAt >= 0 && glyphAt + 1 < args.Length)
+            {
+                var text = V361GlyphTest.Run(); Console.Write(text); File.AppendAllText(args[glyphAt + 1], text + Environment.NewLine);
+                return 0;
+            }
+            // 3.6.1 Phase 2 Stage 1 (development only): `--v361-determinism <package-root> [--only 02,05] [--runs 3] [--load none|cpu] [--label name] [--order manual-first|auto-first]`.
+            var determinismAt = Array.IndexOf(args, "--v361-determinism");
+            if (determinismAt >= 0 && determinismAt + 1 < args.Length)
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                string Option(string name, string fallback) { var at = Array.IndexOf(args, name); return at >= 0 && at + 1 < args.Length ? args[at + 1] : fallback; }
+                V361Determinism.Run(output, args[determinismAt + 1], Option("--only", "02,05").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(),
+                    int.Parse(Option("--runs", "3"), System.Globalization.CultureInfo.InvariantCulture), Option("--load", "none"), Option("--label", "probe"), Option("--order", "manual-first"));
+                return 0;
+            }
             // Grab & Translate quality, Stage G: `--translate-synthetic <folder>` writes the synthetic pages and their truth.
             var syntheticAt = Array.IndexOf(args, "--translate-synthetic");
             if (syntheticAt >= 0 && syntheticAt + 1 < args.Length)
@@ -258,6 +296,7 @@ internal static class Program
                 using (var t022 = new MediaTools()) Release022Checks.Run(t022, output, Check);
                 Console.WriteLine($"{passed} checks passed."); return 0;
             }
+            if (args.Contains("--annotation-model-only")) { new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent(); AnnotationChecks.RunModel(output, Check); Console.WriteLine($"{passed} checks passed."); return 0; }
             if (args.Contains("--layout-only"))
             {
                 new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();

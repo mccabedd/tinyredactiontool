@@ -77,6 +77,22 @@ internal static class AnnotationChecks
         var pixels = Pixels(EffectRenderer.Render(White(), still, 0, null, default, AnnotationRaster.Create(still, W, H)));
         check(Red(pixels, W, 100, 50) && Shade(pixels, W, 100, 40, 255, 5), "a line renders in its colour and nowhere else");
         check(Shade(Pixels(EffectRenderer.Render(White(), still, 0, null)), W, 100, 50, 255, 5), "the live preview image leaves annotations to the vector overlay");
+        // 3.6.1 DEF-12: with no display for the session WPF draws nothing; the raster must fail, not return empty layers.
+        var works = AnnotationRaster.RendererWorks;
+        foreach (var sta in new[] { true, false })
+        {
+            AnnotationRaster.RendererWorks = () => false; Exception? caught = null;
+            try
+            {
+                if (sta) AnnotationRaster.Create(still, W, H);
+                else { var t = new Thread(() => { try { AnnotationRaster.Create(still, W, H); } catch (Exception ex) { caught = ex; } }); t.SetApartmentState(ApartmentState.MTA); t.Start(); t.Join(); }
+            }
+            catch (Exception ex) { caught = ex; }
+            finally { AnnotationRaster.RendererWorks = works; }
+            check(caught is AnnotationRaster.RendererUnavailableException { Message: var m } && m.Contains("Nothing was changed", StringComparison.Ordinal),
+                $"an annotation raster refuses with a clear message when Windows draws nothing ({(sta ? "STA" : "worker")} caller)");
+        }
+        check(AnnotationRaster.Create(still, W, H) is { Layers.Count: 1 } && AnnotationRaster.RendererWorks(), "the renderer reference draws while the session has a display");
         line.Ends = AnnotationEnds.ArrowEnd; line.Width = 2;
         var arrow = Pixels(EffectRenderer.Render(White(), still, 0, null, default, AnnotationRaster.Create(still, W, H)));
         line.Ends = AnnotationEnds.None;
