@@ -26,6 +26,7 @@ internal static class Release361Checks
             Values(check);
             Rules(check);
             RunAsync(() => Providers(check));
+            RunAsync(() => Identifiers(check));
             Rebuild(check);
             Graphics(check);
             Detection(check);
@@ -190,6 +191,50 @@ internal static class Release361Checks
         var offline = new AppSettings { TranslationProvider = ProviderIds.Offline };
         using (var mock = new Mock(q => new([new("b0", "", "Invoice INF-2024-0871", BlockStatus.Translated), new("b1", "", "Total 99,00 €", BlockStatus.Translated)], null, ProviderIds.Offline)))
             check(Good(await TranslationService.TranslateAsync(new ManagedPolicy(), offline, mock, request, default)), "3.6.1 DEF-14: an offline (in-process) provider's answer goes through the same rule");
+    }
+
+    // Review of the reassociation limits (2 Dec): identifiers with letters and digits fused ("A4", "x2", "H264", "USB3",
+    // "X100", "AB12") are values in the whole pipeline: found by Invariants.Of, repaired or refused by Keep, kept in order
+    // as codes by Associated, and applied to every provider's answer by TranslationRules.Check. General cases only: the
+    // identifiers are the review's examples, not rules for them.
+    private static async Task Identifiers(Action<bool, string> check)
+    {
+        string[] ids = ["A4", "x2", "H264", "USB3", "X100", "AB12"];
+        var found = Invariants.Of("Paper A4, speed x2, codec H264, port USB3, model X100, room AB12").Select(v => v.Text).ToList();
+        check(found.SequenceEqual(ids), "3.6.1 DEF-14: letter+digit identifiers are each found as one value (" + string.Join(" | ", found) + ")");
+        static string Digit(string id) => string.Concat(id.Select(c => char.IsDigit(c) ? (char)('0' + (c - '0' + 1) % 10) : c));
+        static string Letters(string id) => string.Concat(id.Select(c => char.IsLetter(c) ? (c == 'Q' ? 'R' : c == 'q' ? 'r' : (char)(c + 1)) : c));
+        static string Case(string id) => string.Concat(id.Select(c => char.IsUpper(c) ? char.ToLowerInvariant(c) : char.ToUpperInvariant(c)));
+        static string Split(string id) { var i = id.IndexOfAny("0123456789".ToCharArray()); return id[..i] + " " + id[i..]; }
+        static string Drop(string id) => new([.. id.Where(char.IsLetter)]);
+        // Every kind of change, through the shared rule that every provider's answer goes through.
+        foreach (var id in ids)
+        {
+            var original = $"Use {id} here"; string? Run(string translated)
+            {
+                var r = TranslationRules.Check(new([new("b0", original)], "en", "de"), new([new("b0", "", translated, BlockStatus.Translated)], "en", "mock"));
+                return r.Blocks[0] is { Status: BlockStatus.Translated } b ? b.Text : r.Blocks[0].Error == Invariants.Error ? null : "(other: " + r.Blocks[0].Error + ")";
+            }
+            var kept = Run($"Verwende {id} hier"); var digit = Run($"Verwende {Digit(id)} hier"); var letters = Run($"Verwende {Letters(id)} hier");
+            var cased = Run($"Verwende {Case(id)} hier"); var split = Run($"Verwende {Split(id)} hier"); var dropped = Run($"Verwende {Drop(id)} hier");
+            var added = Run($"Verwende {id} und {id}7 hier");
+            check(kept == $"Verwende {id} hier" && digit == null && letters == $"Verwende {id} hier" && cased == $"Verwende {id} hier" && split == null && dropped == null && added == null,
+                $"3.6.1 DEF-14: {id}: unchanged kept; changed digit refused; changed letters and case put back exactly; split, dropped or extra value refused (got {kept ?? "-"} | {digit ?? "-"} | {letters ?? "-"} | {cased ?? "-"} | {split ?? "-"} | {dropped ?? "-"} | {added ?? "-"})");
+        }
+        // Order and association: identifiers of the same kind that change places are refused; in their places, accepted.
+        check(Invariants.Keep("Codec H264 on port USB3", "Codec USB3 an Port H264") == null && Invariants.Keep("Codec H264 on port USB3", "Codec H264 an Port USB3") == "Codec H264 an Port USB3",
+            "3.6.1 DEF-14: two letter+digit identifiers that changed places are refused; in their own places they are accepted");
+        check(Invariants.Keep("Model X100, room AB12", "モデルX100、部屋AB12") == "モデルX100、部屋AB12" && Invariants.Keep("Model X100, room AB12", "モデルAB12、部屋X100") == null,
+            "3.6.1 DEF-14: identifiers joined to Japanese text are still values; moved between parts they are refused");
+        check(Invariants.Keep("Model X100, room AB12", "Modell X100, Raum AB13") == null && Invariants.Keep("A4 and x2", "A4 und x2") == "A4 und x2",
+            "3.6.1 DEF-14: one identifier with a changed digit among others refuses the piece; unchanged ones pass");
+        // The same through a provider, end to end (the offline in-process path; online providers share the rule above).
+        TranslationService.TestDelay = (_, _) => Task.CompletedTask;
+        var request = new TranslationRequest([.. ids.Select((id, i) => new TranslationBlock("b" + i, $"Use {id} here"))], "en", "de");
+        using var mock = new Mock(q => new([.. q.Blocks.Select((b, i) => new TranslatedBlock(b.Id, "", i % 2 == 0 ? $"Verwende {Digit(ids[i])} hier" : $"Verwende {Letters(ids[i])} hier", BlockStatus.Translated))], null, ProviderIds.Offline));
+        var r = await TranslationService.TranslateAsync(new ManagedPolicy(), new AppSettings { TranslationProvider = ProviderIds.Offline }, mock, request, default);
+        check(r.Blocks.Select((b, i) => i % 2 == 0 ? b is { Status: BlockStatus.Failed, Text: null } && b.Error == Invariants.Error : b is { Status: BlockStatus.Translated } && b.Text == $"Verwende {ids[i]} hier").All(x => x),
+            "3.6.1 DEF-14: through a provider, every identifier with a changed digit is refused and every one with changed letters comes back exactly as read");
     }
 
     private static void Rebuild(Action<bool, string> check)
