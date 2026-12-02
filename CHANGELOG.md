@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.6.1 (December 2026, not released)
+- Corrections to OCR and Grab & Translate; first-start settings are unchanged from 3.6.0.
+- Saving, copying and exporting are refused when Windows drew nothing (a locked or disconnected session), instead of producing a blank picture.
+- Numbers, dates, codes, addresses and identifiers such as A4, H264 or USB3 come out of a translation exactly as they went in; a translation that changes one is not used, and a number OCR could not read for certain is left as it was.
+- Chart bars, icons and tick boxes read as letters are no longer painted out.
+- Automatic OCR tells the script (Latin, Cyrillic, Greek, Chinese and so on) before choosing a language, so pages in other scripts are read with the right pack.
+- Translated text keeps a clearance from nearby lines and edges that grows with the size of the text, and Chinese, Japanese and Korean translations are drawn with a font that has their characters.
+- OCR reads light text on dark backgrounds (dark-mode programs) much more accurately.
+- Offline translation of a whole picture is about twice as fast.
+- A translation service that fails in an unexpected way now gives the usual "nothing was translated" message, without showing its reply.
+- Help: the privacy notes now describe what is sent online and when (from the 3.6.0 README correction).
+
 ## 3.6.0 (November 2026)
 - **OCR.** A new OCR button on the capture bar and the editor's toolbar reads the text in part of the screen, or in part of a picture or paused video as you see it (with your redactions, notes and crop). Drag round the text, or click two corners, check the language and click Confirm OCR. The text opens in a new tab as editable text on a white picture, and is copied to the clipboard unless you turn that off. Words TRT was unsure of are shaded. Seventeen languages are built in, Icelandic included; nothing is sent anywhere.
 - **Translation.** Text can be translated on this PC (downloadable Icelandic, English and other language models, checked against fixed hashes) or with Google (the default), Google Cloud, LibreTranslate or an OpenAI-compatible server while Allow Translation Services on the Internet is ticked. You see the text before it is sent, and only the text is ever sent, never the picture. Keys are kept encrypted for your Windows account. New Settings tabs: OCR, Translation and Components.
