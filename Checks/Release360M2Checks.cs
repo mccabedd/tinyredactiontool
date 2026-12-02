@@ -87,10 +87,10 @@ internal static class Release360M2Checks
         var c4 = AppSettings.Parse(JsonSerializer.Serialize(new { BarButtons = new[] { "Region", "Ocr", "Translate", "Editor" }, KnownBarButtons = AppSettings.BarButtonIds.Append("Translate").ToArray(), EditorToolbar = new[] { "OcrTool", "TranslateTool", "CropTool" } }));
         check(c4.BarButtons.SequenceEqual(["Region", "Ocr", "Editor"]) && !c4.EditorToolbar.Contains("TranslateTool") && c4.EditorToolbar.IndexOf("CompareButton") == c4.EditorToolbar.IndexOf("OcrTool") + 1,
             "3.6.0 c5 settings: a candidate's saved Translate buttons are dropped (Translate is one of OCR's choices)");
-        check(new AppSettings().OcrAction == OcrAction.TranslateText && AppSettings.Parse("{\"OcrAction\":\"TranslatePicture\"}").OcrAction == OcrAction.TranslatePicture
-            && AppSettings.Parse("{\"OcrAction\":\"Bogus\"}").OcrAction == OcrAction.TranslateText && AppSettings.Parse("{\"OcrAction\":7}").OcrAction == OcrAction.TranslateText
+        check(new AppSettings().OcrAction == OcrAction.TranslatePicture && AppSettings.Parse("{\"OcrAction\":\"TranslatePicture\"}").OcrAction == OcrAction.TranslatePicture
+            && AppSettings.Parse("{\"OcrAction\":\"Bogus\"}").OcrAction == OcrAction.TranslatePicture && AppSettings.Parse("{\"OcrAction\":7}").OcrAction == OcrAction.TranslatePicture
             && AppSettings.Parse("{\"OcrAction\":\"CopyText\"}").OcrAction == OcrAction.CopyText,
-            "3.6.0 release settings: OCR starts on Translate Text (owner's exported settings); the last choice is kept, and an unknown one goes back to Translate Text");
+            "3.6.2 release settings: OCR starts on Translate Picture (owner's exported settings); the last choice is kept, and an unknown one goes back to Translate Picture");
         var hidden = AppSettings.Parse(JsonSerializer.Serialize(new { BarButtons = new[] { "Region", "Recorder", "Editor" }, KnownBarButtons = AppSettings.BarButtonIds }));
         check(!hidden.BarButtons.Contains("Ocr"), "3.6.0 settings: OCR hidden by the user (a 3.6.0 file) stays hidden");
         check(AppSettings.Parse(JsonSerializer.Serialize(new { OcrLanguage = "klingon" })).OcrLanguage == AppSettings.AutomaticOcrLanguage

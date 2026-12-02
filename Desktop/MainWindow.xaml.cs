@@ -103,13 +103,37 @@ public partial class MainWindow : Window
         UpdateEditingState();
     }
     // 0.12.0: a screenshot or recording that was neither saved nor exported is wiped when it closes, so ask.
-    private bool ConfirmDiscard() => AskDiscard() == MessageBoxResult.Yes;
-    // 3.5.0: Yes (go ahead), No (keep this one; Close All Tabs carries on with the others) or Cancel (stop).
-    internal MessageBoxResult AskDiscard()
+    private bool ConfirmDiscard() => ResolveUnsaved();
+    // 3.6.2 (David): "Save Changes to ... before closing?" Yes saves first (Save, Save As or Save Project) and goes on
+    // only once it is saved; No goes on without saving; Cancel (or a save that was cancelled or failed) stops.
+    // True: go ahead (nothing unsaved, saved, or No). False: keep everything as it is.
+    internal bool ResolveUnsaved()
     {
         var unsavedProject = Project.Media != null && savedSnapshot != ProjectStore.Serialize(Project);
-        if (UnsavedCapture) return AskUnsaved(ConfirmText(), UnsavedTitle);
-        return !unsavedProject ? MessageBoxResult.Yes : AskUnsaved("Discard your unsaved changes?", "Unsaved Changes");
+        if (!UnsavedCapture && !unsavedProject) return true;
+        var answer = UnsavedCapture ? AskUnsaved(ConfirmText(), UnsavedTitle, MessageBoxResult.No) : AskUnsaved(ChangesText(), "Unsaved Changes", MessageBoxResult.No);
+        if (answer == MessageBoxResult.No) return true;
+        if (answer != MessageBoxResult.Yes) return false;
+        var project = !UnsavedCapture && projectPath != null;
+        var saved = WaitFor(project ? SaveProjectAsync(projectPath) : SaveAsync());
+        // Save says "nothing has changed" when the saved file already holds this work: that counts as saved.
+        return saved || !project && !UnsavedCapture && saveTarget != null && File.Exists(saveTarget) && savedRender == ProjectStore.Serialize(Project);
+    }
+    // The name the question shows: the file Yes saves to, or "image" or "video" when there is none yet (a capture, a paste).
+    internal string UnsavedName =>
+        (!UnsavedCapture && projectPath != null ? projectPath : saveTarget ?? openedPath) is { } path ? Path.GetFileName(path) : Project.Media?.IsVideo == true ? "video" : "image";
+    private string ChangesText() => $"The changes to this {(Project.Media?.IsVideo == true ? "video" : "picture")} have not been saved.\nAny changes will be lost.\n\nSave Changes to \"{UnsavedName}\" before closing?";
+    // The questions are asked where nothing can wait (closing a window), so the save runs with the window still
+    // responding (as a dialog does) until it is finished.
+    private static bool WaitFor(Task<bool> task)
+    {
+        if (!task.IsCompleted)
+        {
+            var frame = new DispatcherFrame();
+            task.ContinueWith(_ => frame.Continue = false, TaskScheduler.Default);
+            Dispatcher.PushFrame(frame);
+        }
+        return task.IsCompletedSuccessfully && task.Result;
     }
     private static string F(double d) => d.ToString("0.######", CultureInfo.InvariantCulture);
     private static double Number(TextBox box) => double.Parse(box.Text, CultureInfo.InvariantCulture);
@@ -1050,5 +1074,5 @@ public partial class MainWindow : Window
     private void About(object sender, RoutedEventArgs e) => AboutWindow.Open(this, VersionText, captures == null ? null : captures.CheckForUpdatesAsync);
     private void OpenHelp(object sender, RoutedEventArgs e) => HelpManual.Open(this); // 3.0.0 (David)
     // 0.27.1 (David): the About box is the simple one (AboutWindow); this text is its version and description.
-    internal static string AboutText => "TinyRedactionTool 3.6.1\n" + AboutWindow.Description;
+    internal static string AboutText => "TinyRedactionTool 3.6.2\n" + AboutWindow.Description;
 }

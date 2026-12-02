@@ -15,6 +15,19 @@ Cancel. The box is only as wide as its longest line. Title: "Unsaved Screenshot"
   it; No keeps it and opens the new one in a tab of its own; Cancel opens nothing.
 - Row 9 ("Discard your unsaved changes?") uses the same three buttons.
 
+**Applied in 3.6.2 (David):** rows 6, 7 and 9. The buttons read [Cancel] at the left, then [Yes] [No] at the right,
+with Yes the default (Enter, highlighted); Tab goes Cancel, Yes, No; Esc is Cancel.
+- Row 6 now reads "This {CaptureKind} has not been saved. / Any changes will be lost. / (blank line) / Save Changes
+  to "{name}" before closing?" {name} is the file the work saves to (the project, the file saved or opened), or
+  "image" or "video" when there is none yet (a capture, a paste). Yes saves first (Save As for a capture, Save for an
+  opened file, Save Project for a project) and closes only once it is saved; cancelling Save As keeps it open. No
+  closes without saving. Cancel stops (Close All Tabs stops there too).
+- Row 9 (edits to an opened file or project) asks the same way: "The changes to this {picture|video} have not been
+  saved. / Any changes will be lost. / (blank line) / Save Changes to "{name}" before closing?", title "Unsaved
+  Changes".
+- Row 7 keeps its text and meanings (Yes replaces, No opens the new one in a tab of its own); only the button order
+  changes.
+
 Every piece of text TRT shows in a dialogue box, grouped by where it appears. **Now** is the current text.
 **Suggested** is a shorter, plainer wording to consider ("—" means keep it as it is; "— (keep: safety)"
 means the wording carries a safety, policy or privacy meaning and should not be weakened).

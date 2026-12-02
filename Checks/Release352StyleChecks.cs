@@ -64,7 +64,7 @@ internal static class Release352StyleChecks
         var p = s.Preview;
         // S02: the first launch is Safe: a black solid fill and no stroke.
         check(!s.Window.AnnotationProfileActive && p.DrawingEffect == RedactionEffect.Opaque && p.DrawingColor == "#000000" && !p.DrawingNoFill && p.DrawingStrokeColor == null,
-            "3.5.2: TRT starts in the Safe profile: a black solid fill and no stroke (S02)");
+            "3.5.2: TRT starts in the Redaction profile: a black solid fill and no stroke (S02)");
         s.Click("RectangleTool");
         s.Drag(20, 20, 60, 50);
         var safe = s.Project.Regions.SingleOrDefault();
@@ -74,6 +74,8 @@ internal static class Release352StyleChecks
             "3.5.2: Fill None is not offered while the shape has no stroke (a shape needs a fill or a stroke) (S01)");
         s.Click("PopupRedact");
         check(p.Selected == null && s.Project.Regions.Count == 1 && !s.PopupShown, "3.5.2: Apply accepts the redaction (S03)");
+        check(s.Find<Button>("PopupProfile").ToolTip as string == "Redaction Profile (click for Annotation)",
+            $"3.6.2: the profile button says Redaction Profile (click for Annotation) ({s.Find<Button>("PopupProfile").ToolTip})");
 
         // S02: switching profile changes only what new shapes get.
         var before = ProjectStore.Serialize(s.Project);
@@ -92,6 +94,8 @@ internal static class Release352StyleChecks
         check(s.Window.AnnotationProfileActive && s.Project.Regions.Count == 1 && switched is { Kind: AnnotationKind.Rectangle, Color: "#FF0000", Width: 4 } && switched.Id == drawn!.Id
             && p.SelectedAnnotation == switched && s.PopupShown && s.ApplyLabel == "Apply",
             $"3.5.2: switching to Annotation turns the unapplied shape into a red 4 px outline with no fill, still waiting for Apply (S02, S03); annotations: {string.Join(", ", s.Project.Annotations.Select(a => $"{a.Kind} {a.Color} {a.Width}"))}, regions {s.Project.Regions.Count}");
+        check(s.Find<Button>("PopupProfile").ToolTip as string == "Annotation Profile (click for Redaction)",
+            $"3.6.2: in Annotation the profile button says Annotation Profile (click for Redaction) ({s.Find<Button>("PopupProfile").ToolTip})");
         s.Click("PopupProfile");
         var refilled = s.Project.Regions.LastOrDefault();
         check(!s.Window.AnnotationProfileActive && s.Project.Annotations.Count == 0 && s.Project.Regions.Count == 2 && refilled is { Effect: RedactionEffect.Opaque, Color: "#000000", HasStroke: false }

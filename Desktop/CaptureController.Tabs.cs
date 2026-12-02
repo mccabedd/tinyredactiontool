@@ -65,7 +65,8 @@ internal sealed partial class CaptureController
         return opened;
     }
 
-    // The tab's ✕, Ctrl+W, a middle click: asks when it has unsaved work (No and Cancel both keep it).
+    // The tab's ✕, Ctrl+W, a middle click: asks when it has unsaved work (Yes saves first, No closes without saving,
+    // Cancel keeps it).
     internal bool CloseTab(MainWindow tab)
     {
         if (!tabs.Contains(tab)) return true;
@@ -73,7 +74,7 @@ internal sealed partial class CaptureController
         if (tab.HasUnsavedWork)
         {
             if (tab != editor) SelectTab(tab); // The question is about the tab in view.
-            if (tab.AskDiscard() != MessageBoxResult.Yes) return false;
+            if (!tab.ResolveUnsaved()) return false;
         }
         return CloseAnswered(tab);
     }
@@ -108,11 +109,10 @@ internal sealed partial class CaptureController
     }
 
     // File › Close All Tabs (keepEditorOpen: the editor stays with one empty tab), the window's ✕ and Quit (it closes).
-    // Unsaved tabs are shown and asked about in turn: Yes closes that tab, No keeps it and goes on to the next, Cancel
-    // stops (the rest stay open). True when every tab closed (or, keeping the editor open, was emptied).
+    // Unsaved tabs are shown and asked about in turn: Yes saves that tab and closes it, No closes it without saving,
+    // Cancel (or a save that did not happen) stops (the rest stay open). True when every tab closed (or, keeping the editor open, was emptied).
     internal bool CloseAllTabs(bool keepEditorOpen)
     {
-        var all = true;
         foreach (var tab in tabs.ToList())
         {
             if (!tabs.Contains(tab)) continue;
@@ -120,19 +120,17 @@ internal sealed partial class CaptureController
             if (tab.HasUnsavedWork)
             {
                 if (tab != editor) SelectTab(tab);
-                var answer = tab.AskDiscard();
-                if (answer == MessageBoxResult.Cancel) return false;
-                if (answer == MessageBoxResult.No) { all = false; continue; }
+                if (!tab.ResolveUnsaved()) return false;
             }
-            if (keepEditorOpen && tabs.Count == 1) { tab.ResetTab(); RefreshTabs(); return all; }
+            if (keepEditorOpen && tabs.Count == 1) { tab.ResetTab(); RefreshTabs(); return true; }
             if (!CloseAnswered(tab)) return false;
         }
-        return all;
+        return true;
     }
 
     // The editor window's own ✕ (or Close Editor) on the tab in view: the other tabs close first. Each unsaved one is
-    // shown in turn (over the closing one) and asked about: Yes closes it, No keeps it, Cancel stops (false: nothing
-    // more closes, the tab in view included). The closing tab then asks its own question.
+    // shown in turn (over the closing one) and asked about: Yes saves and closes it, No closes it without saving,
+    // Cancel stops (false: nothing more closes, the tab in view included). The closing tab then asks its own question.
     private MainWindow? windowClosing; // Can't be shown again while it closes.
     internal bool CloseOtherTabs(MainWindow closing)
     {
@@ -149,9 +147,7 @@ internal sealed partial class CaptureController
             {
                 if (!tab.IsVisible) { tab.TakePlacement(closing); tab.Show(); }
                 tab.Activate();
-                var answer = tab.AskDiscard();
-                if (answer == MessageBoxResult.Cancel) { if (tab != editor) tab.Hide(); closing.Activate(); return false; }
-                if (answer == MessageBoxResult.No) { if (tab != editor) tab.Hide(); continue; }
+                if (!tab.ResolveUnsaved()) { if (tab != editor) tab.Hide(); closing.Activate(); return false; }
             }
             if (tab.IsVisible && tab != editor) tab.Hide();
             tab.CloseAsTab();

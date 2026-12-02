@@ -139,8 +139,8 @@ internal static class Release018Checks
             check(mode.IsVisible && !Find<Button>("PopupEyedropper").IsVisible, "a Blur or Pixelate popup offers Default / Aggressive");
             mode.SelectedIndex = 1; Pump();
             check(Find<ComboBox>("EffectMode").SelectedIndex == 1, "choosing Aggressive in the popup sets it");
-            check(Toolbar.GetIconFill(Find<Button>("EyedropperButton")) != null && Toolbar.GetAccentBrush(Find<Button>("PopupEyedropper")) == Find<Border>("ColorSwatchFill").Background,
-                "the eyedropper is design D: a solid pipette and a swatch of the chosen colour");
+            check(Toolbar.GetIconFill(Find<Button>("EyedropperButton")) == null && Toolbar.GetAccent(Find<Button>("EyedropperButton")) != null && Toolbar.GetAccentBrush(Find<Button>("PopupEyedropper")) == Find<Border>("ColorSwatchFill").Background,
+                "the eyedropper is design C (3.6.2): a reticle and a swatch of the chosen colour");
             preview.Selected = null; preview.Project.Regions.Clear(); Refresh();
 
             // 3.3.0: Save Media As is gone (Release330Checks); secure deletion is its own command, after Save As wrote a copy.

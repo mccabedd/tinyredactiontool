@@ -49,23 +49,23 @@ internal static class Release027Checks
         [
             // 3.1.3: David's "TRT Default Settings.json".
             "NewButton", "OpenButton", "AddImageButton", "OpenProjectButton", "PreviousPictureButton", "NextPictureButton", "SaveButton", "ExportButton", "SaveProjectButton", "OriginalButton", "|",
-            "CopyButton", "PasteButton", "|", "UndoButton", "RedoButton", "DeleteButton", "|", "SelectToolButton", "RectangleTool", "OvalTool", "PolygonTool", "|", "TrimToolButton", "AppendToolButton", "|",
+            "CopyButton", "PasteButton", "|", "UndoButton", "RedoButton", "DeleteButton", "|", "RectangleTool", "OvalTool", "PolygonTool", "|", "TrimToolButton", "AppendToolButton", "|", "SelectToolButton", "|",
             "OpaqueTool", "BlurTool", "PixelateTool", "|", "DrawRectangleTool", "DrawOvalTool", "TextTool", "LineTool", "PolylineTool", "FreehandTool", "|",
             "CropTool", "ResizeButton", "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "|",
-            "ZoomInButton", "ZoomOutButton", "FitButton", "FitWidthButton", "ActualSizeButton", "FullScreenButton", "PanTool", "|", "SlideshowButton", "NavBarButton", "|",
+            "ZoomInButton", "ZoomOutButton", "FitButton", "FitWidthButton", "ActualSizeButton", "FullScreenButton", "PanTool", "SlideshowButton", "NavBarButton", "|",
             ">", "OcrTool", "CompareButton", "|", "FileInfoButton", "|", "ToolClearRedactions", "ToolClearAnnotations", "ClearScreenButton", "|", "SettingsButton", "PanelButton",
         ];
         var fresh = new AppSettings();
         check(fresh.EditorToolbar.SequenceEqual(davidToolbar) && AppSettings.CleanToolbar(fresh.EditorToolbar).SequenceEqual(davidToolbar),
-            "the toolbar starts in David's order, with Add Image between Open and Open Project (3.6.0 release, the owner's exported settings: Slideshow and Nav Bar grouped, OCR and Compare on the right)");
+            "the toolbar starts in David's order, with Add Image between Open and Open Project (3.6.0 release, the owner's exported settings: OCR and Compare on the right; 3.6.2 release: Select in its own group, Slideshow and Nav Bar join the view group)");
         check(fresh.EditorHiddenButtons.ToHashSet().SetEquals(["NewButton", "AddImageButton", "OpenProjectButton", "PreviousPictureButton", "NextPictureButton", "SaveProjectButton", "OriginalButton",
                 "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "ZoomInButton", "ZoomOutButton", "SettingsButton"]),
             "the hidden buttons are David's 3.1.3 ones, with Save and Save As shown (3.3.0) and Save Project hidden (3.6.0 release)");
-        check(fresh.BarButtons.SequenceEqual(["Region", "Freehand", "ActiveWindow", "WindowObject", "FullScreen", "Scrolling", "Recorder", "Ocr", "Editor", "Output"]) && fresh.StripWidth == 60 && fresh.HideOptionsBar
+        check(fresh.BarButtons.SequenceEqual(["Region", "Freehand", "ActiveWindow", "WindowObject", "FullScreen", "Scrolling", "Recorder", "Ocr", "Editor", "Output"]) && fresh.StripWidth == 30 && fresh.HideOptionsBar
               && fresh.SlideshowSeconds == 5 && fresh.SlideshowRepeat && !fresh.NavBarInEditor && fresh.NavBarInSlideshow && fresh.NavBarPinnedInSlideshow && fresh.NavBarThumbnailSize == 48
               && fresh.ScreenshotShortcut == "Ctrl+PrintScreen" && fresh.RecordingShortcut == "Ctrl+Shift+PrintScreen" && fresh.BarShortcut == "Ctrl+Alt+B" && fresh.EditorShortcut == "Ctrl+Alt+E"
               && fresh.Output == CaptureOutput.Editor && fresh.RecordingFramesPerSecond == 15 && fresh.RecordMousePointer && fresh.RecordMouseClicks && !fresh.CaptureMousePointer && !fresh.CloseButtonQuits && fresh.ShowCaptureBar,
-            "the other first-start settings are David's (capture bar buttons without the Ruler, OCR after the recorder (3.6.0), 60-pixel red tab and no nav bar in the editor (3.6.0 release), 48-pixel thumbnails, options bar hidden, shortcuts...)");
+            "the other first-start settings are David's (capture bar buttons without the Ruler, OCR after the recorder (3.6.0), 30-pixel red tab (3.6.2 release) and no nav bar in the editor (3.6.0 release), 48-pixel thumbnails, options bar hidden, shortcuts...)");
         var olderToolbar = AppSettings.Parse("{\"EditorToolbar\":[\"NewButton\",\"OpenButton\",\"ExportButton\",\">\",\"PanelButton\"],\"EditorHiddenButtons\":[]}");
         check(olderToolbar.EditorToolbar.IndexOf("AddImageButton") == olderToolbar.EditorToolbar.IndexOf("OpenButton") + 1 && !olderToolbar.EditorHiddenButtons.Contains("AddImageButton"),
             "settings saved by an older TRT get Add Image right after Open, shown");

@@ -413,8 +413,9 @@
   <Geometry x:Key="IconClear">M4,2 L11,2 L15,6 L15,18 L4,18 Z M11,2 L11,6 L15,6</Geometry>
   <Geometry x:Key="AccentClear">M10.5,14.5 A4.5,4.5 0 1 1 19.5,14.5 A4.5,4.5 0 1 1 10.5,14.5 Z</Geometry>
   <Geometry x:Key="IconText">M4,17 L10,3 L16,17 M6.4,11.5 L13.6,11.5</Geometry>
-  <Geometry x:Key="IconLine">M3,17 L14,6</Geometry>
-  <Geometry x:Key="AccentLine">M17,3 L10.5,5 L15,9.5 Z</Geometry>
+  <!-- 3.6.2 (David chose design C): a plain line above an arrow (red head), for Line or Arrow. -->
+  <Geometry x:Key="IconLine">M3,6 L17,6 M3,14 L13,14</Geometry>
+  <Geometry x:Key="AccentLine">M18.5,14 L12.5,10.5 L12.5,17.5 Z</Geometry>
   <Geometry x:Key="IconPolyline">M3,17 L3,10 L10,10 L10,4 L17,4</Geometry>
   <SolidColorBrush x:Key="AccentRed" Color="#E04848"/>
   <Geometry x:Key="IconFrameBack">M5,4 L5,16 M16,4 L8,10 L16,16 Z</Geometry>
@@ -423,9 +424,9 @@
   <Geometry x:Key="IconPause">M5.5,4 L8.5,4 L8.5,16 L5.5,16 Z M11.5,4 L14.5,4 L14.5,16 L11.5,16 Z</Geometry>
   <!-- 0.15.0 (David): a solid pipette, after the example he sent (TRT's own drawing): bulb, collar and tube. -->
   <!-- 0.18.0: David chose design D, a solid pipette (IconFillEyedropper, text colour) and a swatch (accent, the chosen colour). -->
-  <Geometry x:Key="IconEyedropper">M10.7,5.3 L14.7,9.3 M1.5,12.5 L7.5,12.5 L7.5,18.5 L1.5,18.5 Z</Geometry>
-  <Geometry x:Key="IconFillEyedropper">M13.8,2.2 A2.6,2.6 0 0 1 17.8,6.2 L16.1,7.9 L12.1,3.9 Z M12.9,7.1 L7.6,12.4 L7,13.8 L8.4,13.2 L13.7,7.9 Z</Geometry>
-  <Geometry x:Key="AccentEyedropper">M1.5,12.5 L7.5,12.5 L7.5,18.5 L1.5,18.5 Z</Geometry>
+  <!-- 3.6.2 (David chose design C): a picker reticle, and a swatch (bottom right) in the chosen colour. -->
+  <Geometry x:Key="IconEyedropper">M3.5,9 A5.5,5.5 0 1 1 14.5,9 A5.5,5.5 0 1 1 3.5,9 Z M9,1.5 L9,5 M9,13 L9,16.5 M1.5,9 L5,9 M13,9 L16.5,9 M13,13 L19,13 L19,19 L13,19 Z</Geometry>
+  <Geometry x:Key="AccentEyedropper">M13,13 L19,13 L19,19 L13,19 Z</Geometry>
   <SolidColorBrush x:Key="AccentFolder" Color="#E8B84A"/><SolidColorBrush x:Key="AccentBlue" Color="#7FAEE8"/><SolidColorBrush x:Key="AccentGreen" Color="#7CC48A"/>
   <SolidColorBrush x:Key="AccentGlass" Color="#B9DDF5"/><SolidColorBrush x:Key="AccentSolid" Color="#202020"/><SolidColorBrush x:Key="AccentGrey" Color="#8C97A8"/>
   <SolidColorBrush x:Key="AccentWhite" Color="#FFFFFF"/>

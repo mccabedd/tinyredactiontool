@@ -8,10 +8,10 @@ Last updated: 2 December 2026.
 
 | Item | State |
 |---|---|
-| Latest published release | **3.6.1: corrections to OCR and Grab & Translate** (tag `v3.6.1`, the release commit, GitHub release "Latest"). Published on 2 December 2026 at the owner's request, before the TRTBench app bench, the DEF-15 soak, the disconnected DEF-12 hand check and the independent review (all NOT RUN). 3.6.0 (tag `v3.6.0`) before it |
+| Latest published release | **3.6.2: new first-start settings, Save Changes question, Redaction Profile, new icons** (tag `v3.6.2`, the release commit, GitHub release "Latest"). Published on 2 December 2026 at the owner's request. 3.6.1 (tag `v3.6.1`; published before the TRTBench app bench, the DEF-15 soak, the disconnected DEF-12 hand check and the independent review, all still NOT RUN) and 3.6.0 before it |
 | Version in development | None. The next version needs the owner's approval to start |
-| Release candidate | None open. 3.6.1 candidate 1 stays in `release/3.6.1-candidate-1` |
-| Waiting on | Owner: TRTBench app bench and DEF-15 soak of 3.6.0 and 3.6.1, DEF-12 hand check, independent review |
+| Release candidate | None open |
+| Waiting on | Owner: TRTBench app bench and DEF-15 soak of 3.6.0, 3.6.1 and 3.6.2, DEF-12 hand check, independent review |
 | Next | The owner's choice of the next version |
 
 ## Roadmap (spec package `Instructions/package`, not committed)
@@ -22,6 +22,7 @@ Last updated: 2 December 2026.
 | 3.5.3 | Scroll capture redesign (R01–R10) | specs/02-v3.5.3.md | Released 29 Nov 2026 |
 | 3.6.0 | OCR and Grab & Translate, five internal milestones M1–M5 | specs/03-v3.6.0.md | Released 30 Nov 2026 |
 | 3.6.1 | Corrective release DEF-01 to DEF-15 (Phase 2 stages 1–12) | v3.6.1 brief (not committed) | Released 2 Dec 2026 |
+| 3.6.2 | Owner's UI updates (Save Changes question, Redaction Profile, icons) and new first-start settings (D12) | Owner's requests, 2 Dec 2026 | Released 2 Dec 2026 |
 
 Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every version.
 
@@ -47,6 +48,7 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 | D5 | Download the pinned NuGet `Tesseract` 5.2.0 and the 17 tessdata_fast packs (commit 87416418) | 3.6.0 |
 | D6 | The Visual C++ runtime the engine needs travels app-local inside the .exe | 3.6.0 |
 | D8 | 30 Nov 2026, owner, reversing spec 06.x "you see the text before it is sent": Show Me the Text Before It Is Translated is off by default (still offered in Settings › Translation; managed policy unchanged) | 3.6.0 |
+| D12 | 2 Dec 2026, owner ("the latest Default Settings for a first time open for a new user"), from his exported "TRT Default Settings.json": Select in its own toolbar group after Trim and Append; Slideshow and Nav Bar join the zoom and view group; 30-pixel red tab; OCR starts on Translate Picture (an unknown saved value also falls back to it). The file's Annotation profile (black fill) is not adopted: the owner chose to keep outline, no fill. Saved folder and bar position are not made defaults. Settings already saved are unchanged |
 | D11 | 30 Nov 2026, owner ("make these the default settings for a new user"), from his exported settings file: Slideshow and Nav Bar in their own group; OCR and Compare first on the right-hand side of the editor's toolbar; Save Project hidden; navigation bar hidden in the editor; 60-pixel red tab; OCR starts on Translate Text (sends the text read to the translation service; Copy Text keeps it local; help says so). The saved capture bar position (BarLeft/BarTop) is not made a default: it fits one screen only. Settings already saved are unchanged |
 | D10 | 30 Nov 2026, owner, after the candidate 5 hand test: provider names "Google Translate" and "Google Cloud Translation (API Key)"; review before sending off for everyone once (setting saved as `TranslationReview`, so a candidate's saved "on" is not read); Translate Text laid out as Copy Text; Compare cycles side by side → original above → translation alone; OCR and Compare after Nav Bar on the default toolbar (a candidate's OCR-before-Crop moved once); a screenshot never goes onto an OCR or translation result tab (File › New pictures unchanged, 0.26.1) | 3.6.0 |
 | D9 | 30 Nov 2026, owner: one OCR button (capture bar and editor) with Copy Text, Translate Text and Translate Picture under the selection, last choice remembered; Compare (original beside translation) on Grab and Translate tabs, the original kept with the tab and beside a saved project (new optional project field `TranslationOriginal`; older TRT refuses such projects); the wheel scrolls, Shift+wheel sideways, Ctrl+wheel zooms; crop cursors unchanged | 3.6.0 |
@@ -71,6 +73,7 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 
 ## Log
 
+- **2 Dec 2026**: 3.6.2 released at the owner's request ("please build, push and release to GitHub as v3.6.2"). Save Changes question ([Cancel] … [Yes] [No], Yes saves first), Redaction Profile name, Line and eyedropper icons (C/C), and new first-start settings (D12). Full suite before release: 2559 passed, 0 failed. Tag `v3.6.2` on the release commit; GitHub release "Latest" with the .exe, `SHA256SUMS-v3.6.2.txt` and the source zip.
 - **2 Dec 2026**: 3.6.1 released at the owner's request ("Push and release this to GitHub as v3.6.1 for now"). Code as candidate 1 (abb0f2c); the exe is repackaged from the release commit. Full suite at abb0f2c: 2553 passed, 0 failed; mandatory gates PASS (05/06/07 0 protected px, 06 G&T recall 100%); both performance trade-offs accepted by the owner. NOT RUN before release: TRTBench app bench, DEF-15 soak, DEF-12 disconnected hand check, independent review. Tag `v3.6.1` on the release commit; GitHub release "Latest" with the .exe, `SHA256SUMS-v3.6.1.txt` and the source zip.
 - **30 Nov 2026**: 3.6.0 released at the owner's request ("make these the default settings for a new user ... When they all pass, you can package and push to GitHub"). Defaults from his exported settings in 8a958f9 (D11). Full suite before release: 2418 passed, none failed; focused 3.6.0: 354 passed. Tag `v3.6.0` on the release commit; GitHub release "Latest" with the .exe, `SHA256SUMS-v3.6.0.txt` and the source zip.
 - **30 Nov 2026**: 3.6.0 candidate 6 built from 88d2eb2 in `release/3.6.0-candidate-6`: exe SHA-256 4BA215E7E7429232C2BD4AEAA8D38A75A89EE10BCFE2F47B708BBEF37867F92E, source zip DCA16D5F…2B6B, product version 3.6.0+88d2eb2; packaged `--ocr-self-test` PASS (mean confidence 94). Full suite at 88d2eb2: 2418 passed; focused 3.6.0: 354. Hand test NOT RUN (owner). Not pushed, tagged or published.

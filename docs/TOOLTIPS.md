@@ -291,6 +291,6 @@ tooltip in list items, so neither is listed separately.
 | None (fill in front) | Fill None: the shape becomes an outline (it is an outline annotation, not a redaction) / The fill stays: a shape needs a fill or a stroke. Give it a stroke first. |
 | None (tracked or keyframed video redaction) | Fill None is not available for a tracked or keyframed video redaction: an outline annotation keeps one fixed position. |
 | ⇄ Swap | Swap Fill and Stroke / Swap needs a Solid fill: Blur and Pixelate have no colour to swap. |
-| ◐ / ◑ Profile | Safe Profile (click for Annotation) / Annotation Profile (click for Safe) |
+| ◐ / ◑ Profile | Redaction Profile (click for Annotation) / Annotation Profile (click for Redaction) |
 | Stroke width | Stroke Width |
 | Stroke style | Stroke Style |

@@ -30,18 +30,20 @@ public sealed class AppSettings
     // 3.3.0 (David): Save, Save As (ExportButton) and Save Project, all shown; Save Media is gone.
     // 3.6.0 release (owner's exported settings, 30 Nov 2026): Slideshow and Nav Bar in their own group; OCR and Compare
     // start the right-hand side; Save Project hidden.
+    // 3.6.2 release (owner's "TRT Default Settings.json", 2 Dec 2026): Select in a group of its own after Trim and Append;
+    // Slideshow and Nav Bar join the view group.
     public static readonly string[] DefaultEditorToolbar =
     [
         "NewButton", "OpenButton", "AddImageButton", "OpenProjectButton", "PreviousPictureButton", "NextPictureButton", "SaveButton", "ExportButton", "SaveProjectButton", "OriginalButton", "|",
         "CopyButton", "PasteButton", "|",
         "UndoButton", "RedoButton", "DeleteButton", "|",
-        "SelectToolButton", "RectangleTool", "OvalTool", "PolygonTool", "|",
+        "RectangleTool", "OvalTool", "PolygonTool", "|",
         "TrimToolButton", "AppendToolButton", "|",
+        "SelectToolButton", "|",
         "OpaqueTool", "BlurTool", "PixelateTool", "|",
         "DrawRectangleTool", "DrawOvalTool", "TextTool", "LineTool", "PolylineTool", "FreehandTool", "|", // 3.2.0 (David): Outline, Ellipse, Text, Line, Polyline, Pen.
         "CropTool", "ResizeButton", "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "|",
-        "ZoomInButton", "ZoomOutButton", "FitButton", "FitWidthButton", "ActualSizeButton", "FullScreenButton", "PanTool", "|",
-        "SlideshowButton", "NavBarButton", "|",
+        "ZoomInButton", "ZoomOutButton", "FitButton", "FitWidthButton", "ActualSizeButton", "FullScreenButton", "PanTool", "SlideshowButton", "NavBarButton", "|",
         ">", "OcrTool", "CompareButton", "|", "FileInfoButton", "|", "ToolClearRedactions", "ToolClearAnnotations", "ClearScreenButton", "|", "SettingsButton", "PanelButton",
     ];
     public static readonly string[] DefaultHiddenEditorButtons =
@@ -153,7 +155,7 @@ public sealed class AppSettings
     // apart from "didn't exist yet", and a button that didn't exist yet is shown in its default place.
     private static readonly string[] BarButtonsBefore360 = ["ActiveWindow", "WindowObject", "Region", "Freehand", "FullScreen", "Scrolling", "Recorder", "Ruler", "Editor", "Output"];
     public List<string> KnownBarButtons { get; set; } = [.. BarButtonIds];
-    public const int MinStripWidth = 30, MaxStripWidth = 600, DefaultStripWidth = 60; // 3.1.3: 30; 3.6.0 release (owner's exported settings): 60 again.
+    public const int MinStripWidth = 30, MaxStripWidth = 600, DefaultStripWidth = 30; // 3.1.3: 30; 3.6.0 release (owner's exported settings): 60; 3.6.2 release: 30 again.
     // 0.27.0 (David's settings file): his order, without the Ruler (Settings › Capture bar shows it again).
     // 3.6.0 (specs/03 M2): OCR straight after the Screen Recorder. Candidate 5 (owner, 30 Nov 2026): Grab & Translate is
     // no longer a button of its own but one of OCR's choices (OcrAction), so a saved "Translate" is dropped.
@@ -193,8 +195,9 @@ public sealed class AppSettings
     public bool OcrEnlargeSmallText { get; set; } = true;
     // 3.6.0 candidate 5 (owner, 30 Nov 2026): what OCR does with the selection (Copy Text, Translate Text or Translate
     // Picture), chosen under the selection and remembered, so Enter repeats the last choice. 3.6.0 release (owner's
-    // exported settings): Translate Text to start with. Copy Text is still used wherever translation is turned off.
-    [JsonConverter(typeof(LenientEnum<OcrAction>))] public OcrAction OcrAction { get; set; } = OcrAction.TranslateText;
+    // exported settings): Translate Text to start with; 3.6.2 release (owner's settings, 2 Dec 2026): Translate Picture.
+    // Copy Text is still used wherever translation is turned off.
+    [JsonConverter(typeof(LenientEnum<OcrAction>))] public OcrAction OcrAction { get; set; } = OcrAction.TranslatePicture;
     // 3.6.0 (specs/03 M3) Settings › Translation. Online providers need the network switch. Candidate 3 (owner's decision,
     // 30 Nov 2026, overriding A07 / 06.x): a fresh install uses Google Translate with the network
     // switch on; managed policy still blocks online translation. An unknown provider in settings.json still falls back to
@@ -283,7 +286,7 @@ public sealed class AppSettings
             if (ParseKey(loaded.NextPictureKey) == null) loaded.NextPictureKey = DefaultNextKey;
             if (!Enum.IsDefined(loaded.Output)) loaded.Output = CaptureOutput.Editor;
             if (!Enum.IsDefined(loaded.RecordingArea)) loaded.RecordingArea = RecordingArea.Region;
-            if (!Enum.IsDefined(loaded.OcrAction)) loaded.OcrAction = OcrAction.TranslateText;
+            if (!Enum.IsDefined(loaded.OcrAction)) loaded.OcrAction = OcrAction.TranslatePicture;
             loaded.BarButtons = (loaded.BarButtons ?? [.. DefaultBarButtons]).Where(BarButtonIds.Contains).Distinct().ToList();
             bool hasKnown; using (var document = JsonDocument.Parse(json)) hasKnown = document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty(nameof(KnownBarButtons), out _);
             var known = hasKnown && loaded.KnownBarButtons != null ? loaded.KnownBarButtons : [.. BarButtonsBefore360];

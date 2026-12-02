@@ -89,8 +89,10 @@ internal sealed class ThemedMessage : Window
         }
         var row = new DockPanel { Margin = new Thickness(12, 10, 12, 12), LastChildFill = false };
         var cancel = Make(MessageBoxResult.Cancel); DockPanel.SetDock(cancel, Dock.Left); row.Children.Add(cancel);
-        var yes = Make(MessageBoxResult.Yes); yes.Margin = new Thickness(6, 0, 0, 0); DockPanel.SetDock(yes, Dock.Right); row.Children.Add(yes);
-        var no = Make(MessageBoxResult.No); no.Margin = new Thickness(24, 0, 0, 0); DockPanel.SetDock(no, Dock.Right); row.Children.Add(no);
+        // 3.6.2 (David): [Cancel] ... [Yes] [No]. Docked right, the first added is rightmost; Tab goes Cancel, Yes, No.
+        var no = Make(MessageBoxResult.No); no.Margin = new Thickness(6, 0, 0, 0); DockPanel.SetDock(no, Dock.Right); row.Children.Add(no);
+        var yes = Make(MessageBoxResult.Yes); yes.Margin = new Thickness(24, 0, 0, 0); DockPanel.SetDock(yes, Dock.Right); row.Children.Add(yes);
+        cancel.TabIndex = 0; yes.TabIndex = 1; no.TabIndex = 2;
         var footer = new Border { Child = row, BorderThickness = new Thickness(0, 1, 0, 0) };
         footer.SetResourceReference(Border.BackgroundProperty, "Surface"); footer.SetResourceReference(Border.BorderBrushProperty, "ChromeLine");
         var layout = new DockPanel();

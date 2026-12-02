@@ -77,7 +77,7 @@ public partial class MainWindow
         if (busy) return;
         annotationProfileActive = !annotationProfileActive;
         PushProfile();
-        var name = annotationProfileActive ? "Annotation profile" : "Safe profile";
+        var name = annotationProfileActive ? "Annotation profile" : "Redaction profile";
         var restyled = RestylePendingShape();
         Refresh();
         Status.Text = restyled != null ? $"{name}: {restyled} Applied shapes are unchanged."
@@ -182,7 +182,7 @@ public partial class MainWindow
         PopupSwapStyle.IsEnabled = !busy && (s.NoFill || s.Effect == RedactionEffect.Opaque) && (!swapFillNone || s.CanLoseFill) && (region == null || !swapFillNone || region.Effect == RedactionEffect.Opaque);
         PopupSwapStyle.ToolTip = !s.NoFill && s.Effect != RedactionEffect.Opaque ? "Swap needs a Solid fill: Blur and Pixelate have no colour to swap."
             : swapFillNone && !s.CanLoseFill ? NoFillShape.TrackedReason : "Swap Fill and Stroke";
-        PopupProfile.ToolTip = annotationProfileActive ? "Annotation Profile (click for Safe)" : "Safe Profile (click for Annotation)";
+        PopupProfile.ToolTip = annotationProfileActive ? "Annotation Profile (click for Redaction)" : "Redaction Profile (click for Annotation)";
         PopupProfile.Content = annotationProfileActive ? "◑" : "◐";
         PopupStrokeOptions.Visibility = s.Stroke != null ? Visibility.Visible : Visibility.Collapsed;
         styleUpdating = true;

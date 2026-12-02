@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.6.2 (December 2026)
+- New first-start settings (the owner's latest "TRT Default Settings.json"): Select has its own toolbar group after Trim and Append, Slideshow and Nav Bar join the zoom and view group, the red capture tab is 30 pixels wide, and OCR starts on Translate Picture. Existing settings are not changed.
+- Closing an unsaved screenshot, recording or edited file asks "Save Changes to "{name}" before closing?", with [Cancel] at the left and [Yes] [No] at the right. Yes (the default) saves first and closes only once it is saved; No closes without saving; Cancel keeps it open. {name} is the file name, or "image" or "video" when there is none yet.
+- The profile button is now called Redaction Profile (it was Safe Profile).
+- New toolbar icons for Line or Arrow and the eyedropper.
+
 ## 3.6.1 (December 2026)
 - Corrections to OCR and Grab & Translate; first-start settings are unchanged from 3.6.0.
 - Saving, copying and exporting are refused when Windows drew nothing (a locked or disconnected session), instead of producing a blank picture.

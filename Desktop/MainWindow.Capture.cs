@@ -75,15 +75,18 @@ public partial class MainWindow
         try { c.Store.Wipe(previous); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status.Text = "TRT could not wipe the previous capture yet. It will be wiped when TRT quits."; }
     }
-    // 3.5.0 (David): one sentence per line, with Cancel, No and Yes (Yes is the default).
-    private string ConfirmText() => $"This {CaptureKind} has not been saved.\nAny changes will be lost.\nContinue?";
+    // 3.6.2 (David): one sentence per line, then the question; Cancel, Yes (the default: save first) and No.
+    private string ConfirmText() => $"This {CaptureKind} has not been saved.\nAny changes will be lost.\n\nSave Changes to \"{UnsavedName}\" before closing?";
     private string UnsavedTitle => Project.Media?.IsVideo == true ? "Unsaved Recording" : "Unsaved Screenshot";
-    // Checks answer the three-way questions here; a check that answers ConfirmKeepQuestion gets its Yes or No.
+    // Checks answer the three-way questions here. A check that answers ConfirmKeepQuestion gets goOn for true (the
+    // answer that carries on without keeping the work: Yes replaces it, or No closes without saving) and the other
+    // answer that keeps it for false.
     internal Func<Window, string, string, MessageBoxResult>? UnsavedQuestion { get; set; }
-    private MessageBoxResult AskUnsaved(string text, string title)
+    private MessageBoxResult AskUnsaved(string text, string title, MessageBoxResult goOn = MessageBoxResult.Yes)
     {
         if (UnsavedQuestion != null) return UnsavedQuestion(this, text, title);
-        if (!ReferenceEquals(ConfirmKeepQuestion, DefaultKeepQuestion)) return ConfirmKeepQuestion(this, text, title) ? MessageBoxResult.Yes : MessageBoxResult.No;
+        if (!ReferenceEquals(ConfirmKeepQuestion, DefaultKeepQuestion))
+            return ConfirmKeepQuestion(this, text, title) ? goOn : goOn == MessageBoxResult.No ? MessageBoxResult.Cancel : MessageBoxResult.No;
         return ThemedMessage.ShowUnsaved(this, text, title);
     }
 

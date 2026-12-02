@@ -63,8 +63,9 @@ internal static class Release350Checks
         {
             WindowState = WindowState.Normal, Width = 1240, Height = 800, Left = -20000, Top = 0, ShowInTaskbar = false, ShowActivated = false,
             ConfirmKeepQuestion = (_, _, _) => true, WorkFailed = e => failed = e,
-            // The screenshot questions take the queued answers; "Discard your unsaved changes?" (edits after Save As) is Yes.
-            UnsavedQuestion = (_, text, title) => { if (title != "Unsaved Screenshot") return MessageBoxResult.Yes; asked.Add((text, title)); return answers.Count > 0 ? answers.Dequeue() : MessageBoxResult.Yes; },
+            // The screenshot questions take the queued answers; "Unsaved Changes" (edits after Save As) is No (close
+            // without saving). 3.6.2: with nothing queued, "Save Changes to ...?" is No and "Discard and open ...?" Yes.
+            UnsavedQuestion = (_, text, title) => { var goOn = text.Contains("Save Changes to") ? MessageBoxResult.No : MessageBoxResult.Yes; if (title != "Unsaved Screenshot") return goOn; asked.Add((text, title)); return answers.Count > 0 ? answers.Dequeue() : goOn; },
         };
         string Shot(BitmapSource picture, MediaOriginKind kind = MediaOriginKind.Screenshot)
         { var path = controller.Store.NewFile("CAPTURE", ".png", new MediaOrigin(kind, DateTime.Now)); CaptureController.WritePng(picture, path); return path; }
@@ -77,9 +78,12 @@ internal static class Release350Checks
             // ---- The unsaved screenshot questions, from the editor ----
             var first = controller.OpenEditor();
             check(Wait(() => first.OpenCaptureAsync(Shot(Halves(200, 100, red, blue)))), "a screenshot opens in the first tab");
-            asked.Clear(); answers.Enqueue(MessageBoxResult.No);
-            check(first.AskDiscard() == MessageBoxResult.No && asked is [{ Text: "This screenshot has not been saved.\nAny changes will be lost.\nContinue?", Title: "Unsaved Screenshot" }],
-                $"closing an unsaved screenshot asks, one sentence per line: This screenshot has not been saved. / Any changes will be lost. / Continue? ({asked.FirstOrDefault().Text})");
+            asked.Clear(); answers.Enqueue(MessageBoxResult.Cancel);
+            check(!first.ResolveUnsaved() && asked is [{ Text: "This screenshot has not been saved.\nAny changes will be lost.\n\nSave Changes to \"image\" before closing?", Title: "Unsaved Screenshot" }],
+                $"closing an unsaved screenshot asks, one sentence per line: This screenshot has not been saved. / Any changes will be lost. / Save Changes to \"image\" before closing? Cancel keeps it ({asked.FirstOrDefault().Text})");
+            asked.Clear(); answers.Enqueue(MessageBoxResult.Yes); first.AnswerSaveAs = (_, _) => null;
+            check(!first.ResolveUnsaved() && asked.Count == 1 && first.NeedsSave, "Yes opens Save As first; cancelling it keeps the screenshot open, unsaved");
+            first.AnswerSaveAs = null;
             asked.Clear(); answers.Enqueue(MessageBoxResult.Cancel);
             var second = Shot(Halves(120, 80, blue, blue));
             check(!Wait(() => first.OpenCaptureAsync(second)) && controller.Tabs.Count == 1 && first.ShownMediaPath != second
@@ -100,6 +104,7 @@ internal static class Release350Checks
             var opened = controller.Editor!;
             check(controller.Tabs.Count == tabsBefore + 2 && opened.TabTitle == "green.png" && opened.ShownMediaPath == Path.GetFullPath(greenFile),
                 $"a file opened from File Explorer goes to a new tab, named after the file ({opened.TabTitle})");
+            check(opened.UnsavedName == "green.png", $"3.6.2: Save Changes to names the opened file ({opened.UnsavedName})");
             var empty = controller.NewEmptyTab(opened);
             check(controller.Tabs.Count == tabsBefore + 3 && controller.Editor == empty && empty.IsEmptyTab && empty.TabTitle == "New Tab", "Ctrl+T (or +) adds an empty New Tab and shows it");
             Wait(async () => { await controller.OpenPathInEditorAsync(greenFile); return true; });
@@ -178,29 +183,33 @@ internal static class Release350Checks
             check(Wait(() => controller.SaveAllTabsAsync()) == 0 && controller.Editor == stopTab && stopTab.NeedsSave,
                 "Save All Tabs stops at a tab whose Save As is cancelled and shows it");
 
-            // ---- Close All Tabs: No keeps a tab and goes on, Cancel stops ----
+            // ---- Close All Tabs (3.6.2): Yes saves and closes, No closes without saving, Cancel stops ----
             asked.Clear(); answers.Clear(); answers.Enqueue(MessageBoxResult.Cancel);
             check(!controller.CloseAllTabs(keepEditorOpen: true) && asked.Count == 1 && controller.Tabs.Count == 1 && controller.Tabs[0] == stopTab && stopTab.IsVisible,
                 $"Close All Tabs closes the saved tabs without asking; Cancel on the unsaved screenshot stops there, with it shown ({controller.Tabs.Count} left)");
             var keep = Shot(Halves(64, 64, blue, blue)); var keepTab = controller.NewEmptyTab(controller.Editor!); Wait(() => keepTab.OpenCaptureAsync(keep));
-            asked.Clear(); answers.Enqueue(MessageBoxResult.No); answers.Enqueue(MessageBoxResult.Yes);
-            check(!controller.CloseAllTabs(keepEditorOpen: true) && asked.Count == 2 && controller.Tabs.Count == 1 && controller.Tabs[0] == stopTab && stopTab.IsVisible,
-                "No keeps that tab and goes on to the next (Yes closes it): only the kept tab is left, and shown");
             asked.Clear(); answers.Enqueue(MessageBoxResult.Yes);
-            check(controller.CloseAllTabs(keepEditorOpen: true) && controller.Tabs.Count == 1 && controller.Editor is { IsEmptyTab: true, IsLoaded: true },
-                "Yes to every question closes them all; the editor stays open with one empty tab");
+            check(!controller.CloseAllTabs(keepEditorOpen: true) && asked.Count == 1 && controller.Tabs.Count == 2 && stopTab.IsVisible && stopTab.NeedsSave,
+                "Yes whose Save As is cancelled stops there: nothing closes and that tab is shown, unsaved");
+            var stopSaved = Path.Combine(folder, "stop-tab.png"); stopTab.AnswerSaveAs = (_, _) => stopSaved;
+            asked.Clear(); answers.Enqueue(MessageBoxResult.Yes); answers.Enqueue(MessageBoxResult.No);
+            check(controller.CloseAllTabs(keepEditorOpen: true) && asked.Count == 2 && File.Exists(stopSaved) && !File.Exists(keep)
+                  && controller.Tabs.Count == 1 && controller.Editor is { IsEmptyTab: true, IsLoaded: true },
+                $"Yes saves the tab and closes it, No closes the next without saving (its capture wiped); the editor stays open with one empty tab ({asked.Count} questions)");
+            check(asked.FirstOrDefault().Text?.Contains("Save Changes to \"image\"") == true && asked.LastOrDefault().Text?.Contains("Save Changes to \"image\"") == true,
+                "an unsaved capture with no file yet is named \"image\"");
 
             // ---- The window's own ✕ with several tabs closes them all ----
             var a = controller.Editor!; Wait(() => a.OpenCaptureAsync(Shot(Halves(50, 50, red, red))));
             var b = controller.NewEmptyTab(a); Wait(() => b.OpenCaptureAsync(Shot(Halves(50, 50, blue, blue))));
             var c = controller.NewEmptyTab(b);
-            asked.Clear(); answers.Enqueue(MessageBoxResult.No); answers.Enqueue(MessageBoxResult.Yes);
+            asked.Clear(); answers.Enqueue(MessageBoxResult.No); answers.Enqueue(MessageBoxResult.Cancel);
             c.Close(); Pump();
-            check(asked.Count == 2 && controller.Tabs.Count == 1 && controller.Tabs[0] == a && a.IsVisible && controller.Editor == a,
-                $"closing the window asks about each unsaved tab; the one answered No stays open and is shown ({asked.Count} questions, {controller.Tabs.Count} left)");
-            asked.Clear(); answers.Enqueue(MessageBoxResult.Yes);
-            a.Close(); Pump();
-            check(controller.Tabs.Count == 0 && controller.Editor == null, "closing the last tab's window closes the editor");
+            check(asked.Count == 2 && controller.Tabs.Count == 2 && !controller.Tabs.Contains(a) && controller.Tabs.Contains(b) && c.IsVisible && controller.Editor == c,
+                $"closing the window asks about each unsaved tab; No closes one without saving, Cancel stops: the other stays and the window stays open ({asked.Count} questions, {controller.Tabs.Count} left)");
+            asked.Clear(); answers.Enqueue(MessageBoxResult.No);
+            c.Close(); Pump();
+            check(asked.Count == 1 && controller.Tabs.Count == 0 && controller.Editor == null, $"No to the last question closes the window and the editor ({asked.Count} questions)");
 
             // ---- File menu ----
             var menuEditor = controller.OpenEditor(); menuEditor.UpdateLayout();
@@ -213,12 +222,12 @@ internal static class Release350Checks
         finally
         {
             AppSettings.Path = savedPath;
-            foreach (var w in Application.Current.Windows.OfType<MainWindow>().ToList()) { w.ConfirmKeepQuestion = (_, _, _) => true; w.UnsavedQuestion = (_, _, _) => MessageBoxResult.Yes; w.Close(); }
+            foreach (var w in Application.Current.Windows.OfType<MainWindow>().ToList()) { w.ConfirmKeepQuestion = (_, _, _) => true; w.UnsavedQuestion = (_, _, _) => MessageBoxResult.No; w.Close(); }
             controller.Store.WipeAll(); controller.Dispose();
         }
     }
 
-    // [Cancel] at the left, [No] [Yes] at the right; Yes the default; one line per sentence; narrower than before.
+    // [Cancel] at the left, [Yes] [No] at the right (3.6.2; [No] [Yes] before); Yes the default; one line per sentence; narrower than before.
     private static void Dialogs(Action<bool, string> check)
     {
         const string text = "Discard and open the new screenshot instead?\nThe current screenshot has not been saved.\nAny changes will be lost.";
@@ -230,9 +239,10 @@ internal static class Release350Checks
             var buttons = Descendants<Button>(box).OrderBy(b => b.TranslatePoint(new Point(), box).X).ToList();
             var captions = buttons.Select(b => b.Content as string).ToList();
             double X(Button b) => b.TranslatePoint(new Point(), box).X;
-            check(captions.SequenceEqual(["Cancel", "No", "Yes"]) && X(buttons[1]) - (X(buttons[0]) + buttons[0].ActualWidth) > 20,
-                $"the box reads [Cancel] at the left, then [No] [Yes] at the right ({string.Join(", ", captions)})");
-            check(buttons[2].IsDefault && !buttons[1].IsDefault && buttons[0].IsCancel, "Yes is the default (Enter); Esc is Cancel");
+            check(captions.SequenceEqual(["Cancel", "Yes", "No"]) && X(buttons[1]) - (X(buttons[0]) + buttons[0].ActualWidth) > 20,
+                $"the box reads [Cancel] at the left, then [Yes] [No] at the right ({string.Join(", ", captions)})");
+            check(buttons[1].IsDefault && !buttons[2].IsDefault && buttons[0].IsCancel, "Yes is the default (Enter, highlighted); Esc is Cancel");
+            check(buttons[0].TabIndex < buttons[1].TabIndex && buttons[1].TabIndex < buttons[2].TabIndex, "Tab goes Cancel, Yes, No");
             var message = Descendants<TextBlock>(box).First(t => t.Text == text);
             check(message.TextWrapping == TextWrapping.NoWrap && message.ActualHeight > 3 * 15 && message.ActualHeight < 4 * 19 + 2, $"one sentence per line, three lines ({message.ActualHeight:0} px high)");
             check(box.ActualWidth < old.ActualWidth, $"the box is narrower than the old one ({box.ActualWidth:0} < {old.ActualWidth:0} px)");

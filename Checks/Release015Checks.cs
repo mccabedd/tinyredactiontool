@@ -73,9 +73,11 @@ internal static class Release015Checks
             Click("TextTool");
             check(Find<NumberSpinner>("AnnotationSize").Value == preview.AnnotationStyle.FontSize, "text size uses the same ▲▼ box");
 
-            // Eyedropper: a solid pipette (0.18.0: design D, filled in the text colour, with a colour swatch).
-            check(Toolbar.GetIconFill(Find<Button>("EyedropperButton")) is Geometry pipette && pipette.Bounds.Width > 8 && Toolbar.GetAccent(Find<Button>("EyedropperButton")) != null,
-                "the eyedropper is a solid pipette");
+            // Eyedropper: 3.6.2 (David chose design C): a picker reticle with a colour swatch at the bottom right (no solid pipette).
+            var dropper = Find<Button>("EyedropperButton");
+            check(Toolbar.GetIconFill(dropper) == null && Toolbar.GetIcon(dropper) is Geometry reticle && reticle.Bounds.Width > 12
+                  && Toolbar.GetAccent(dropper) is Geometry swatch && swatch.Bounds.Left >= 12 && swatch.Bounds.Top >= 12,
+                "the eyedropper is a reticle with a colour swatch at the bottom right");
 
             // Clear all redactions: beside Clear Editor; Undo brings them back.
             var clearAll = Find<Button>("ToolClearRedactions");
