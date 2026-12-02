@@ -29,6 +29,8 @@ internal static class Release361Checks
             RunAsync(() => Identifiers(check));
             Rebuild(check);
             Graphics(check);
+            Cjk(check);
+            Clearance(check);
             Detection(check);
             Source(check);
         }
@@ -294,6 +296,134 @@ internal static class Release361Checks
         return new(width, height, new Point(), "pol", line.Text, 90, [new RecognizedBlock(1, 0, bounds, [line])], [], TimeSpan.Zero, TimeSpan.Zero);
     }
     private static string Show(IEnumerable<TextUnit> units) => string.Join(" | ", units.Select(u => u.Text));
+
+    // 3.6.1 DEF-06: CJK text. Synthetic pictures only (no fixture text): the rules are general.
+    private static void Cjk(Action<bool, string> check)
+    {
+        check(TextUnits.Cjk("\u5217\u8eca\u6642\u523b\u8868") && TextUnits.Cjk("\u3072\u3089\u304c\u306a") && TextUnits.Cjk("\ud55c\uad6d\uc5b4")
+            && !TextUnits.Cjk("Tokyo") && !TextUnits.Cjk("08:10") && !TextUnits.Cjk("\u6771\u4eac Tokyo Station"),
+            "3.6.1 DEF-06: text is CJK when most of its letters are ideographs, kana or hangul");
+
+        var ink = Color.FromRgb(40, 40, 40); var white = Colors.White;
+        Action<DrawingContext> Cjk(string text, double size, Point at, bool bold = false, bool oblique = false) => dc => dc.DrawText(
+            new FormattedText(text, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                new Typeface(new FontFamily("Yu Gothic UI"), oblique ? FontStyles.Oblique : FontStyles.Normal, bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal),
+                size, new SolidColorBrush(ink), 1.0), at);
+
+        // A full stop after CJK text, a small ring with space before it: punctuation, part of the sentence (painted out
+        // with it), not an icon or a tick box. After Latin text, or as tall as the text, the rule does not apply.
+        {
+            var before = new RecognizedWord("\u5909\u66f4\u3055\u308c\u307e\u3059", new Int32Rect(10, 10, 120, 20), 95);
+            var stop = new RecognizedWord("\u3002", new Int32Rect(138, 24, 6, 6), 93);
+            check(Blocks.CjkPunctuation(stop, before) && !Blocks.CjkPunctuation(stop, before with { Text = "Search" })
+                && !Blocks.CjkPunctuation(stop with { Bounds = new Int32Rect(138, 10, 18, 18) }, before) && !Blocks.CjkPunctuation(stop with { Text = "Q" }, before),
+                "3.6.1 DEF-06: a small CJK full stop after CJK text is punctuation; after Latin text, as tall as the text, or a letter, it is not");
+            const int width = 220, height = 44; var c = new Paint(width, height, white);
+            var sentence = Cjk("\u5909\u66f4\u3055\u308c\u307e\u3059", 20, new(10, 8)); c.Add(sentence);
+            var w = c.Ink(sentence); var ring = new Pen(new SolidColorBrush(ink), 1.2);
+            Action<DrawingContext> dot = dc => dc.DrawEllipse(null, ring, new Point(w.X + w.Width + 11, w.Y + w.Height - 3), 2.6, 2.6); c.Add(dot);
+            var picture = new Picture(c.Pixels(), width, height);
+            var units = TextUnits.From(Line(width, height, ("\u5909\u66f4\u3055\u308c\u307e\u3059", w), ("\u3002", c.Ink(dot))), picture);
+            check(units.Count == 1 && units[0].Text.EndsWith('\u3002'), "3.6.1 DEF-06: the full stop is part of the CJK sentence before it (" + Show(units) + ")");
+        }
+
+        // A stroke of a character standing apart, outside the word box OCR gave (a dot above it): painted out with the
+        // piece; a mark further away (another row's) is not touched.
+        {
+            const int width = 260, height = 120; var c = new Paint(width, height, white);
+            var word = Cjk("\u6642\u523b\u8868", 24, new(20, 40)); c.Add(word);
+            var w = c.Ink(word); var fill = new SolidColorBrush(ink);
+            var near = new Int32Rect(w.X + 10, w.Y - 5, 3, 3); var far = new Int32Rect(w.X + 10, 4, 3, 3);
+            c.Add(dc => dc.DrawRectangle(fill, null, new Rect(near.X, near.Y, near.Width, near.Height)));
+            c.Add(dc => dc.DrawRectangle(fill, null, new Rect(far.X, far.Y, far.Width, far.Height)));
+            var pixels = c.Pixels();
+            var unit = new TextUnit("u1", "\u6642\u523b\u8868", w, [w], [w], w.Height, AnnotationAlign.Left);
+            var result = Reconstruction.Run(pixels, width, height, [unit], new Dictionary<string, string> { ["u1"] = "Timetable" }, new HashSet<string>(), null);
+            bool Clear(Int32Rect r, byte[] p) => Enumerable.Range(r.Y, r.Height).All(y => Enumerable.Range(r.X, r.Width).All(x => p[(y * width + x) * 4 + 1] > 200));
+            check(result.Units[0].Status == UnitStatus.Replaced && Clear(near, result.Pixels) && !Clear(far, result.Pixels),
+                $"3.6.1 DEF-06: a detached stroke just outside the word box goes with the piece; a mark two rows away stays (status {result.Units[0].Status})");
+
+            // A stroke in the gap between two of the line's word boxes (OCR boxes narrower than their characters) is part
+            // of the line, even where it is nearer neither box than a third of the line's height.
+            {
+                var g = new Paint(width, height, white);
+                var left = Cjk("時刻", 24, new(20, 40)); var right = Cjk("表", 24, new(120, 40)); g.Add(left); g.Add(right);
+                Int32Rect a = g.Ink(left), b = g.Ink(right);
+                var stroke = new Int32Rect((a.X + a.Width + b.X) / 2 - 1, a.Y + 6, 3, 10);
+                g.Add(dc => dc.DrawRectangle(fill, null, new Rect(stroke.X, stroke.Y, stroke.Width, stroke.Height)));
+                var top = Math.Min(a.Y, b.Y); var line = new Int32Rect(a.X, top, b.X + b.Width - a.X, Math.Max(a.Y + a.Height, b.Y + b.Height) - top);
+                var split = new TextUnit("u1", "時刻表", line, [line], [a, b], line.Height, AnnotationAlign.Left);
+                var r3 = Reconstruction.Run(g.Pixels(), width, height, [split], new Dictionary<string, string> { ["u1"] = "T" }, new HashSet<string>(), null);
+                check(r3.Units[0].Status == UnitStatus.Replaced && Clear(stroke, r3.Pixels),
+                    $"3.6.1 DEF-06: a stroke between two word boxes of the line goes with the piece (status {r3.Units[0].Status})");
+            }
+
+            // Size and style: never italic (CJK has none; an oblique rendering is not taken for it), and the translation's
+            // size is the em the ink fills, never larger.
+            var look = result.Units[0].Look; var text = result.Units[0].Text;
+            check(look is { Cjk: true, Italic: false } && text is { Italic: false } && text.FontSize <= w.Height / Typography.IdeographHeight + 1,
+                $"3.6.1 DEF-06: CJK size from the ink ({text?.FontSize:0.0} px for {w.Height} px of ink), not italic");
+            var c2 = new Paint(width, height, white); var leaning = Cjk("\u6642\u523b\u8868", 24, new(20, 40), oblique: true); c2.Add(leaning);
+            var l = c2.Ink(leaning); var slanted = new TextUnit("u1", "\u6642\u523b\u8868", l, [l], [l], l.Height, AnnotationAlign.Left);
+            var r2 = Reconstruction.Run(c2.Pixels(), width, height, [slanted], new Dictionary<string, string> { ["u1"] = "Timetable" }, new HashSet<string>(), null);
+            check(r2.Units[0].Text is { Italic: false }, "3.6.1 DEF-06: CJK text drawn leaning is not set in italic");
+        }
+
+        // One weight per row: CJK headings side by side at one size take the weight most of their letters have.
+        {
+            Look L(double baseline, double plateau, bool cjk = true) => new(Colors.Black, 0.1, 0, 1, baseline, plateau, false) { Cjk = cjk };
+            var row = new (Look, int)[] { (L(193, 23), 3), (L(193, 23), 4), (L(194, 22), 4), (L(193, 23), 2), (L(275, 24), 2), (L(193, 23, false), 6) };
+            var weights = Typography.OneWeightPerRow(row, [true, true, false, true, false, false]);
+            check(weights.SequenceEqual([true, true, true, true, false, false]),
+                "3.6.1 DEF-06: a row of CJK headings takes one weight (another row and Latin text are left as measured): " + string.Join(",", weights));
+            var tie = Typography.OneWeightPerRow([(L(100, 20), 2), (L(100, 20), 2)], [true, false]);
+            check(tie.SequenceEqual([true, false]), "3.6.1 DEF-06: when the row is split evenly, each piece keeps its own weight");
+        }
+    }
+
+    // 3.6.1 Stage 7 (H02, approved geometry): a translation running on past its old text keeps max(2 px, a quarter of the
+    // old line height) from a graphic beside it (a drop-down's arrow), translates when that room exists, and otherwise
+    // fits smaller, wraps, or leaves the piece as it was; it never ends up nearer the arrow.
+    private static void Clearance(Action<bool, string> check)
+    {
+        check(Reconstruction.Clearance(8) == 2 && Reconstruction.Clearance(12) == 3 && Reconstruction.Clearance(20) == 5 && Reconstruction.Clearance(0) == 2,
+            "3.6.1 Stage 7: clearance is max(2 px, a quarter of the old line height)");
+        var ink = Color.FromRgb(40, 40, 40); var white = Colors.White;
+        foreach (var distance in new[] { 6, 14, 24, 40, 200 })
+        {
+            const int width = 420, height = 44; var c = new Paint(width, height, white);
+            var label = Words("Kraj", 16, new(10, 12), ink); c.Add(label);
+            var l = c.Ink(label); var arrowX = l.X + l.Width + distance;
+            var pen = new Pen(new SolidColorBrush(ink), 1.6);
+            Action<DrawingContext> arrow = dc => { dc.DrawLine(pen, new Point(arrowX, l.Y + 3), new Point(arrowX + 5, l.Y + 8)); dc.DrawLine(pen, new Point(arrowX + 5, l.Y + 8), new Point(arrowX + 10, l.Y + 3)); };
+            c.Add(arrow); var a = c.Ink(arrow);
+            var unit = new TextUnit("u1", "Kraj", l, [l], [l], l.Height, AnnotationAlign.Left);
+            var result = Reconstruction.Run(c.Pixels(), width, height, [unit], new Dictionary<string, string> { ["u1"] = "The whole country" }, new HashSet<string>(), null);
+            var r = result.Units[0]; var gap = Reconstruction.Clearance(l.Height);
+            var right = r.Text is { } t ? t.Box.X + t.Box.Width : 0;
+            var safe = r.Text == null || right <= Math.Max(l.X + l.Width, a.X - gap);
+            check(safe && (distance < 200 || r.Status == UnitStatus.Replaced),
+                $"3.6.1 Stage 7: arrow {distance} px after the label: {r.Status}, text right edge {right:0} for arrow at {a.X} (gap {gap})");
+        }
+        // H01's place name under a wider price: the margin round the price's word box reaches the place name's top rows, but
+        // nothing is drawn there, so the translation still runs on to the right, left-aligned where the old text was.
+        {
+            const int width = 300, height = 60; var c = new Paint(width, height, white);
+            var price = Words("210.000 kr", 16, new(10, 8), ink); c.Add(price);
+            var p = c.Ink(price);
+            var place = Words("Tind", 11, new(10, p.Y + p.Height + 3), ink); c.Add(place);
+            var l = c.Ink(place);
+            var units = new[]
+            {
+                new TextUnit("u1", "210.000 kr", p, [p], [p], p.Height, AnnotationAlign.Left),
+                new TextUnit("u2", "Tind", l, [l], [l], l.Height, AnnotationAlign.Left),
+            };
+            var result = Reconstruction.Run(c.Pixels(), width, height, units, new Dictionary<string, string> { ["u2"] = "Peaks town" }, new HashSet<string> { "u1" }, null);
+            var r = result.Units.First(u => u.Unit.Id == "u2");
+            check(r is { Status: UnitStatus.Replaced, Text: { } t } && (int)t.Box.X == l.X && t.Box.X + t.Box.Width > l.X + l.Width,
+                $"3.6.1 Stage 7: a piece's margin that touches the next line doesn't stop that line's translation running on to the right ({r.Status} at {r.Text?.Box.X:0}, old text {l.X}..{l.X + l.Width})");
+        }
+    }
 
     private static void Graphics(Action<bool, string> check)
     {

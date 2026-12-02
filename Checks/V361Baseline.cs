@@ -251,7 +251,7 @@ internal static class V361Baseline
                     OcrOutcome outcome; var watch = Stopwatch.StartNew();
                     using (var s = new Sampler())
                     {
-                        outcome = service.ReadAsync(image, setting, true, null, CancellationToken.None, mode == "gat" ? OcrRefinement.GrabTranslate : null).GetAwaiter().GetResult();
+                        outcome = service.ReadAsync(image, setting, true, null, CancellationToken.None, mode == "gat" ? OcrRefinement.GrabTranslate : PlainExperiment).GetAwaiter().GetResult();
                         watch.Stop(); s.Dispose();
                         RunRow(mode == "gat" ? "gat" : "ocr", f.Id, "ocr", run, warm, setting, "", watch.Elapsed.TotalMilliseconds, s, "ok", evidence,
                             $"readAs={outcome.Languages}; lastEngineLoadMs={outcome.Result.EngineLoad.TotalMilliseconds:0}; lastRecognitionMs={outcome.Result.Recognition.TotalMilliseconds:0}" + (mode == "gat" ? $"; rescue {OcrService.RescueFound}/{OcrService.RescueTried}" : ""));
@@ -286,6 +286,15 @@ internal static class V361Baseline
     }
 
     internal const int FootprintMargin = 4;
+    // 3.6.1 Stage 9 investigation (harness only, never the app): plain OCR read with Grab & Translate's preprocessing.
+    // TRT_BENCH_PLAIN_REFINEMENT = luminance (the grey, polarity-corrected, enlarged picture) or gat (that and the second
+    // look for missed lines). Unset: plain OCR as the app reads it.
+    private static readonly OcrRefinement? PlainExperiment = Environment.GetEnvironmentVariable("TRT_BENCH_PLAIN_REFINEMENT") switch
+    {
+        "luminance" => new OcrRefinement(OcrPrepare.Luminance, false),
+        "gat" => OcrRefinement.GrabTranslate,
+        _ => null,
+    };
     private const int Slack = 3;
 
     private static string Norm(string text, bool cjk)

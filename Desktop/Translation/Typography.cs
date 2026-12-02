@@ -19,6 +19,9 @@ internal sealed record Look(Color Foreground, double Weight, double Slant, doubl
     public string Font { get; init; } = Reconstruction.Font;
     /// <summary>The strokes' thickness across, in pixels.</summary>
     public double Stroke { get; init; }
+    /// <summary>3.6.1 DEF-06: the old text is Chinese, Japanese or Korean. Its <see cref="Plateau"/> is then the ink height of
+    /// the first line and <see cref="Baseline"/> the bottom of that ink.</summary>
+    public bool Cjk { get; init; }
 }
 
 internal static class Typography
@@ -34,8 +37,13 @@ internal static class Typography
     internal static Typeface Face(string font, bool bold, bool italic) =>
         new(new FontFamily(font), italic ? FontStyles.Italic : FontStyles.Normal, bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal, new FontFamily(Reconstruction.Font));
 
+    /// <summary>3.6.1 DEF-06: how much of the em square ideographs fill, top to bottom, and how far their ink reaches below
+    /// the baseline Latin letters stand on (a share of the em), in the fonts CJK text is shown in.</summary>
+    internal const double IdeographHeight = 0.9, IdeographDescent = 0.1;
+
     internal static Look Measure(byte[] source, int width, TextUnit unit, IReadOnlyList<int> core, Reconstruction.BackgroundAt? background = null)
     {
+        if (TextUnits.Cjk(unit.Text)) return MeasureCjk(source, width, unit, core, background);
         // Light or dark text: against the background when it is known (a thin light core is mostly its grey edges, which
         // would make it look like dark text), else by the core's own pixels.
         bool? light = null;
@@ -64,6 +72,42 @@ internal static class Typography
         var sizeForWeight = HeightSize(regular) ?? Math.Max(1, unit.LineHeight) / 0.8;
         if (fromWidth is { } fw && fw < sizeForWeight) sizeForWeight = Math.Max(fw, 0.8 * sizeForWeight);
         return new(colour, stroke / Math.Max(1, sizeForWeight), slant, gain, line?.Baseline, line?.Plateau, small) { Stroke = stroke };
+    }
+
+    /// <summary>3.6.1 DEF-06: Chinese, Japanese and Korean text. Ideographs have no x-height, cap height or slant to measure:
+    /// the size is the em the ink of the first line fills (<see cref="IdeographHeight"/>), and the text is never taken for
+    /// italic (these scripts have none; the slant measure only lines up Latin stems).</summary>
+    private static Look MeasureCjk(byte[] source, int width, TextUnit unit, IReadOnlyList<int> core, Reconstruction.BackgroundAt? background)
+    {
+        bool? light = null;
+        if (background != null && core.Count > 0)
+        {
+            var (bb, bg, br) = background(unit.Bounds.X + unit.Bounds.Width / 2, unit.Bounds.Y + unit.Bounds.Height / 2);
+            light = core.Average(i => source[i * 4] + 2 * source[i * 4 + 1] + source[i * 4 + 2]) > bb + 2 * bg + br;
+        }
+        var colour = Colour(source, core, light);
+        var cover = background == null ? null : Coverage(source, width, unit, colour, background);
+        var stroke = cover == null ? CoreStroke(width, core) : Stroke(width, unit, cover);
+        var ink = Ink(width, unit, core);
+        var size = ink is { } i ? i.Height / IdeographHeight : Math.Max(1, unit.LineHeight) / IdeographHeight;
+        return new(colour, stroke / Math.Max(1, size), 0, 1, ink?.Bottom, ink?.Height, false) { Stroke = stroke, Cjk = true };
+    }
+
+    // The first line's ink, top to bottom: the rows of the core inside the line (a row needs two pixels, so a stray pixel
+    // of the fringe does not count).
+    private static (double Bottom, double Height)? Ink(int width, TextUnit unit, IReadOnlyList<int> core)
+    {
+        var first = unit.Lines.Count > 0 ? unit.Lines[0] : unit.Bounds;
+        int y0 = first.Y - 3, y1 = first.Y + first.Height + 3;
+        var counts = new int[y1 - y0];
+        foreach (var i in core)
+        {
+            int x = i % width, y = i / width;
+            if (y >= y0 && y < y1 && x >= first.X - 3 && x < first.X + first.Width + 3) counts[y - y0]++;
+        }
+        var top = Array.FindIndex(counts, c => c >= 2); var bottom = Array.FindLastIndex(counts, c => c >= 2);
+        if (top < 0 || bottom - top + 1 < 4) return null;
+        return (y0 + bottom + 1, bottom - top + 1);
     }
 
     // Small letters whose bodies stop at the x-height (accents and dots above it are small).
@@ -130,7 +174,36 @@ internal static class Typography
 
     /// <summary>The font and size: the size the font's x-height (or cap height) gives for the old text's, or the size
     /// its width gives (the more exact) when the two are near.</summary>
-    internal static (string Font, double? Size) Font(TextUnit unit, Look look) => (look.Font, Fit(unit, look, look.Font).Size);
+    internal static (string Font, double? Size) Font(TextUnit unit, Look look) => (look.Font, look.Cjk ? CjkSize(unit, look) : Fit(unit, look, look.Font).Size);
+
+    /// <summary>3.6.1 DEF-06: the translation of CJK text is set at the old text's em, never larger: the em its ink fills,
+    /// or the em its characters' spacing gives when that is a little smaller (one ideograph is one em wide).</summary>
+    private static double? CjkSize(TextUnit unit, Look look)
+    {
+        if (look.Plateau is not { } ink) return null;
+        var byHeight = ink / IdeographHeight;
+        return Reconstruction.SizeFromWidth(unit, Face(look.Font, false, false)) is { } w && w < byHeight && w >= 0.8 * byHeight ? w : byHeight;
+    }
+
+    /// <summary>3.6.1 DEF-06: pieces of CJK text side by side on one row (a table's header, a menu) at one size share one
+    /// weight: the weight most of their letters were measured at. Measured one by one, a short heading of dense ideographs
+    /// and one of open ones fall either side of the line between regular and bold.</summary>
+    internal static bool[] OneWeightPerRow(IReadOnlyList<(Look Look, int Letters)> pieces, bool[] bold)
+    {
+        var result = (bool[])bold.Clone(); var done = new bool[pieces.Count];
+        for (var a = 0; a < pieces.Count; a++)
+        {
+            if (done[a] || pieces[a].Look is not { Cjk: true, Baseline: { } line, Plateau: { } height }) continue;
+            var row = Enumerable.Range(a, pieces.Count - a).Where(b => !done[b] && pieces[b].Look is { Cjk: true, Baseline: { } l, Plateau: { } h }
+                && Math.Abs(l - line) <= 0.25 * Math.Max(h, height) && Math.Max(h, height) <= 1.25 * Math.Min(h, height)).ToList();
+            foreach (var b in row) done[b] = true;
+            if (row.Count < 2) continue;
+            var heavy = row.Where(b => bold[b]).Sum(b => Math.Max(1, pieces[b].Letters)); var all = row.Sum(b => Math.Max(1, pieces[b].Letters));
+            if (2 * heavy == all) continue;
+            foreach (var b in row) result[b] = 2 * heavy > all;
+        }
+        return result;
+    }
 
     private static (double Error, double? Size) Fit(TextUnit unit, Look look, string font)
     {

@@ -96,14 +96,15 @@ internal static class TextUnits
             int before = n == 0 ? int.MaxValue : word.Bounds.X - (words[n - 1].Bounds.X + words[n - 1].Bounds.Width);
             int after = n == words.Count - 1 ? int.MaxValue : words[n + 1].Bounds.X - (word.Bounds.X + word.Bounds.Width);
             var spaced = Math.Max(before, after) > 0.5 * height;
-            if (ControlGlyph(word.Text) || dashes && Dash(word.Text) || picture != null && spaced && Icon(picture, word)) { Close(); continue; }
+            var stop = n > 0 && Blocks.CjkPunctuation(word, words[n - 1]);
+            if (!stop && (ControlGlyph(word.Text) || dashes && Dash(word.Text) || picture != null && spaced && Icon(picture, word))) { Close(); continue; }
             // 3.6.1 DEF-02: a solid block (a chart's bar, a colour swatch) read as letters is a graphic: it ends the piece
             // and is never part of one, however sure or unsure the engine was.
             if (picture != null && Blocks.Covers(picture, word.Bounds)) { Close(); continue; }
             // 3.6.1 DEF-01: an icon or a tick box read as one or two letters ("Q,", "L]"), with some space between it and the
             // nearest word (a third of that word's height; letters set closer are one word).
             var near = n > 0 && before <= after ? words[n - 1] : n + 1 < words.Count ? words[n + 1] : null;
-            if (picture != null && (near == null || Math.Min(before, after) >= 0.3 * near.Bounds.Height) && (Blocks.Graphic(picture, word, near) || Blocks.Mark(word, near))) { Close(); continue; }
+            if (!stop && picture != null && (near == null || Math.Min(before, after) >= 0.3 * near.Bounds.Height) && (Blocks.Graphic(picture, word, near) || Blocks.Mark(word, near))) { Close(); continue; }
             if (group.Count > 0 && word.Bounds.X - (group[^1].Bounds.X + group[^1].Bounds.Width) > apart) Close();
             // Candidate 3: the edge of a box between two words (a drop-down beside its label) ends the piece too.
             if (group.Count > 0 && picture != null && Edge(picture, group[^1].Bounds.X + group[^1].Bounds.Width, word.Bounds.X, top, bottom) >= 0) Close();
@@ -335,6 +336,18 @@ internal static class TextUnits
         }
         return text;
     }
+    /// <summary>3.6.1 DEF-06: Chinese, Japanese or Korean text: most of its letters are ideographs, kana or hangul.</summary>
+    internal static bool Cjk(string text)
+    {
+        int cjk = 0, letters = 0;
+        foreach (var c in text)
+        {
+            if (!char.IsLetter(c)) continue;
+            letters++;
+            if (c is >= '\u3040' and <= '\u30FF' or >= '\u3400' and <= '\u9FFF' or >= '\uF900' and <= '\uFAFF' or >= '\uAC00' and <= '\uD7AF' or >= '\u1100' and <= '\u11FF') cjk++;
+        }
+        return letters > 0 && 2 * cjk > letters;
+    }
     private static bool NoSpace(char c) => c is >= '　' and <= 'ヿ' or >= '㐀' and <= '鿿' or >= '豈' and <= '﫿' or >= '＀' and <= '￯';
     internal static int Median(IEnumerable<int> values) { var v = values.OrderBy(x => x).ToArray(); return v.Length == 0 ? 0 : v[v.Length / 2]; }
     internal static Int32Rect Union(IReadOnlyList<Int32Rect> boxes)
@@ -448,6 +461,12 @@ internal static class Blocks
     }
     internal const double SmallMark = 0.4;
 
+    /// <summary>3.6.1 DEF-06: a CJK full stop or comma ("。", "、") straight after CJK text is punctuation, though it is a small
+    /// ring or tick: it is at most half as tall as the characters before it, which an icon or a tick box beside text never is.</summary>
+    internal static bool CjkPunctuation(RecognizedWord word, RecognizedWord? before) =>
+        word.Text.Trim() is "\u3002" or "\u3001" or "\uFF0C" or "\uFF0E" && before != null && TextUnits.Cjk(before.Text)
+        && word.Bounds.Height <= 0.5 * before.Bounds.Height;
+
     internal static bool Graphic(Picture picture, RecognizedWord word, RecognizedWord? beside)
     {
         // Full stops and commas after it are the engine's guess at the icon's edge ("Ql.", "Q,"), not letters.
@@ -556,6 +575,7 @@ internal static class Reconstruction
         }
         // Stage F: bold is decided across the page, against its regular text.
         var bold = Typography.Bold([.. ready.Select(r => (r.Look, r.Unit.Text.Count(char.IsLetter)))]);
+        bold = Typography.OneWeightPerRow([.. ready.Select(r => (r.Look, r.Unit.Text.Count(char.IsLetter)))], bold);
         for (var n = 0; n < ready.Count; n++)
         {
             var (k, unit, translation, background, mask, measured) = ready[n];
@@ -740,6 +760,7 @@ internal static class Reconstruction
             for (var x = zone.X; x < zone.X + zone.Width; x++)
                 if (grown[y * width + x]) pixels.Add(y * width + x);
         pixels.AddRange(Accents(source, width, height, unit, background, allowed, text, protect));
+        if (TextUnits.Cjk(unit.Text)) pixels.AddRange(Strokes(source, width, height, unit, background, allowed, text, protect));
         coreCount = core.Count;
         return new(pixels, core);
     }
@@ -796,6 +817,52 @@ internal static class Reconstruction
         }
         return found;
     }
+    /// <summary>3.6.1 DEF-06: the parts of CJK characters OCR's word boxes leave out (a dot or a short stroke above, beside or
+    /// between the boxes, apart from the rest of its character): small marks within a third of the line's height round a
+    /// line (so the gaps between its word boxes too), standing alone there (not reaching the edge of that space, so not a rule, a border or another row of text),
+    /// clear of every other piece's words and of redaction, with one pixel round them.</summary>
+    private static IEnumerable<int> Strokes(byte[] source, int width, int height, TextUnit unit, BackgroundAt background, bool[] allowed, bool[]? text, bool[]? protect)
+    {
+        var h = Math.Max(1, unit.LineHeight); var reach = (int)Math.Ceiling(h / 3.0);
+        var found = new HashSet<int>();
+        foreach (var w in unit.Lines.Count > 0 ? unit.Lines : unit.Words)
+        {
+            int x0 = Math.Max(0, w.X - Pad - reach), x1 = Math.Min(width, w.X + w.Width + Pad + reach), y0 = Math.Max(0, w.Y - Pad - reach), y1 = Math.Min(height, w.Y + w.Height + Pad + reach);
+            if (y1 - y0 < 2 || x1 - x0 < 2) continue;
+            int sw = x1 - x0;
+            bool Mark(int x, int y) => !allowed[y * width + x] && Distance(source, y * width + x, background, width) > Noise;
+            var seen = new bool[sw * (y1 - y0)];
+            for (var sy = y0; sy < y1; sy++)
+                for (var sx = x0; sx < x1; sx++)
+                {
+                    if (seen[(sy - y0) * sw + sx - x0] || !Mark(sx, sy)) continue;
+                    var part = new List<int>(); var queue = new Queue<(int X, int Y)>(); queue.Enqueue((sx, sy)); seen[(sy - y0) * sw + sx - x0] = true;
+                    var alone = true;
+                    while (queue.Count > 0)
+                    {
+                        var (x, y) = queue.Dequeue(); part.Add(y * width + x);
+                        if (y == y0 && y0 > 0 || y == y1 - 1 && y1 < height || x == x0 && x0 > 0 || x == x1 - 1 && x1 < width
+                            || protect?[y * width + x] == true || text?[y * width + x] == true) alone = false;
+                        for (var dy = -1; dy <= 1; dy++)
+                            for (var dx = -1; dx <= 1; dx++)
+                            {
+                                int nx = x + dx, ny = y + dy;
+                                if (nx < x0 || ny < y0 || nx >= x1 || ny >= y1 || seen[(ny - y0) * sw + nx - x0] || !Mark(nx, ny)) continue;
+                                seen[(ny - y0) * sw + nx - x0] = true; queue.Enqueue((nx, ny));
+                            }
+                    }
+                    if (!alone || part.Count > 0.2 * h * h) continue;
+                    foreach (var i in part)
+                        for (var dy = -1; dy <= 1; dy++)
+                            for (var dx = -1; dx <= 1; dx++)
+                            {
+                                int nx = i % width + dx, ny = i / width + dy;
+                                if (nx >= x0 && ny >= y0 && nx < x1 && ny < y1 && !allowed[ny * width + nx] && protect?[ny * width + nx] != true && text?[ny * width + nx] != true) found.Add(ny * width + nx);
+                            }
+                }
+        }
+        return found;
+    }
     private static bool Near(bool[] set, int width, int height, int x, int y, int reach)
     {
         for (var dy = -reach; dy <= reach; dy++)
@@ -832,10 +899,30 @@ internal static class Reconstruction
                 }
             return claimed == null || !claimed.Any(c => x0 < c.X + c.Width && c.X < x1 && y0 < c.Y + c.Height && c.Y < y1);
         }
+        // 3.6.1 Stage 7 (H02, approved): where the translation runs on past the old text, it keeps a gap from anything
+        // else drawn there (an arrow, a border, another piece's text or translation) of a quarter of the old text's line
+        // height, at least two pixels. The old text's own place is not narrowed: the gap applies only to the space gained
+        // beside or below it. In the gap, what counts is what is drawn (ink, graphics, the other pieces' words as OCR
+        // boxed them), not the margin the text mask adds round every word.
+        var gap = Clearance(h);
+        bool Gap(int x0, int y0, int x1, int y1)
+        {
+            x0 = Math.Max(0, x0); y0 = Math.Max(0, y0); x1 = Math.Min(width, x1); y1 = Math.Min(height, y1);
+            for (var y = y0; y < y1; y++)
+                for (var x = x0; x < x1; x++)
+                {
+                    var i = y * width + x;
+                    if (protect?[i] == true) return false;
+                    if (unit.Words.Any(w => Inside(Inflate(w, Pad), x, y))) continue;
+                    if (Distance(source, i, background, width) > Noise) return false;
+                    if (text[i] && all.Any(o => !ReferenceEquals(o, unit) && o.Words.Any(w => Inside(w, x, y)))) return false;
+                }
+            return claimed == null || !claimed.Any(c => x0 < c.X + c.Width && c.X < x1 && y0 < c.Y + c.Height && c.Y < y1);
+        }
         // Space below: plain rows under the old text, up to half a line more for descenders and wrapping.
         var bottom = b.Y + b.Height;
         var maxBottom = Math.Min(height, bottom + (int)Math.Ceiling(h * (unit.Lines.Count > 1 ? 0.5 : 0.6)));
-        while (bottom < maxBottom && Clear(b.X, bottom, b.X + b.Width, bottom + 1)) bottom++;
+        while (bottom < maxBottom && Clear(b.X, bottom, b.X + b.Width, bottom + 1) && Gap(b.X, bottom + 1, b.X + b.Width, bottom + 1 + gap)) bottom++;
         // Width: the old text's, plus plain columns beside it (to the right, or both sides when centred).
         (int Left, int Right) Grow(int extra, AnnotationAlign align)
         {
@@ -843,8 +930,8 @@ internal static class Reconstruction
             for (var n = 0; n < extra; n++)
             {
                 var grew = false;
-                if (align != AnnotationAlign.Left && left > 0 && Clear(left - 1, b.Y, left, bottom)) { left--; grew = true; n++; }
-                if (align != AnnotationAlign.Right && n < extra && right < width && Clear(right, b.Y, right + 1, bottom)) { right++; grew = true; }
+                if (align != AnnotationAlign.Left && left > 0 && Clear(left - 1, b.Y, left, bottom) && Gap(left - 1 - gap, b.Y, left - 1, bottom)) { left--; grew = true; n++; }
+                if (align != AnnotationAlign.Right && n < extra && right < width && Clear(right, b.Y, right + 1, bottom) && Gap(right + 1, b.Y, right + 1 + gap, bottom)) { right++; grew = true; }
                 if (!grew) break;
             }
             return (left, right);
@@ -880,7 +967,9 @@ internal static class Reconstruction
                 var formatted = Measure(translation, typeface, size, right - left, align);
                 if (oneLine && formatted.Height > Measure(translation, typeface, size, 1e6, align).Height + 0.5) continue;
                 // Baseline to baseline (Stage F); without a measured baseline, the capitals' tops level with the box's top.
-                var top = Math.Max(0, (int)Math.Round(look.Baseline is { } line ? line - formatted.Baseline : b.Y - (formatted.Baseline - typeface.CapsHeight * size)));
+                // 3.6.1 DEF-06: under CJK text the measured line is the bottom of the ideographs' ink, which reaches a little
+                // below the baseline Latin letters stand on.
+                var top = Math.Max(0, (int)Math.Round(look.Baseline is { } line ? line - (look.Cjk ? Typography.IdeographDescent * size : 0) - formatted.Baseline : b.Y - (formatted.Baseline - typeface.CapsHeight * size)));
                 var needed = (int)Math.Ceiling(formatted.Height) + 1;
                 if (formatted.MinWidth <= right - left + 0.01 && top + needed <= Math.Max(bottom, b.Y + b.Height) + (int)Math.Ceiling(h * 0.35) && top + needed <= height)
                 {
@@ -909,6 +998,10 @@ internal static class Reconstruction
         }
         return null;
     }
+    /// <summary>3.6.1 Stage 7: the least gap between a translation that runs past its old text and anything else drawn
+    /// beside it: a quarter of the old text's line height (not the translation's size, which may be smaller), at least 2 px.</summary>
+    internal static int Clearance(int lineHeight) => Math.Max(2, (int)Math.Ceiling(0.25 * Math.Max(1, lineHeight)));
+
     /// <summary>The size at which the old text, set in the font that will draw the translation, is as wide as it was on
     /// screen; null for text too short to tell by (an OCR line height includes accents and tails, so is often too big).</summary>
     internal static double? SizeFromWidth(TextUnit unit, Typeface typeface)
