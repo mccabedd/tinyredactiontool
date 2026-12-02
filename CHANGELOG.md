@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.6.3 (December 2026, not released)
+- Taking screenshots no longer makes TRT use more and more memory. Each screenshot copied to the clipboard used to leave a copy of the picture (and one Windows graphics object) in TRT until it was closed. Pasting into other programs is unchanged. First-start settings are unchanged from 3.6.2.
+
 ## 3.6.2 (December 2026)
 - New first-start settings (the owner's latest "TRT Default Settings.json"): Select has its own toolbar group after Trim and Append, Slideshow and Nav Bar join the zoom and view group, the red capture tab is 30 pixels wide, and OCR starts on Translate Picture. Existing settings are not changed.
 - Closing an unsaved screenshot, recording or edited file asks "Save Changes to "{name}" before closing?", with [Cancel] at the left and [Yes] [No] at the right. Yes (the default) saves first and closes only once it is saved; No closes without saving; Cancel keeps it open. {name} is the file name, or "image" or "video" when there is none yet.

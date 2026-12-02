@@ -177,6 +177,17 @@ internal static class Program
                 V361AppBench.Run(output, args[appBenchAt + 1], Number("--cycles", "30"), Number("--repeats", "3"), Number("--grabs", "10"), Option("--source", "deu"), Option("--offline-models", null));
                 return 0;
             }
+            // 3.6.3 (development only): `--v363-capture-lifetime <mode[,mode]> [--cycles N] [--width W] [--height H]` (DEF-15).
+            var lifetimeAt = Array.IndexOf(args, "--v363-capture-lifetime");
+            if (lifetimeAt >= 0 && lifetimeAt + 1 < args.Length)
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                V363CaptureLifetime.Synthetic = args.Contains("--synthetic");
+                string Option(string name, string fallback) { var at = Array.IndexOf(args, name); return at >= 0 && at + 1 < args.Length ? args[at + 1] : fallback; }
+                int Number(string name, string fallback) => int.Parse(Option(name, fallback), System.Globalization.CultureInfo.InvariantCulture);
+                V363CaptureLifetime.Run(output, args[lifetimeAt + 1].Split(','), Number("--cycles", "40"), Number("--width", "1920"), Number("--height", "1080"));
+                return 0;
+            }
             // 3.6.1 Phase 1 (development only): `--v361-baseline <package-root> [--historical <folder>] [--runs N] [--offline-runs N] [--only id,id] [--build label] [--commit id]`.
             var baselineAt = Array.IndexOf(args, "--v361-baseline");
             if (baselineAt >= 0 && baselineAt + 1 < args.Length)
@@ -228,10 +239,16 @@ internal static class Program
                 foreach (var written in GrabTranslateSynthetic.Write(args[syntheticAt + 1])) Console.WriteLine(written);
                 return 0;
             }
+            if (args.Contains("--release-363-only"))
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                Release363Checks.Run(output, Check);
+                Console.WriteLine($"{passed} checks passed."); return 0;
+            }
             if (args.Contains("--release-361-only"))
             {
                 new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
-                Release361Checks.Run(output, Check);
+                Release361Checks.Run(output, Check); Release363Checks.Run(output, Check);
                 Console.WriteLine($"{passed} checks passed."); return 0;
             }
             if (args.Contains("--release-360-only"))
@@ -374,7 +391,7 @@ internal static class Program
             Release360M5Checks.Run(output, Check);
             Release360Rc2Checks.Run(output, Check);
             Release360Rc3Checks.Run(output, Check); Release360QualityChecks.Run(output, Check);
-            Release361Checks.Run(output, Check);
+            Release361Checks.Run(output, Check); Release363Checks.Run(output, Check);
             if (args.Contains("--still-only"))
             {
                 EyedropperUiChecks.Run(output, Check);

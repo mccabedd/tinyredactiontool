@@ -40,12 +40,32 @@ internal static class Transparency
         using var memory = new MemoryStream(); encoder.Save(memory); return memory.ToArray();
     }
     // What goes on the clipboard: the picture (flattened on white when it has transparency) and, then, a PNG.
+    // 3.6.3 (DEF-15): the picture is offered as a device-independent bitmap only. DataObject.SetImage also offered
+    // the GDI bitmap format, and the bitmap WPF made for it when the clipboard was flushed was never released:
+    // one GDI object and the whole picture's memory stayed in TRT for every copy. Windows still gives programs
+    // that ask for the GDI bitmap one made from this copy, so pasting is unchanged.
     public static DataObject ClipboardData(BitmapSource image)
     {
         var data = new DataObject();
-        if (HasTransparency(image)) { data.SetImage(Flatten(image, Colors.White)); data.SetData("PNG", new MemoryStream(Png(image)), false); }
-        else data.SetImage(image);
+        if (HasTransparency(image)) { data.SetData(DataFormats.Dib, Dib(Flatten(image, Colors.White)), false); data.SetData("PNG", new MemoryStream(Png(image)), false); }
+        else data.SetData(DataFormats.Dib, Dib(image), false);
         return data;
+    }
+    // The picture as a device-independent bitmap: a 40-byte header and 24-bit rows, bottom row first, each padded
+    // to 4 bytes (the form every Windows program reads).
+    public static MemoryStream Dib(BitmapSource image)
+    {
+        int w = image.PixelWidth, h = image.PixelHeight, stride = checked((w * 3 + 3) & ~3);
+        var bgr = image.Format.Equals(PixelFormats.Bgr24) ? image : new FormatConvertedBitmap(image, PixelFormats.Bgr24, null, 0);
+        var pixels = new byte[checked(stride * h)]; bgr.CopyPixels(pixels, stride, 0);
+        var memory = new MemoryStream(40 + pixels.Length);
+        using (var writer = new BinaryWriter(memory, System.Text.Encoding.UTF8, true))
+        {
+            writer.Write(40); writer.Write(w); writer.Write(h); writer.Write((short)1); writer.Write((short)24); writer.Write(0); writer.Write(pixels.Length);
+            writer.Write((int)Math.Round(image.DpiX / 0.0254)); writer.Write((int)Math.Round(image.DpiY / 0.0254)); writer.Write(0); writer.Write(0);
+            for (var y = h - 1; y >= 0; y--) writer.Write(pixels, y * stride, stride);
+        }
+        memory.Position = 0; return memory;
     }
     // A PNG on the clipboard (with its transparency), if there is one.
     public static BitmapSource? ClipboardPng()

@@ -9,10 +9,10 @@ Last updated: 2 December 2026.
 | Item | State |
 |---|---|
 | Latest published release | **3.6.2: new first-start settings, Save Changes question, Redaction Profile, new icons** (tag `v3.6.2`, the release commit, GitHub release "Latest"). Published on 2 December 2026 at the owner's request. 3.6.1 (tag `v3.6.1`; published before the TRTBench app bench, the DEF-15 soak, the disconnected DEF-12 hand check and the independent review, all still NOT RUN) and 3.6.0 before it |
-| Version in development | None. The next version needs the owner's approval to start |
-| Release candidate | None open |
-| Waiting on | Owner: TRTBench app bench and DEF-15 soak of 3.6.0, 3.6.1 and 3.6.2, DEF-12 hand check, independent review |
-| Next | The owner's choice of the next version |
+| Version in development | **3.6.3: capture resource-lifetime correction (DEF-15)**, branch `v3.6.3-dev`, not pushed |
+| Release candidate | 3.6.3 candidate 1 (local only, `artifacts/release-3.6.3-candidate-1`, SHA-256 DEE8A5AF…F63F193, OCR self-test PASS, full suite 2564 passed) |
+| Waiting on | Owner (as TRTBench, one at a time): 3.6.0 soak, 3.6.3 soak (100 captures, 100 translations), startup bench (20 cold + 20 warm) of 3.6.0, 3.6.2 and 3.6.3; DEF-12 hand check, independent review |
+| Next | Comparative benchmarks, then the 3.6.3 resource-lifetime report. No push or release without the owner's authorization |
 
 ## Roadmap (spec package `Instructions/package`, not committed)
 
@@ -23,6 +23,7 @@ Last updated: 2 December 2026.
 | 3.6.0 | OCR and Grab & Translate, five internal milestones M1–M5 | specs/03-v3.6.0.md | Released 30 Nov 2026 |
 | 3.6.1 | Corrective release DEF-01 to DEF-15 (Phase 2 stages 1–12) | v3.6.1 brief (not committed) | Released 2 Dec 2026 |
 | 3.6.2 | Owner's UI updates (Save Changes question, Redaction Profile, icons) and new first-start settings (D12) | Owner's requests, 2 Dec 2026 | Released 2 Dec 2026 |
+| 3.6.3 | Capture resource-lifetime correction (DEF-15: clipboard copy kept a GDI bitmap per screenshot) | v3.6.3 brief (not committed) | Candidate 1, local |
 
 Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every version.
 
@@ -73,6 +74,7 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 
 ## Log
 
+- **2 Dec 2026**: 3.6.3 candidate 1 (local, not pushed). DEF-15 root cause: every screenshot is copied to the clipboard, and DataObject.SetImage's GDI bitmap format left one HBITMAP and the whole picture's memory in TRT per copy (since at least 3.6.0). The clipboard now gets a device-independent bitmap only (Windows still makes the GDI bitmap for programs that ask). Real-grab probe at 1080p, 40 cycles: copy 0 GDI/0 MB growth per screenshot (was +1 GDI, +5.9 MB), copy+editor+close GDI flat (was +1, +8.1 MB). Five new checks; full suite 2564 passed; exe SHA-256 DEE8A5AF…F63F193, OCR self-test PASS.
 - **2 Dec 2026**: 3.6.2 released at the owner's request ("please build, push and release to GitHub as v3.6.2"). Save Changes question ([Cancel] … [Yes] [No], Yes saves first), Redaction Profile name, Line and eyedropper icons (C/C), and new first-start settings (D12). Full suite before release: 2559 passed, 0 failed. Tag `v3.6.2` on the release commit; GitHub release "Latest" with the .exe, `SHA256SUMS-v3.6.2.txt` and the source zip.
 - **2 Dec 2026**: 3.6.1 released at the owner's request ("Push and release this to GitHub as v3.6.1 for now"). Code as candidate 1 (abb0f2c); the exe is repackaged from the release commit. Full suite at abb0f2c: 2553 passed, 0 failed; mandatory gates PASS (05/06/07 0 protected px, 06 G&T recall 100%); both performance trade-offs accepted by the owner. NOT RUN before release: TRTBench app bench, DEF-15 soak, DEF-12 disconnected hand check, independent review. Tag `v3.6.1` on the release commit; GitHub release "Latest" with the .exe, `SHA256SUMS-v3.6.1.txt` and the source zip.
 - **30 Nov 2026**: 3.6.0 released at the owner's request ("make these the default settings for a new user ... When they all pass, you can package and push to GitHub"). Defaults from his exported settings in 8a958f9 (D11). Full suite before release: 2418 passed, none failed; focused 3.6.0: 354 passed. Tag `v3.6.0` on the release commit; GitHub release "Latest" with the .exe, `SHA256SUMS-v3.6.0.txt` and the source zip.
