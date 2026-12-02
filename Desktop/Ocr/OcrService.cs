@@ -86,6 +86,10 @@ internal static class OcrAuthorization
 internal sealed record OcrRefinement(OcrPrepare Prepare, bool Rescue)
 {
     internal static readonly OcrRefinement GrabTranslate = new(OcrPrepare.Luminance, true);
+    /// <summary>3.6.1 Stage 9: plain OCR of a mostly dark picture (a dark interface) is given the picture as Grab &amp;
+    /// Translate gives it, grey, as dark text on light paper and enlarged, but with no second look. Measured on the dark
+    /// fixtures (05, 07 and H01) it reads far better; a light picture is read exactly as before.</summary>
+    internal static readonly OcrRefinement PlainDark = new(OcrPrepare.Luminance, false);
 }
 
 /// <summary>What one OCR request produced. <see cref="Note"/> explains Automatic's choice; <see cref="Uncertain"/> is true
@@ -132,10 +136,16 @@ internal sealed class OcrService : IDisposable
         // Transparent parts (a freehand capture, a PNG) read as white paper, not black.
         if (Transparency.HasTransparency(snapshot)) snapshot = Transparency.Flatten(snapshot, Colors.White);
         var area = (long)snapshot.PixelWidth * snapshot.PixelHeight;
+        byte[]? original = null;
+        if (refinement is null)
+        {
+            var bgra = OcrPreprocess.Bgra(snapshot);
+            if (OcrPreprocess.MostlyDark(bgra)) { refinement = OcrRefinement.PlainDark; original = bgra; }
+        }
+        else original = OcrPreprocess.Bgra(snapshot);
         var prepare = refinement?.Prepare ?? OcrPrepare.None;
         double factor;
         BitmapSource input = snapshot;
-        byte[]? original = refinement is null ? null : OcrPreprocess.Bgra(snapshot);
         if (prepare == OcrPrepare.None)
         {
             factor = enlarge && area <= EnlargeMaxPixels ? 2 : 1;

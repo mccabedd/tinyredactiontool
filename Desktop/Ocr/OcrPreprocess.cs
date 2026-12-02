@@ -130,6 +130,14 @@ internal static class OcrPreprocess
         return new(grey, width, height);
     }
 
+    /// <summary>3.6.1 Stage 9: true when the picture is mostly dark, by the same rule <see cref="Luminance"/> inverts by.</summary>
+    internal static bool MostlyDark(byte[] bgra)
+    {
+        long sum = 0; var n = bgra.Length / 4;
+        for (var i = 0; i < n; i++) sum += (bgra[i * 4] * 29 + bgra[i * 4 + 1] * 150 + bgra[i * 4 + 2] * 77) >> 8;
+        return n > 0 && sum < 128L * n;
+    }
+
     /// <summary>The picture as grey (luminance), dark text on light paper area by area: where the colour round a pixel
     /// (the middle brightness of the cells within <see cref="Reach"/>) is dark, the pixel is inverted, so light text on
     /// a dark page and on dark buttons reads as dark text, while dark text on light areas is left as it is.</summary>

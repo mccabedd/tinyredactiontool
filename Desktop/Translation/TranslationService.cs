@@ -36,8 +36,14 @@ internal static class TranslationService
         TranslationResult result;
         try { result = await provider.TranslateAsync(request, token); }
         catch (TranslationException ex) { return TranslationResult.AllFailed(request, provider.Id, ex.Message); }
+        // 3.6.1 DEF-13: any other failure inside a provider (a reply it couldn't take apart, a damaged model file) is
+        // reported the same controlled way, nothing translated and no tab opened. Its own message is not shown: it may
+        // quote the reply, the text sent or a key.
+        catch (Exception ex) when (ex is not OperationCanceledException and not UnauthorizedAccessException and not OutOfMemoryException)
+        { return TranslationResult.AllFailed(request, provider.Id, Unexpected(provider.Name)); }
         return TranslationRules.Check(request, result);
     }
+    internal static string Unexpected(string provider) => $"{provider} failed in a way TRT doesn't recognise, so nothing was translated. The details aren't shown, as they could include the reply or the text sent.";
 
     /// <summary>Settings › Translation › Test Connection: one fixed English phrase, no user text.</summary>
     public static async Task<string> TestAsync(ManagedPolicy policy, AppSettings settings, CancellationToken token)

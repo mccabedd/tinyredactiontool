@@ -84,6 +84,11 @@ internal static class Release360QualityChecks
         OcrService.RescueTried = 0;
         var plain = service.ReadAsync(bitmap, "eng", true, null, CancellationToken.None).GetAwaiter().GetResult();
         check(OcrService.RescueTried == 0, "3.6.0 quality B: plain OCR reads as before, with no second look for missed text");
+        // 3.6.1 Stage 9: plain OCR of a dark interface is given dark text on light paper, so it reads the dark page's text;
+        // a light page is not (it is read exactly as before).
+        var light = new Canvas(520, 60, Colors.White); light.Text("Welcome back to the forum", 20, new Point(12, 14), Colors.Black);
+        check(OcrPreprocess.MostlyDark(bgra) && !OcrPreprocess.MostlyDark(OcrPreprocess.Bgra(light.Bitmap())) && OcrDocument.TextOf(plain.Result).Contains("Welcome back to the forum"),
+            $"3.6.1 Stage 9: plain OCR reads a dark interface's text (read “{OcrDocument.TextOf(plain.Result).ReplaceLineEndings(" / ")}”); a light page is read as before");
         var refined = service.ReadAsync(bitmap, "eng", true, null, CancellationToken.None, OcrRefinement.GrabTranslate).GetAwaiter().GetResult();
         var text = OcrDocument.TextOf(refined.Result);
         check(text.Contains("Welcome back to the forum") && text.Contains("Search"),

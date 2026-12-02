@@ -199,7 +199,8 @@ internal static class Proto
     }
 }
 
-/// <summary>A loaded OPUS-MT model: tokenizers, vocabulary and weights, translating one sentence at a time (greedy).</summary>
+/// <summary>A loaded OPUS-MT model: tokenizers, vocabulary and weights, translating sentences (greedy), one or several
+/// side by side.</summary>
 internal sealed class MarianTranslator
 {
     private readonly MarianConfig c;
@@ -294,59 +295,111 @@ internal sealed class MarianTranslator
     {
         var ids = Tokenize(sentence);
         if (ids.Length > MaxSourceTokens) throw new TranslationException("A sentence is too long for offline translation.");
-        return Detokenize(Generate(ids, Math.Min(c.MaxPositions - 1, ids.Length * 3 + 16), token));
+        return Detokenize(Generate(ids, MaxLength(ids), token));
+    }
+    private int MaxLength(int[] ids) => Math.Min(c.MaxPositions - 1, ids.Length * 3 + 16);
+
+    /// <summary>3.6.1 DEF-09: how many sentences the decoder runs side by side.</summary>
+    internal const int Batch = 16;
+
+    /// <summary>3.6.1 DEF-09: translates several sentences together. Each comes out exactly as <see cref="Translate"/>
+    /// gives it (the same sums in the same order, row by row); the decoder runs them side by side, so each step reads the
+    /// weights, above all the output matrix (vocabulary × width), once for all of them rather than once per sentence. A
+    /// sentence too long for the model gives null.</summary>
+    public string?[] TranslateMany(IReadOnlyList<string> sentences, CancellationToken token)
+    {
+        var results = new string?[sentences.Count];
+        var ids = sentences.Select(Tokenize).ToArray();
+        // Similar lengths together, so that few rows sit idle while the longest finishes.
+        var order = Enumerable.Range(0, ids.Length).Where(i => ids[i].Length <= MaxSourceTokens).OrderBy(i => ids[i].Length).ToArray();
+        for (var start = 0; start < order.Length; start += Batch)
+        {
+            var take = order[start..Math.Min(order.Length, start + Batch)];
+            var outputs = Generate([.. take.Select(i => ids[i])], [.. take.Select(i => MaxLength(ids[i]))], token);
+            for (var k = 0; k < take.Length; k++) results[take[k]] = Detokenize(outputs[k]);
+        }
+        return results;
     }
 
-    internal List<int> Generate(int[] ids, int maxLength, CancellationToken token)
+    internal List<int> Generate(int[] ids, int maxLength, CancellationToken token) => Generate([ids], [maxLength], token)[0];
+
+    internal List<int>[] Generate(int[][] batch, int[] maxLengths, CancellationToken token)
     {
-        var n = ids.Length; var d = c.D; var scale = MathF.Sqrt(d);
-        // Encoder.
-        var x = new float[n * d];
-        for (var i = 0; i < n; i++) for (var j = 0; j < d; j++) x[i * d + j] = shared[ids[i] * d + j] * scale + encoderPositions[i * d + j];
-        foreach (var layer in encoder)
+        var d = c.D; var scale = MathF.Sqrt(d); var count = batch.Length;
+        var lengths = new int[count];
+        var crossK = new float[count][][]; var crossV = new float[count][][];
+        for (var s = 0; s < count; s++)
         {
-            token.ThrowIfCancellationRequested();
-            var q = layer.Self.Q.ApplyRows(x, n); var k = layer.Self.K.ApplyRows(x, n); var v = layer.Self.V.ApplyRows(x, n);
-            var attended = Attend(q, n, k, v, n, causal: false);
-            AddInPlace(x, layer.Self.O.ApplyRows(attended, n)); layer.SelfNorm.Apply(x, n);
-            AddInPlace(x, FeedForward(layer, x, n)); layer.FinalNorm.Apply(x, n);
+            // Encoder, one sentence at a time.
+            var ids = batch[s]; var n = ids.Length; lengths[s] = n;
+            var x = new float[n * d];
+            for (var i = 0; i < n; i++) for (var j = 0; j < d; j++) x[i * d + j] = shared[ids[i] * d + j] * scale + encoderPositions[i * d + j];
+            foreach (var layer in encoder)
+            {
+                token.ThrowIfCancellationRequested();
+                var q = layer.Self.Q.ApplyRows(x, n); var k = layer.Self.K.ApplyRows(x, n); var v = layer.Self.V.ApplyRows(x, n);
+                var attended = Attend(q, n, _ => k, _ => v, _ => n);
+                AddInPlace(x, layer.Self.O.ApplyRows(attended, n)); layer.SelfNorm.Apply(x, n);
+                AddInPlace(x, FeedForward(layer, x, n)); layer.FinalNorm.Apply(x, n);
+            }
+            // Cross-attention keys and values, once per sentence.
+            crossK[s] = [.. decoder.Select(l => l.Cross!.K.ApplyRows(x, n))];
+            crossV[s] = [.. decoder.Select(l => l.Cross!.V.ApplyRows(x, n))];
         }
-        // Cross-attention keys and values, once per sentence.
-        var crossK = decoder.Select(l => l.Cross!.K.ApplyRows(x, n)).ToArray();
-        var crossV = decoder.Select(l => l.Cross!.V.ApplyRows(x, n)).ToArray();
-        // Decoder, one token at a time, keeping each layer's self-attention keys and values.
-        var selfK = decoder.Select(_ => new float[(maxLength + 1) * d]).ToArray();
-        var selfV = decoder.Select(_ => new float[(maxLength + 1) * d]).ToArray();
-        var output = new List<int>();
-        var previous = c.DecoderStart;
-        var logits = new float[c.Vocab];
-        for (var step = 0; step < maxLength; step++)
+        // Decoder, one token at a time for every sentence still going, keeping each layer's self-attention keys and values.
+        var selfK = new float[count][][]; var selfV = new float[count][][];
+        for (var s = 0; s < count; s++)
         {
+            selfK[s] = [.. decoder.Select(_ => new float[(maxLengths[s] + 1) * d])];
+            selfV[s] = [.. decoder.Select(_ => new float[(maxLengths[s] + 1) * d])];
+        }
+        var outputs = new List<int>[count];
+        for (var s = 0; s < count; s++) outputs[s] = [];
+        var previous = new int[count]; Array.Fill(previous, c.DecoderStart);
+        var active = Enumerable.Range(0, count).ToList();
+        var logits = new float[count * c.Vocab];
+        for (var step = 0; ; step++)
+        {
+            active.RemoveAll(s => step >= maxLengths[s]);
+            if (active.Count == 0) break;
             token.ThrowIfCancellationRequested();
-            var y = new float[d];
-            for (var j = 0; j < d; j++) y[j] = shared[previous * d + j] * scale + decoderPositions[step * d + j];
+            var rows = active.ToArray(); var m = rows.Length;
+            var y = new float[m * d];
+            for (var r = 0; r < m; r++) for (var j = 0; j < d; j++) y[r * d + j] = shared[previous[rows[r]] * d + j] * scale + decoderPositions[step * d + j];
             for (var l = 0; l < decoder.Length; l++)
             {
                 var layer = decoder[l];
-                var q = layer.Self.Q.ApplyRows(y, 1);
-                layer.Self.K.Apply(y, selfK[l].AsSpan(step * d, d)); layer.Self.V.Apply(y, selfV[l].AsSpan(step * d, d));
-                AddInPlace(y, layer.Self.O.ApplyRows(Attend(q, 1, selfK[l], selfV[l], step + 1, causal: false), 1)); layer.SelfNorm.Apply(y, 1);
-                var cq = layer.Cross!.Q.ApplyRows(y, 1);
-                AddInPlace(y, layer.Cross.O.ApplyRows(Attend(cq, 1, crossK[l], crossV[l], n, causal: false), 1)); layer.CrossNorm!.Apply(y, 1);
-                AddInPlace(y, FeedForward(layer, y, 1)); layer.FinalNorm.Apply(y, 1);
+                var q = layer.Self.Q.ApplyRows(y, m);
+                Parallel.For(0, m, r =>
+                {
+                    layer.Self.K.Apply(y.AsSpan(r * d, d), selfK[rows[r]][l].AsSpan(step * d, d));
+                    layer.Self.V.Apply(y.AsSpan(r * d, d), selfV[rows[r]][l].AsSpan(step * d, d));
+                });
+                AddInPlace(y, layer.Self.O.ApplyRows(Attend(q, m, r => selfK[rows[r]][l], r => selfV[rows[r]][l], _ => step + 1), m)); layer.SelfNorm.Apply(y, m);
+                var cq = layer.Cross!.Q.ApplyRows(y, m);
+                AddInPlace(y, layer.Cross.O.ApplyRows(Attend(cq, m, r => crossK[rows[r]][l], r => crossV[rows[r]][l], r => lengths[rows[r]]), m)); layer.CrossNorm!.Apply(y, m);
+                AddInPlace(y, FeedForward(layer, y, m)); layer.FinalNorm.Apply(y, m);
             }
             Parallel.For(0, (c.Vocab + 1023) / 1024, chunk =>
             {
                 var end = Math.Min(c.Vocab, (chunk + 1) * 1024);
-                for (var w = chunk * 1024; w < end; w++) logits[w] = Dot(y, shared.AsSpan(w * d, d)) + logitsBias[w];
+                for (var w = chunk * 1024; w < end; w++)
+                {
+                    var row = shared.AsSpan(w * d, d);
+                    for (var r = 0; r < m; r++) logits[r * c.Vocab + w] = Dot(y.AsSpan(r * d, d), row) + logitsBias[w];
+                }
             });
-            logits[c.Pad] = float.NegativeInfinity;
-            var next = 0; var top = float.NegativeInfinity;
-            for (var w = 0; w < c.Vocab; w++) if (logits[w] > top) { top = logits[w]; next = w; }
-            if (next == c.Eos) break;
-            output.Add(next); previous = next;
+            for (var r = 0; r < m; r++)
+            {
+                var scores = logits.AsSpan(r * c.Vocab, c.Vocab);
+                scores[c.Pad] = float.NegativeInfinity;
+                var next = 0; var top = float.NegativeInfinity;
+                for (var w = 0; w < c.Vocab; w++) if (scores[w] > top) { top = scores[w]; next = w; }
+                if (next == c.Eos) { active.Remove(rows[r]); continue; }
+                outputs[rows[r]].Add(next); previous[rows[r]] = next;
+            }
         }
-        return output;
+        return outputs;
     }
     private float[] FeedForward(Layer layer, float[] x, int rows)
     {
@@ -354,13 +407,14 @@ internal sealed class MarianTranslator
         for (var i = 0; i < h.Length; i++) h[i] = h[i] / (1f + MathF.Exp(-h[i])); // swish (SiLU)
         return layer.Fc2.ApplyRows(h, rows);
     }
-    // Multi-head scaled dot-product attention of rows queries over count keys/values.
-    private float[] Attend(float[] q, int rows, float[] k, float[] v, int count, bool causal)
+    // Multi-head scaled dot-product attention: query row r over the first counts(r) rows of keys(r) and values(r).
+    private float[] Attend(float[] q, int rows, Func<int, float[]> keys, Func<int, float[]> values, Func<int, int> counts)
     {
         var d = c.D; var output = new float[rows * d]; var scaling = 1f / MathF.Sqrt(headSize);
         Parallel.For(0, rows * c.Heads, item =>
         {
             var r = item / c.Heads; var h = item % c.Heads; var offset = h * headSize;
+            var k = keys(r); var v = values(r); var count = counts(r);
             var weights = new float[count]; var max = float.NegativeInfinity;
             var query = q.AsSpan(r * d + offset, headSize);
             for (var j = 0; j < count; j++) { weights[j] = Dot(query, k.AsSpan(j * d + offset, headSize)) * scaling; max = Math.Max(max, weights[j]); }

@@ -17,14 +17,25 @@ namespace TinyRedaction.Desktop.Translation;
 // graphics, and the translation fits. Then only the glyph pixels (and their anti-aliased edge) inside the word boxes are
 // painted with the background, and the translation becomes an editable text item. Anything else keeps its original
 // pixels and text, with a status saying why. Nothing outside the glyph mask changes in the returned pixels.
-internal sealed record TextUnit(string Id, string Text, Int32Rect Bounds, IReadOnlyList<Int32Rect> Lines, IReadOnlyList<Int32Rect> Words, int LineHeight, AnnotationAlign Align);
+internal sealed record TextUnit(string Id, string Text, Int32Rect Bounds, IReadOnlyList<Int32Rect> Lines, IReadOnlyList<Int32Rect> Words, int LineHeight, AnnotationAlign Align)
+{
+    /// <summary>3.6.1 DEF-07: a word with a digit in it that OCR was not sure of (<see cref="TextUnits.NumberSure"/>). The
+    /// piece is left as it was: what OCR read would be drawn over the number in the picture, which may be right.</summary>
+    public bool UnsureNumber { get; init; }
+}
 
 /// <summary>The picture OCR read (Bgra32), so pieces can be split where the pixels show a control's edge.</summary>
 internal sealed record Picture(byte[] Pixels, int Width, int Height);
 
 internal static class TextUnits
 {
-    private sealed record Segment(string Text, Int32Rect Box, IReadOnlyList<Int32Rect> Words);
+    private sealed record Segment(string Text, Int32Rect Box, IReadOnlyList<Int32Rect> Words, bool UnsureNumber = false);
+
+    /// <summary>3.6.1 DEF-07: the engine's confidence a word with a digit in it must have for its piece to be repainted
+    /// (OcrService.Weak). Measured on the fixtures: the misread numbers scored 2 to 34; numbers read right in translated
+    /// pieces 90 or more.</summary>
+    internal const float NumberSure = 60;
+    internal static bool Unsure(RecognizedWord w) => w.Text.Any(char.IsDigit) && (w.Confidence ?? 0) < NumberSure;
 
     /// <param name="picture">The pixels the words were read from, or null. With them, a piece also ends at a box's edge
     /// (a drop-down, a field, a button), and icons and drop-down arrows that OCR read as letters are left out.</param>
@@ -84,7 +95,7 @@ internal static class TextUnits
             }
             if (group.Count == 0) return;
             var boxes = group.Select(w => w.Bounds).ToList();
-            result.Add(new(JoinWords(group.Select(w => w.Text.Trim())), Union(boxes), boxes));
+            result.Add(new(JoinWords(group.Select(w => w.Text.Trim())), Union(boxes), boxes, group.Any(Unsure)));
             group = [];
         }
         for (var n = 0; n < words.Count; n++)
@@ -323,7 +334,8 @@ internal static class TextUnits
             bool Same(Func<Int32Rect, double> at) => lines.Max(at) - lines.Min(at) <= 0.3 * h;
             align = Same(l => l.X) ? AnnotationAlign.Left : Same(l => l.X + l.Width / 2.0) ? AnnotationAlign.Centre : Same(l => l.X + l.Width) ? AnnotationAlign.Right : AnnotationAlign.Left;
         }
-        units.Add(new("u" + (units.Count + 1).ToString(CultureInfo.InvariantCulture), text, Union(lines), lines, [.. segments.SelectMany(s => s.Words)], Median(lines.Select(l => l.Height)), align));
+        units.Add(new("u" + (units.Count + 1).ToString(CultureInfo.InvariantCulture), text, Union(lines), lines, [.. segments.SelectMany(s => s.Words)], Median(lines.Select(l => l.Height)), align)
+            { UnsureNumber = segments.Any(s => s.UnsureNumber) });
     }
     // Words are joined with a space, except between two characters of a script written without spaces (Chinese, Japanese).
     internal static string JoinWords(IEnumerable<string> words)
@@ -509,7 +521,7 @@ internal static class Blocks
 }
 
 /// <summary>Why a piece of text was or wasn't replaced.</summary>
-internal enum UnitStatus { Replaced, NotTranslated, Excluded, Protected, ComplexBackground, DoesNotFit, Kept, ValuesChanged }
+internal enum UnitStatus { Replaced, NotTranslated, Excluded, Protected, ComplexBackground, DoesNotFit, Kept, ValuesChanged, UnsureNumber }
 
 internal sealed record UnitResult(TextUnit Unit, UnitStatus Status, string? Translation, Annotation? Text)
 {
@@ -524,6 +536,7 @@ internal sealed record UnitResult(TextUnit Unit, UnitStatus Status, string? Tran
         UnitStatus.ComplexBackground => "on a background TRT can't safely repaint",
         UnitStatus.Kept => "kept as it was",
         UnitStatus.ValuesChanged => "with a number, date, code or address the translation would have changed",
+        UnitStatus.UnsureNumber => "with a number OCR could not read for certain, so left as it was",
         _ => "the translation doesn't fit",
     };
 }
@@ -566,6 +579,8 @@ internal static class Reconstruction
             if (excluded.Contains(unit.Id)) { results[k] = new(unit, UnitStatus.Excluded, null, null); continue; }
             if (kept != null && kept.Contains(unit.Id)) { results[k] = new(unit, UnitStatus.Kept, null, null); continue; }
             if (valuesChanged != null && valuesChanged.Contains(unit.Id)) { results[k] = new(unit, UnitStatus.ValuesChanged, null, null); continue; }
+            // 3.6.1 DEF-07: an OCR error must never replace a correct number.
+            if (unit.UnsureNumber) { results[k] = new(unit, UnitStatus.UnsureNumber, null, null); continue; }
             if (!translations.TryGetValue(unit.Id, out var translation) || string.IsNullOrWhiteSpace(translation)) { results[k] = new(unit, UnitStatus.NotTranslated, null, null); continue; }
             if (protect != null && Any(protect, width, height, Inflate(unit.Bounds, Pad + 3))) { results[k] = new(unit, UnitStatus.Protected, translation, null); continue; }
             var background = Background(source, width, height, unit, text, protect);

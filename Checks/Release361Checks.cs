@@ -27,10 +27,13 @@ internal static class Release361Checks
             Rules(check);
             RunAsync(() => Providers(check));
             RunAsync(() => Identifiers(check));
+            RunAsync(() => Unexpected(check));
             Rebuild(check);
             Graphics(check);
             Cjk(check);
             Clearance(check);
+            OfflineBatch(check);
+            Numbers(check);
             Detection(check);
             Source(check);
         }
@@ -152,6 +155,39 @@ internal static class Release361Checks
         public string Id => ProviderIds.Offline; public string Name => "Mock"; public bool UsesNetwork => false; public Uri? Endpoint => null;
         public Task<TranslationResult> TranslateAsync(TranslationRequest request, CancellationToken token) => Task.FromResult(answer(request));
         public void Dispose() { }
+    }
+
+    // 3.6.1 DEF-13: a provider that fails with something other than a TranslationException (here a reply it couldn't
+    // read, its message quoting the reply, the text sent and a key) gives the controlled "nothing was translated" result,
+    // with none of that in it; cancelling still cancels.
+    private sealed class Throws(Exception thrown) : ITranslationProvider
+    {
+        public string Id => ProviderIds.Offline; public string Name => "Mock"; public bool UsesNetwork => false; public Uri? Endpoint => null;
+        public Task<TranslationResult> TranslateAsync(TranslationRequest request, CancellationToken token) => Task.FromException<TranslationResult>(thrown);
+        public void Dispose() { }
+    }
+    private static async Task Unexpected(Action<bool, string> check)
+    {
+        var request = Request("Geheimer Vertrag 4711", "Summe 98,00 €");
+        foreach (var thrown in new Exception[]
+        {
+            new InvalidDataException("Bad reply {\"error\":\"quota\",\"echo\":\"Geheimer Vertrag 4711\"} key sk-live-ABC123"),
+            new FormatException("Geheimer Vertrag 4711 sk-live-ABC123"),
+            new NullReferenceException(),
+        })
+        {
+            using var provider = new Throws(thrown);
+            var r = await TranslationService.TranslateAsync(new ManagedPolicy(), new AppSettings(), provider, request, default);
+            var errors = string.Join(" ", r.Blocks.Select(b => b.Error));
+            check(r.TranslatedCount == 0 && r.Blocks.All(b => b.Status == BlockStatus.Failed && b.Text == null && b.Error == TranslationService.Unexpected("Mock"))
+                && !errors.Contains("Geheimer") && !errors.Contains("sk-live") && !errors.Contains("quota") && !errors.Contains(thrown.GetType().Name),
+                $"3.6.1 DEF-13: a provider's {thrown.GetType().Name} gives the controlled nothing-translated result, with no reply, text or key in it");
+        }
+        var cancelled = false;
+        using (var provider = new Throws(new OperationCanceledException()))
+            try { await TranslationService.TranslateAsync(new ManagedPolicy(), new AppSettings(), provider, request, default); }
+            catch (OperationCanceledException) { cancelled = true; }
+        check(cancelled, "3.6.1 DEF-13: cancelling a translation still cancels it (not reported as a failure)");
     }
 
     private static async Task Providers(Action<bool, string> check)
@@ -384,6 +420,68 @@ internal static class Release361Checks
     // 3.6.1 Stage 7 (H02, approved geometry): a translation running on past its old text keeps max(2 px, a quarter of the
     // old line height) from a graphic beside it (a drop-down's arrow), translates when that room exists, and otherwise
     // fits smaller, wraps, or leaves the piece as it was; it never ends up nearer the arrow.
+    // 3.6.1 DEF-07: an OCR error must never replace a correct number. A piece with a number OCR was not sure of is left as
+    // it was (its pixels untouched, outlined with the reason); numbers read with confidence, and unsure words without a
+    // digit, are translated as before.
+    private static void Numbers(Action<bool, string> check)
+    {
+        static RecognizedWord W(string text, int x, float confidence = 92) => new(text, new Int32Rect(x, 12, 8 * text.Length, 16), confidence);
+        static RecognitionResult Line(params RecognizedWord[] words) => new(400, 40, default, "swe", "", 90,
+            [new RecognizedBlock(0, 0, default, [new RecognizedLine(0, string.Join(" ", words.Select(w => w.Text)),
+                new Int32Rect(words.Min(w => w.Bounds.X), 12, words.Max(w => w.Bounds.X + w.Bounds.Width) - words.Min(w => w.Bounds.X), 16), words, true)])], [], default, default);
+        var unsure = TextUnits.From(Line(W("Tid", 10), W("52", 46, 29), W("min", 72)));
+        var sure = TextUnits.From(Line(W("Tid", 10), W("82", 46, 91), W("min", 72)));
+        var letters = TextUnits.From(Line(W("Tid", 10, 31), W("min", 46, 40)));
+        check(unsure.Count == 1 && unsure[0].UnsureNumber && sure.Count == 1 && !sure[0].UnsureNumber && letters.Count == 1 && !letters[0].UnsureNumber,
+            "3.6.1 DEF-07: a piece is marked when a word with a digit was read with confidence under " + TextUnits.NumberSure + " (not for a sure number, nor for unsure letters)");
+
+        var ink = Color.FromRgb(40, 40, 40); var white = Colors.White;
+        const int width = 300, height = 44; var c = new Paint(width, height, white);
+        var label = Words("Tid 82 min", 16, new(10, 12), ink); c.Add(label);
+        var l = c.Ink(label); var pixels = c.Pixels();
+        TextUnit Unit(bool flag) => new("u1", "Tid 52 min", l, [l], [l], l.Height, AnnotationAlign.Left) { UnsureNumber = flag };
+        var left = Reconstruction.Run(pixels, width, height, [Unit(true)], new Dictionary<string, string> { ["u1"] = "Time 52 min" }, new HashSet<string>(), null);
+        check(left.Units[0] is { Status: UnitStatus.UnsureNumber, Text: null } && left.Pixels.SequenceEqual(pixels) && left.Units[0].Reason.Contains("number OCR could not read"),
+            $"3.6.1 DEF-07: a piece with an unsure number keeps its pixels and says why ({left.Units[0].Status})");
+        var done = Reconstruction.Run(pixels, width, height, [Unit(false)], new Dictionary<string, string> { ["u1"] = "Time 82 min" }, new HashSet<string>(), null);
+        check(done.Units[0].Status == UnitStatus.Replaced, $"3.6.1 DEF-07: the same piece read with a sure number is translated ({done.Units[0].Status})");
+    }
+
+    // 3.6.1 DEF-09: the offline model translates all the blocks' sentences side by side; each block comes out exactly as
+    // it did block by block, sentence by sentence (a block with a sentence too long for the model fails alone).
+    private static void OfflineBatch(Action<bool, string> check)
+    {
+        var root = Release360M3Checks.DevModels();
+        var model = TranslationCatalog.Find("is", "en")!;
+        if (root == null || !ComponentStore.IsInstalled(root, model)) { Console.WriteLine("NOT RUN (3.6.1 DEF-09): the Icelandic to English model isn't in .models-dev, so batched offline translation wasn't compared on a real model."); return; }
+        var translator = OfflineEngine.Get(root, model);
+        string?[] texts =
+        [
+            "Góðan daginn.", "Ég bý í Reykjavík og vinn á sjúkrahúsi.", "Halló heimur.\nÞetta er próf. Takk fyrir.", "Allar auglýsingar",
+            "Selja á Bland", "Íbúð til leigu með", "Góðan daginn.", null, "Mikilvæg tilkynning\n\nLokað verður á morgun vegna viðhalds.",
+            "Hafðu samband við þjónustuver ef þú hefur spurningar.", "Verð", "Nýjustu fréttir", string.Join(" ", Enumerable.Repeat("orð", 450)),
+            "Skilmálar og persónuvernd", "Leita", "Innskráning",
+        ];
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var single = texts.Select(t =>
+        {
+            if (t == null) return null;
+            try { return OfflineProvider.TranslateBlock(translator, t, default); } catch (TranslationException) { return null; }
+        }).ToArray();
+        var one = watch.ElapsedMilliseconds; watch.Restart();
+        var batched = OfflineProvider.TranslateBlocks(translator, texts, default);
+        var together = watch.ElapsedMilliseconds;
+        Console.WriteLine($"3.6.1 DEF-09: {texts.Length} blocks block by block {one} ms, side by side {together} ms");
+        var same = single.Zip(batched).All(p => p.First == p.Second);
+        check(same && batched[7] == null && batched[12] == null && batched[2]!.Split('\n').Length == 2 && batched[8]!.Split('\n').Length == 3 && batched[0] == batched[6],
+            "3.6.1 DEF-09: offline translation side by side gives exactly the block-by-block result (lines kept; a too-long sentence fails its block only)"
+            + (same ? "" : ": " + string.Join(" | ", single.Zip(batched).Where(p => p.First != p.Second).Select(p => $"“{p.First}” ≠ “{p.Second}”"))));
+        var ids = translator.Tokenize("Ég bý í Reykjavík og vinn á sjúkrahúsi.");
+        var alone = translator.Generate(ids, 40, default);
+        var beside = translator.Generate([translator.Tokenize("Góðan daginn."), ids, translator.Tokenize("Halló heimur.")], [30, 40, 30], default);
+        check(alone.SequenceEqual(beside[1]), "3.6.1 DEF-09: a sentence decoded beside others gives the same tokens as decoded alone");
+    }
+
     private static void Clearance(Action<bool, string> check)
     {
         check(Reconstruction.Clearance(8) == 2 && Reconstruction.Clearance(12) == 3 && Reconstruction.Clearance(20) == 5 && Reconstruction.Clearance(0) == 2,

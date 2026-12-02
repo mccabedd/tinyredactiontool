@@ -36,26 +36,46 @@ internal sealed class OfflineProvider(string root) : ITranslationProvider
         foreach (var model in route) translators.Add(await Task.Run(() => OfflineEngine.Get(root, model), token));
         return await Task.Run(() =>
         {
-            var blocks = new List<TranslatedBlock>();
-            foreach (var block in request.Blocks)
-            {
-                token.ThrowIfCancellationRequested();
-                try
-                {
-                    var text = block.Text;
-                    foreach (var translator in translators) text = TranslateBlock(translator, text, token);
-                    blocks.Add(new(block.Id, block.Text, text, BlockStatus.Translated));
-                }
-                catch (TranslationException ex) { blocks.Add(new(block.Id, block.Text, null, BlockStatus.Failed, ex.Message)); }
-            }
-            return new TranslationResult(blocks, null, Id);
+            // 3.6.1 DEF-09: all the blocks' sentences go to each model together (TranslateBlocks), not block by block.
+            IReadOnlyList<string?> texts = [.. request.Blocks.Select(b => b.Text)];
+            foreach (var translator in translators) texts = TranslateBlocks(translator, texts, token);
+            return new TranslationResult([.. request.Blocks.Select((block, i) => texts[i] is { } text
+                ? new TranslatedBlock(block.Id, block.Text, text, BlockStatus.Translated)
+                : new TranslatedBlock(block.Id, block.Text, null, BlockStatus.Failed, TooLong))], null, Id);
         }, token);
     }
+    private const string TooLong = "A sentence is too long for offline translation.";
     private static readonly Regex SentenceEnd = new(@"(?<=[.!?…])\s+(?=\S)|(?<=[。！？])", RegexOptions.CultureInvariant);
     // Line by line (keeping the lines), sentence by sentence within a line, as the models were trained.
     internal static string TranslateBlock(MarianTranslator translator, string text, CancellationToken token) =>
         string.Join("\n", text.Split('\n').Select(line => string.IsNullOrWhiteSpace(line) ? line
-            : string.Join(" ", SentenceEnd.Split(line.Trim()).Where(s => s.Length > 0).Select(s => translator.Translate(s, token)))));
+            : string.Join(" ", Sentences(line).Select(s => translator.Translate(s, token)))));
+    private static IEnumerable<string> Sentences(string line) => SentenceEnd.Split(line.Trim()).Where(s => s.Length > 0);
+
+    /// <summary>3.6.1 DEF-09: <see cref="TranslateBlock"/> for many blocks at once, with the same result for each: every
+    /// distinct sentence is translated once, side by side with the others (<see cref="MarianTranslator.TranslateMany"/>).
+    /// A block that is null, or has a sentence too long for the model, comes back null.</summary>
+    internal static string?[] TranslateBlocks(MarianTranslator translator, IReadOnlyList<string?> texts, CancellationToken token)
+    {
+        var distinct = texts.OfType<string>().SelectMany(t => t.Split('\n')).Where(l => !string.IsNullOrWhiteSpace(l)).SelectMany(Sentences)
+            .Distinct(StringComparer.Ordinal).ToList();
+        var translated = translator.TranslateMany(distinct, token);
+        var map = new Dictionary<string, string?>(StringComparer.Ordinal);
+        for (var i = 0; i < distinct.Count; i++) map[distinct[i]] = translated[i];
+        return [.. texts.Select(text =>
+        {
+            if (text == null) return null;
+            var lines = new List<string>();
+            foreach (var line in text.Split('\n'))
+            {
+                if (string.IsNullOrWhiteSpace(line)) { lines.Add(line); continue; }
+                var parts = Sentences(line).Select(s => map[s]).ToList();
+                if (parts.Any(p => p == null)) return null;
+                lines.Add(string.Join(" ", parts));
+            }
+            return string.Join("\n", lines);
+        })];
+    }
 }
 
 // Loaded models, checked against their pinned hashes as they load, let go after five idle minutes.
