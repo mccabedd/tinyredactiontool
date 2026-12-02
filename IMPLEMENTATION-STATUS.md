@@ -2,16 +2,16 @@
 
 The development progress record for TinyRedactionTool. Update it at every milestone, candidate build, approval and release, newest first under **Log**. It records where the work stands; what each version does is in CHANGELOG.md, and the evidence is in docs/TEST-RESULTS.md and docs/TRACEABILITY-*.md.
 
-Last updated: 30 November 2026.
+Last updated: 2 December 2026.
 
 ## Where things stand
 
 | Item | State |
 |---|---|
-| Latest published release | **3.6.0: OCR and Grab & Translate** (tag `v3.6.0`, the release commit, GitHub release "Latest"). Owner approved publication on 30 November 2026 after hand-testing candidates 1 to 6, with his exported settings as the first-start defaults (D11). 3.5.3 (tag `v3.5.3`) before it |
+| Latest published release | **3.6.1: corrections to OCR and Grab & Translate** (tag `v3.6.1`, the release commit, GitHub release "Latest"). Published on 2 December 2026 at the owner's request, before the TRTBench app bench, the DEF-15 soak, the disconnected DEF-12 hand check and the independent review (all NOT RUN). 3.6.0 (tag `v3.6.0`) before it |
 | Version in development | None. The next version needs the owner's approval to start |
-| Release candidate | None open. 3.6.0 candidates 1–6 stay in `release/3.6.0` and `release/3.6.0-candidate-2` to `-6` |
-| Waiting on | Nothing |
+| Release candidate | None open. 3.6.1 candidate 1 stays in `release/3.6.1-candidate-1` |
+| Waiting on | Owner: TRTBench app bench and DEF-15 soak of 3.6.0 and 3.6.1, DEF-12 hand check, independent review |
 | Next | The owner's choice of the next version |
 
 ## Roadmap (spec package `Instructions/package`, not committed)
@@ -21,6 +21,7 @@ Last updated: 30 November 2026.
 | 3.5.2 | Crop with full-picture start, drag or click-click rectangle capture, fill and stroke, Safe/Annotation profiles | specs/01-v3.5.2.md | Released 29 Nov 2026 |
 | 3.5.3 | Scroll capture redesign (R01–R10) | specs/02-v3.5.3.md | Released 29 Nov 2026 |
 | 3.6.0 | OCR and Grab & Translate, five internal milestones M1–M5 | specs/03-v3.6.0.md | Released 30 Nov 2026 |
+| 3.6.1 | Corrective release DEF-01 to DEF-15 (Phase 2 stages 1–12) | v3.6.1 brief (not committed) | Released 2 Dec 2026 |
 
 Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every version.
 
@@ -70,6 +71,7 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 
 ## Log
 
+- **2 Dec 2026**: 3.6.1 released at the owner's request ("Push and release this to GitHub as v3.6.1 for now"). Code as candidate 1 (abb0f2c); the exe is repackaged from the release commit. Full suite at abb0f2c: 2553 passed, 0 failed; mandatory gates PASS (05/06/07 0 protected px, 06 G&T recall 100%); both performance trade-offs accepted by the owner. NOT RUN before release: TRTBench app bench, DEF-15 soak, DEF-12 disconnected hand check, independent review. Tag `v3.6.1` on the release commit; GitHub release "Latest" with the .exe, `SHA256SUMS-v3.6.1.txt` and the source zip.
 - **30 Nov 2026**: 3.6.0 released at the owner's request ("make these the default settings for a new user ... When they all pass, you can package and push to GitHub"). Defaults from his exported settings in 8a958f9 (D11). Full suite before release: 2418 passed, none failed; focused 3.6.0: 354 passed. Tag `v3.6.0` on the release commit; GitHub release "Latest" with the .exe, `SHA256SUMS-v3.6.0.txt` and the source zip.
 - **30 Nov 2026**: 3.6.0 candidate 6 built from 88d2eb2 in `release/3.6.0-candidate-6`: exe SHA-256 4BA215E7E7429232C2BD4AEAA8D38A75A89EE10BCFE2F47B708BBEF37867F92E, source zip DCA16D5F…2B6B, product version 3.6.0+88d2eb2; packaged `--ocr-self-test` PASS (mean confidence 94). Full suite at 88d2eb2: 2418 passed; focused 3.6.0: 354. Hand test NOT RUN (owner). Not pushed, tagged or published.
 - **30 Nov 2026**: 3.6.0 candidate 5 built from d7bc241 in `release/3.6.0-candidate-5`: exe SHA-256 1FC469966FA89F6C0B0805D3C9E506B7E0D43AF50C4476249B08C899AECDDB15, source zip 3930BFFF…37F8, product version 3.6.0+d7bc241; packaged `--ocr-self-test` PASS (session connected, mean confidence 94). Full suite at d7bc241: 2411 passed. Hand test of the new UI NOT RUN (owner). Not pushed, tagged or published.

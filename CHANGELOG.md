@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.6.1 (December 2026, not released)
+## 3.6.1 (December 2026)
 - Corrections to OCR and Grab & Translate; first-start settings are unchanged from 3.6.0.
 - Saving, copying and exporting are refused when Windows drew nothing (a locked or disconnected session), instead of producing a blank picture.
 - Numbers, dates, codes, addresses and identifiers such as A4, H264 or USB3 come out of a translation exactly as they went in; a translation that changes one is not used, and a number OCR could not read for certain is left as it was.
@@ -166,4 +166,4 @@ A complete rewrite of TinyRedactionTool in C# and WPF (.NET 10). It keeps v2.5.1
 - An illustrated Help manual (Help › Help, or F1) in TRT's own Help window, with a contents list, in the app's theme. No web browser is needed.
 
 ### Requirements
-- Windows x64 with the .NET 10 Desktop Runtime. v2.5.1 remains available for computers without it.
+- Windows x64 with the .NET 10 Desktop Runtime. v2.5.1 remains available for computers without it.
