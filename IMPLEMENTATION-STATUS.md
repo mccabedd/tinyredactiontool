@@ -2,17 +2,15 @@
 
 The development progress record for TinyRedactionTool. Update it at every milestone, candidate build, approval and release, newest first under **Log**. It records where the work stands; what each version does is in CHANGELOG.md, and the evidence is in docs/TEST-RESULTS.md and docs/TRACEABILITY-*.md.
 
-Last updated: 2 December 2026.
+Last updated: 3 December 2026.
 
 ## Where things stand
 
 | Item | State |
 |---|---|
-| Latest published release | **3.6.2: new first-start settings, Save Changes question, Redaction Profile, new icons** (tag `v3.6.2`, the release commit, GitHub release "Latest"). Published on 2 December 2026 at the owner's request. 3.6.1 (tag `v3.6.1`; published before the TRTBench app bench, the DEF-15 soak, the disconnected DEF-12 hand check and the independent review, all still NOT RUN) and 3.6.0 before it |
-| Version in development | **3.6.3: capture resource-lifetime correction (DEF-15)**, branch `v3.6.3-dev`, not pushed |
-| Release candidate | 3.6.3 candidate 1 (local only, `artifacts/release-3.6.3-candidate-1`, SHA-256 DEE8A5AF…F63F193, OCR self-test PASS, full suite 2564 passed) |
-| Waiting on | Owner (as TRTBench, one at a time): 3.6.0 soak, 3.6.3 soak (100 captures, 100 translations), startup bench (20 cold + 20 warm) of 3.6.0, 3.6.2 and 3.6.3; DEF-12 hand check, independent review |
-| Next | Comparative benchmarks, then the 3.6.3 resource-lifetime report. No push or release without the owner's authorization |
+| Latest published release | **3.6.3: capture resource-lifetime correction (DEF-15)** (tag `v3.6.3`, the release commit, GitHub release "Latest"). Published on 3 December 2026 at the owner's request, after the TRTBench RDP benchmarks (3.6.0/3.6.2 leak +1 GDI and ~8 MB per screenshot; 3.6.3 flat). 3.6.2 (tag `v3.6.2`), 3.6.1 and 3.6.0 before it |
+| Waiting on | Owner: DEF-12 hand check, independent review |
+| Next | Nothing scheduled. Benchmarks for 3.6.3 done 3 Dec (RDP, TRTBench): no translation growth, Quit clean, the +310 ms bar delay not reproduced (all ~610-620 ms). Report kept locally (reports/v363) |
 
 ## Roadmap (spec package `Instructions/package`, not committed)
 
@@ -23,7 +21,7 @@ Last updated: 2 December 2026.
 | 3.6.0 | OCR and Grab & Translate, five internal milestones M1–M5 | specs/03-v3.6.0.md | Released 30 Nov 2026 |
 | 3.6.1 | Corrective release DEF-01 to DEF-15 (Phase 2 stages 1–12) | v3.6.1 brief (not committed) | Released 2 Dec 2026 |
 | 3.6.2 | Owner's UI updates (Save Changes question, Redaction Profile, icons) and new first-start settings (D12) | Owner's requests, 2 Dec 2026 | Released 2 Dec 2026 |
-| 3.6.3 | Capture resource-lifetime correction (DEF-15: clipboard copy kept a GDI bitmap per screenshot) | v3.6.3 brief (not committed) | Candidate 1, local |
+| 3.6.3 | Capture resource-lifetime correction (DEF-15: clipboard copy kept a GDI bitmap per screenshot) | v3.6.3 brief (not committed) | Released 3 Dec 2026 |
 
 Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every version.
 

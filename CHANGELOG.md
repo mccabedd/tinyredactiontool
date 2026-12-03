@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.6.3 (December 2026, not released)
+## 3.6.3 (December 2026)
 - Taking screenshots no longer makes TRT use more and more memory. Each screenshot copied to the clipboard used to leave a copy of the picture (and one Windows graphics object) in TRT until it was closed. Pasting into other programs is unchanged. First-start settings are unchanged from 3.6.2.
 
 ## 3.6.2 (December 2026)
