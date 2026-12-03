@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.6.4 (December 2026, not released)
+## 3.6.4 (December 2026)
 - Copying a picture with annotations, exporting, and showing translations no longer leave a few Windows handles behind in TRT each time (11 per use, until TRT was closed). Nothing else changes: pictures, pastes and first-start settings are the same as in 3.6.3.
 
 ## 3.6.3 (December 2026)
