@@ -205,7 +205,13 @@ public sealed class AnnotationRaster
         }
         if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA) return new(Draw());
         List<Layer>? result = null; Exception? failure = null;
-        var thread = new Thread(() => { try { result = Draw(); } catch (Exception ex) { failure = ex; } });
+        // 3.6.4 (DEF-16): drawing gives this thread a WPF Dispatcher; it is shut down before the thread ends,
+        // or its kernel handles (11 each time) stay with the process after the thread has gone.
+        var thread = new Thread(() =>
+        {
+            try { result = Draw(); } catch (Exception ex) { failure = ex; }
+            finally { System.Windows.Threading.Dispatcher.FromThread(Thread.CurrentThread)?.InvokeShutdown(); }
+        });
         thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
         if (failure is RendererUnavailableException) throw failure;
         if (failure != null) throw new InvalidOperationException("Annotations could not be drawn.", failure);

@@ -188,6 +188,25 @@ internal static class Program
                 V363CaptureLifetime.Run(output, args[lifetimeAt + 1].Split(','), Number("--cycles", "40"), Number("--width", "1920"), Number("--height", "1080"));
                 return 0;
             }
+            // Post-3.6.3 supplementary validation (development only): resource lifetime by capture mode (see V364CaptureModes).
+            var modesAt = Array.IndexOf(args, "--v364-capture-modes");
+            if (modesAt >= 0 && modesAt + 1 < args.Length)
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                var cyclesAt = Array.IndexOf(args, "--cycles");
+                return V364CaptureModes.Run(output, args[modesAt + 1].Split(','), cyclesAt >= 0 ? int.Parse(args[cyclesAt + 1], System.Globalization.CultureInfo.InvariantCulture) : 30);
+            }
+            // Post-3.6.3 supplementary validation (development only): clipboard compatibility (see V364Clipboard).
+            foreach (var command in new[] { "--v364-clipboard-put", "--v364-clipboard-get", "--v364-clipboard-repeat", "--v364-timing" })
+            {
+                var at = Array.IndexOf(args, command);
+                if (at < 0 || at + 1 >= args.Length) continue;
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                if (command == "--v364-clipboard-put") { V364Clipboard.Put(output, args[at + 1], args.Contains("--v364-old-copy")); return 0; }
+                if (command == "--v364-clipboard-get") return V364Clipboard.Get(output, args[at + 1]);
+                if (command == "--v364-timing") return V364Clipboard.Timing(output, int.Parse(args[at + 1], System.Globalization.CultureInfo.InvariantCulture));
+                return V364Clipboard.Repeat(output, int.Parse(args[at + 1], System.Globalization.CultureInfo.InvariantCulture));
+            }
             // 3.6.1 Phase 1 (development only): `--v361-baseline <package-root> [--historical <folder>] [--runs N] [--offline-runs N] [--only id,id] [--build label] [--commit id]`.
             var baselineAt = Array.IndexOf(args, "--v361-baseline");
             if (baselineAt >= 0 && baselineAt + 1 < args.Length)
@@ -238,6 +257,12 @@ internal static class Program
             {
                 foreach (var written in GrabTranslateSynthetic.Write(args[syntheticAt + 1])) Console.WriteLine(written);
                 return 0;
+            }
+            if (args.Contains("--release-364-only"))
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                Release364Checks.Run(output, Check);
+                Console.WriteLine($"{passed} checks passed."); return 0;
             }
             if (args.Contains("--release-363-only"))
             {
@@ -391,7 +416,7 @@ internal static class Program
             Release360M5Checks.Run(output, Check);
             Release360Rc2Checks.Run(output, Check);
             Release360Rc3Checks.Run(output, Check); Release360QualityChecks.Run(output, Check);
-            Release361Checks.Run(output, Check); Release363Checks.Run(output, Check);
+            Release361Checks.Run(output, Check); Release363Checks.Run(output, Check); Release364Checks.Run(output, Check);
             if (args.Contains("--still-only"))
             {
                 EyedropperUiChecks.Run(output, Check);

@@ -130,7 +130,9 @@ internal static class Release028Checks
             check(GifAnimation.Load(Path.Combine(folder, "none.png")) == null, "other pictures are not animations");
             check(Wait(() => editor.OpenPathAsync(gifPath)) && editor.Animation != null && editor.AnimationPlaying, "the GIF plays as soon as it opens");
             var before = editor.AnimationFrame;
-            var moved = Wait(async () => { await Task.Delay(450); return editor.AnimationFrame; });
+            // 3.6.4: watched until the frame changes (up to 2 s), not sampled once at 450 ms: three frames of 100 ms wrap
+            // round, so one late timer tick under load landed back on frame 1 and failed a GIF that was playing.
+            var moved = Wait(async () => { for (var waited = 0; waited < 2000 && editor.AnimationFrame == before; waited += 20) await Task.Delay(20); return editor.AnimationFrame; });
             check(moved != before && preview.Image == editor.Animation!.Frames[moved], $"its frames change on screen (frame {before + 1} to {moved + 1})");
             preview.Tool = "Select";
             var centre = new Point(preview.ActualWidth / 2, preview.ActualHeight / 2);
