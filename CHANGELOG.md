@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.6.5 (December 2026)
+- A part of a picture copied in one tab and pasted into another tab is shown again. Since 3.6.3 the pasted item was see-through, so only its box appeared. The same applied to pasting a copy as a new picture and to New Image from the clipboard. Copying into other programs is unchanged, and the 3.6.3 memory correction is kept.
+
 ## 3.6.4 (December 2026)
 - Copying a picture with annotations, exporting, and showing translations no longer leave a few Windows handles behind in TRT each time (11 per use, until TRT was closed). Nothing else changes: pictures, pastes and first-start settings are the same as in 3.6.3.
 

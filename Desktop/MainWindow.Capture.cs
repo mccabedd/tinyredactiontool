@@ -346,7 +346,7 @@ public partial class MainWindow
             if (Clipboard.ContainsFileDropList() && Clipboard.GetFileDropList() is { Count: 1 } files && files[0] is { } file && File.Exists(file))
                 return await OpenFileInTabAsync(file);
             // A PNG on the clipboard keeps its transparency (0.22.1); otherwise the ordinary picture.
-            if ((Transparency.ClipboardPng() ?? (Clipboard.ContainsImage() ? Clipboard.GetImage() : null)) is not { } image) { Status.Text = "There is no picture on the clipboard to paste."; return false; }
+            if (Transparency.ClipboardPicture() is not { } image) { Status.Text = "There is no picture on the clipboard to paste."; return false; }
             if (captures == null) { Status.Text = "Paste needs the capture part of TRT, which is not running."; return false; }
             var path = captures.Store.NewFile("CAPTURE", ".png", new MediaOrigin(MediaOriginKind.Pasted, DateTime.Now));
             CaptureController.WritePng(image, path);

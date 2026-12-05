@@ -258,6 +258,12 @@ internal static class Program
                 foreach (var written in GrabTranslateSynthetic.Write(args[syntheticAt + 1])) Console.WriteLine(written);
                 return 0;
             }
+            if (args.Contains("--release-365-only"))
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                Release365Checks.Run(output, Check);
+                Console.WriteLine($"{passed} checks passed."); return 0;
+            }
             if (args.Contains("--release-364-only"))
             {
                 new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
@@ -416,7 +422,7 @@ internal static class Program
             Release360M5Checks.Run(output, Check);
             Release360Rc2Checks.Run(output, Check);
             Release360Rc3Checks.Run(output, Check); Release360QualityChecks.Run(output, Check);
-            Release361Checks.Run(output, Check); Release363Checks.Run(output, Check); Release364Checks.Run(output, Check);
+            Release361Checks.Run(output, Check); Release363Checks.Run(output, Check); Release364Checks.Run(output, Check); Release365Checks.Run(output, Check);
             if (args.Contains("--still-only"))
             {
                 EyedropperUiChecks.Run(output, Check);

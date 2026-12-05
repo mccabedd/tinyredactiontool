@@ -50,6 +50,11 @@ internal static class Release350Checks
         var converted = new FormatConvertedBitmap(picture, PixelFormats.Bgra32, null, 0); var p = new byte[4];
         converted.CopyPixels(new Int32Rect(x, y, 1, 1), p, 4, 0); return Color.FromRgb(p[2], p[1], p[0]);
     }
+    private static byte Alpha(BitmapSource picture, int x, int y)
+    {
+        var converted = new FormatConvertedBitmap(picture, PixelFormats.Bgra32, null, 0); var p = new byte[4];
+        converted.CopyPixels(new Int32Rect(x, y, 1, 1), p, 4, 0); return p[3];
+    }
 
     public static void Run(string output, Action<bool, string> check)
     {
@@ -164,6 +169,11 @@ internal static class Release350Checks
             var emptyPreview = (PreviewSurface)empty.FindName("Preview");
             check(Wait(() => empty.PastePictureAsync()) && emptyPreview.Project.Annotations is [{ Kind: AnnotationKind.Picture }] && emptyPreview.Project.Media!.Width == copied!.PixelWidth,
                 "Paste in a tab that has a picture puts the copy onto it as an item to move and size (the first copy stays the picture)");
+            // 3.6.5 (DEF-17): and the item shows the copied area (3.6.3 and 3.6.4 pasted it entirely see-through).
+            var item = emptyPreview.Project.Annotations.FirstOrDefault(a => a.Kind == AnnotationKind.Picture);
+            var itemPicture = item != null ? AnnotationRenderer.PictureOf(item) : null;
+            check(itemPicture != null && At(itemPicture, 2, 2) == green && Alpha(itemPicture, 2, 2) == 255,
+                "3.6.5 DEF-17: the pasted item shows the copied area (solid, not see-through)");
             emptyPreview.Tool = "Select"; emptyPreview.Fit(); emptyPreview.UpdateLayout();
             emptyPreview.MouseDownAt(On(emptyPreview, 1, 1), System.Windows.Input.MouseButton.Left, 1); emptyPreview.PointerUp();
             check(emptyPreview.SelectedArea == null, "a click lets go of a selected area");

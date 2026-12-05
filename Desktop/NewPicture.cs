@@ -160,7 +160,7 @@ public partial class MainWindow
         if (busy || closing) return false;
         if (captures == null) { Status.Text = "New needs the capture part of TRT, which is not running."; return false; }
         BitmapSource? clipboard = null;
-        try { clipboard = Transparency.ClipboardPng() ?? (Clipboard.ContainsImage() ? Clipboard.GetImage() : null); } catch (System.Runtime.InteropServices.COMException) { }
+        try { clipboard = Transparency.ClipboardPicture(); } catch (System.Runtime.InteropServices.COMException) { }
         // The open picture as it looks now (redactions, annotations, crop), to carry onto the new one.
         BitmapSource? current = null;
         if (Project.Media is { IsVideo: false } && Preview.Image is { } shown)
@@ -220,7 +220,7 @@ public partial class MainWindow
             if (Clipboard.ContainsFileDropList())
                 foreach (var file in Clipboard.GetFileDropList().Cast<string>().Where(f => File.Exists(f) && PictureExtensions.Contains(Path.GetExtension(f).ToLowerInvariant())))
                     if (await Task.Run(() => ReadWhole(file)) is { } read) found.Add(read);
-            if (found.Count == 0 && (Transparency.ClipboardPng() ?? (Clipboard.ContainsImage() ? Clipboard.GetImage() : null)) is { } image) found.Add(image);
+            if (found.Count == 0 && Transparency.ClipboardPicture() is { } image) found.Add(image);
         }
         catch (System.Runtime.InteropServices.COMException) { Status.Text = "The clipboard is busy. Try Paste again."; return 0; }
         if (found.Count == 0) { Status.Text = "There is no picture on the clipboard to paste."; return 0; }

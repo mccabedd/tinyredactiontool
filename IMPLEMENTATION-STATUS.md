@@ -8,10 +8,9 @@ Last updated: 3 December 2026.
 
 | Item | State |
 |---|---|
-| Latest published release | **3.6.3: capture resource-lifetime correction (DEF-15)** (tag `v3.6.3`, the release commit, GitHub release "Latest"). Published on 3 December 2026 at the owner's request, after the TRTBench RDP benchmarks (3.6.0/3.6.2 leak +1 GDI and ~8 MB per screenshot; 3.6.3 flat). 3.6.2 (tag `v3.6.2`), 3.6.1 and 3.6.0 before it |
-| Release commit prepared | **3.6.4: annotation raster handle correction (DEF-16)**, branch `v3.6.4-dev`. Validation record `reports/v364` (local). Not tagged or published: publishing (main, tag `v3.6.4`, GitHub release) waits for the owner's explicit authorization. Production development is frozen at this commit |
-| Waiting on | Owner: authorization to publish 3.6.4; packaged-exe smoke test as TRTBench; DEF-12 hand check, independent review |
-| Next | Nothing scheduled after 3.6.4. CPQ-001 not started |
+| Latest published release | **3.6.5: paste correction (DEF-17)** (tag `v3.6.5`, the release commit, GitHub release "Latest"). Published on 5 December 2026 at the owner's request ("fix as 3.6.5, push and release"). 3.6.4 (tag `v3.6.4`, 3 Dec 2026), 3.6.3, 3.6.2, 3.6.1 and 3.6.0 before it |
+| Waiting on | Owner: packaged-exe smoke test as TRTBench (not run for 3.6.4 or 3.6.5); DEF-12 hand check, independent review |
+| Next | Nothing scheduled after 3.6.5. CPQ-001 not started |
 
 ## Roadmap (spec package `Instructions/package`, not committed)
 
@@ -23,7 +22,8 @@ Last updated: 3 December 2026.
 | 3.6.1 | Corrective release DEF-01 to DEF-15 (Phase 2 stages 1–12) | v3.6.1 brief (not committed) | Released 2 Dec 2026 |
 | 3.6.2 | Owner's UI updates (Save Changes question, Redaction Profile, icons) and new first-start settings (D12) | Owner's requests, 2 Dec 2026 | Released 2 Dec 2026 |
 | 3.6.3 | Capture resource-lifetime correction (DEF-15: clipboard copy kept a GDI bitmap per screenshot) | v3.6.3 brief (not committed) | Released 3 Dec 2026 |
-| 3.6.4 | Annotation raster handle correction (DEF-16: 11 kernel handles kept per off-UI-thread annotation raster) | Post-3.6.3 validation brief (not committed) | Release commit prepared 3 Dec 2026, not published |
+| 3.6.4 | Annotation raster handle correction (DEF-16: 11 kernel handles kept per off-UI-thread annotation raster) | Post-3.6.3 validation brief (not committed) | Released 3 Dec 2026 |
+| 3.6.5 | Paste correction (DEF-17: an area copied in TRT pasted back into TRT see-through, since 3.6.3) | Owner's bug report, 5 Dec 2026 | Released 5 Dec 2026 |
 
 Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every version.
 
@@ -73,6 +73,9 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 - Release (only with approval): docs commit marking the version published → Package-Standalone → lightweight tag on that commit → push → GitHub release with the exe, SHA256SUMS and SOURCE.zip.
 
 ## Log
+
+- **5 Dec 2026**: 3.6.5 released at the owner's request ("fix as 3.6.5, push and release"). DEF-17 (owner's report: a Select area copied in one tab and pasted into another showed an empty box): since 3.6.3 TRT puts a 24-bit device-independent bitmap only on the clipboard, and WPF reads it back in the same process as 32-bit pixels with alpha 0, so the pasted picture was entirely see-through (0 of 3,680 pixels opaque). Paste, paste as a new picture and New Image from the clipboard now read the PNG if there is one, otherwise the picture, and an entirely see-through bitmap is read as the solid picture it is. The copy side is unchanged (DEF-15 kept). Seven new checks (`Release365Checks`, and the 3.5.0 paste check now requires the item to be solid). Packaged-exe smoke test not run.
+- **3 Dec 2026**: 3.6.4 released at the owner's request ("Yes, publish 3.6.4"): tag `v3.6.4` = db33d52, GitHub release "Latest". (The status rows in db33d52 still said "not published".)
 
 - **3 Dec 2026**: 3.6.4 release commit prepared (README 3.6.4 download, `SHA256SUMS-v3.6.4.txt` and 2,567 checks; changelog final). Candidate 1 (e876804, exe 3B39968B…68A6) pushed on `v3.6.4-dev` at the owner's request; the final exe is rebuilt from this commit and validated again (OCR self-test, full suite) before any publication. DEF-16: `AnnotationRaster.Create` off the UI thread left 11 kernel handles per use (STA thread's Dispatcher never shut down); fixed, regression check in the full suite. Not tagged or published; awaiting the owner. CPQ-001 not started.
 - **2 Dec 2026**: 3.6.3 candidate 1 (local, not pushed). DEF-15 root cause: every screenshot is copied to the clipboard, and DataObject.SetImage's GDI bitmap format left one HBITMAP and the whole picture's memory in TRT per copy (since at least 3.6.0). The clipboard now gets a device-independent bitmap only (Windows still makes the GDI bitmap for programs that ask). Real-grab probe at 1080p, 40 cycles: copy 0 GDI/0 MB growth per screenshot (was +1 GDI, +5.9 MB), copy+editor+close GDI flat (was +1, +8.1 MB). Five new checks; full suite 2564 passed; exe SHA-256 DEE8A5AF…F63F193, OCR self-test PASS.

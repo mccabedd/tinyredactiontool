@@ -67,6 +67,22 @@ internal static class Transparency
         }
         memory.Position = 0; return memory;
     }
+    // The picture on the clipboard: its PNG (with transparency) if there is one, otherwise the ordinary picture.
+    // 3.6.5 (DEF-17, David: a part copied in one tab pasted into another as an empty box): since 3.6.3 TRT copies a
+    // 24-bit device-independent bitmap only, and WPF reads that back in the same process as 32-bit pixels whose
+    // unused fourth byte is taken as alpha 0, so the whole picture came back see-through. A picture that is
+    // entirely see-through has no transparency worth keeping (a bitmap without alpha cannot carry it), so it is
+    // read as the solid picture it is.
+    public static BitmapSource? ClipboardPicture() => ClipboardPng() ?? (Clipboard.ContainsImage() ? Solid(Clipboard.GetImage()) : null);
+    internal static BitmapSource? Solid(BitmapSource? image)
+    {
+        if (image == null || !image.Format.Equals(PixelFormats.Bgra32) && !image.Format.Equals(PixelFormats.Pbgra32)) return image;
+        int w = image.PixelWidth, h = image.PixelHeight, stride = checked(w * 4);
+        var pixels = new byte[checked(stride * h)]; image.CopyPixels(pixels, stride, 0);
+        for (var i = 3; i < pixels.Length; i += 4) if (pixels[i] != 0) return image;
+        var solid = BitmapSource.Create(w, h, image.DpiX, image.DpiY, PixelFormats.Bgr32, null, pixels, stride);
+        solid.Freeze(); return solid;
+    }
     // A PNG on the clipboard (with its transparency), if there is one.
     public static BitmapSource? ClipboardPng()
     {
