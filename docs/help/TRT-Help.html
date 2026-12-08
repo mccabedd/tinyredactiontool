@@ -419,6 +419,7 @@
  <tr><td><img class="icon" src="images/icons/bar-capture-window-or-object.png" alt=""></td><td><b>Window or object</b>: point at a window or a part of one (it is outlined in red), then click.</td></tr>
  <tr><td><img class="icon" src="images/icons/bar-capture-full-screen.png" alt=""></td><td><b>Full screen</b>.</td></tr>
  <tr><td><img class="icon" src="images/icons/bar-capture-scrolling-window.png" alt=""></td><td><b>Scrolling window</b>: for a long web page or document. Click the part that scrolls; TRT scrolls it to the end and joins it into one tall picture. Press <kbd>Esc</kbd> to stop early. See <a href="#scrolling">Scrolling capture</a>.</td></tr>
+ <tr><td><img class="icon" src="images/icons/bar-capture-delay.png" alt=""></td><td><b>Capture Delay</b> (the clock): waits 3, 5 or 10 seconds before the next screenshot, so you can open a menu or a tooltip first. The button shows the delay it is set to. See <a href="#timed">Timed capture</a>.</td></tr>
  <tr><td><img class="icon" src="images/icons/bar-screen-recorder.png" alt=""></td><td><b>Screen recorder</b>: records a video of the screen (see below).</td></tr>
  <tr><td><img class="icon" src="images/icons/bar-open-the-editor.png" alt=""></td><td><b>Open the editor</b>.</td></tr>
  <tr><td><img class="icon" src="images/icons/bar-output.png" alt=""></td><td><b>Output</b>: where screenshots go: to the editor, to the clipboard, or straight to a file. You can also include the mouse pointer.</td></tr>
@@ -431,6 +432,23 @@
  <li>Click the TRT icon in the notification area to open the editor; double-click it to show the capture bar. <span class="ui">Settings › Editor</span> can swap them.</li>
 </ul>
 <div class="box tip"><b>Screenshots are private until you keep them.</b>A screenshot in the editor is kept in a private temporary folder. TRT wipes it when you close it or quit, unless you save it with Save As or with <span class="ui">File › Save or Copy the Original Capture</span>.</div>
+
+<h2 id="timed">Timed capture</h2>
+<p>Some things only show while you are using a program: a menu, a drop-down list, a tooltip, a preview that appears when you point at something. Timed capture gives you time to open them before the screenshot is taken.</p>
+<ol>
+ <li>Click the clock on the capture bar and choose <span class="ui">3 Seconds</span>, <span class="ui">5 Seconds</span> or <span class="ui">10 Seconds</span>. The clock now shows the delay, for example <span class="ui">5s</span>.</li>
+ <li>Click a capture button (Rectangle, Freehand, Active Window, Window or Object, or Full Screen). The bar gets out of the way and a short notice says when the picture will be taken.</li>
+ <li>Open the menu or point at the thing you want. Leave it open.</li>
+ <li>When the time is up TRT takes the picture at once, before it shows anything. For a rectangle, freehand area or window, the screen then freezes as usual with your menu still in it, and you choose the part you want.</li>
+</ol>
+<ul>
+ <li><b>Cancel:</b> press <kbd>Esc</kbd>, or choose <span class="ui">Cancel Timed Capture</span> in the notification-area menu. Nothing is captured. Note that the program in front also sees the Esc, so it may close an open menu too.</li>
+ <li>The countdown also stops if Windows is locked or goes to sleep, if a screen is added, removed or changed, if you open the capture bar or the editor, or if you quit TRT.</li>
+ <li><b>Active Window</b> takes the window that is in front when the time is up. Only that window's area is captured, so a menu that sticks out of it is cut off; use Full Screen or Rectangle for those.</li>
+ <li><b>Scrolling capture is not delayed</b>: it needs you to click the part that scrolls. If a delay is set, a notice says the scrolling capture is starting now.</li>
+ <li>The delay you choose on the bar lasts until TRT quits. <span class="ui">Settings › Capture Bar › Default Capture Delay</span> sets the delay TRT starts with (No Delay to begin with). If you take the Capture Delay button off the bar, screenshots are not delayed.</li>
+ <li>The shortcut (<kbd>Ctrl</kbd>+<kbd>Print Screen</kbd>), the notification-area menu and the editor's <span class="ui">Capture</span> menu use the same delay. OCR and Grab &amp; Translate are not delayed.</li>
+</ul>
 
 <h2 id="scrolling">Scrolling capture</h2>
 <p>Click the part of the window that scrolls (a web page, a document, a list). TRT starts from where the window is now and scrolls down by itself, joining each new piece onto the picture. A message in the corner says <span class="ui">Scrolling… press Esc to stop</span>.</p>
@@ -545,8 +563,8 @@
  <tr><th>Tab</th><th>What you can change</th></tr>
  <tr><td>General</td><td>Start TRT with Windows; Light, Dark or the same as Windows; "Open with TRT" in File Explorer; TRT as the app for pictures; save or load all settings as a file.</td></tr>
  <tr><td>Shortcuts</td><td>The keys for a screenshot, a recording, the capture bar and the editor, and for the previous and next picture.</td></tr>
- <tr><td>Capture</td><td>A delay before each screenshot, the mouse pointer, several monitors, and recording speed.</td></tr>
- <tr><td>Capture Bar</td><td>Which buttons the bar shows and in what order, the red tab, and what the bar's ✕ does.</td></tr>
+ <tr><td>Capture</td><td>The mouse pointer, several monitors, and recording speed.</td></tr>
+ <tr><td>Capture Bar</td><td>Which buttons the bar shows and in what order (Capture Delay (Timer) among them), the Default Capture Delay, the red tab, and what the bar's ✕ does.</td></tr>
  <tr><td>Editor</td><td>Small icons, a toolbar on the left, showing or hiding the options bar, the line width new outlines, lines and pen strokes start with (4 pixels to begin with), whether Auto redaction colour starts ticked, and what a click on the notification-area icon does.</td></tr>
  <tr><td>OCR</td><td>The language OCR starts with (Automatic or one you choose), which languages are installed, whether the text read is copied to the clipboard, and whether small text is enlarged before reading.</td></tr>
  <tr><td>Translation</td><td>How text is translated (Google Translate, the default, offline on this PC, or another service), whether online services may be used, the languages translation starts with, whether you see the text before it is sent, copying the translation to the clipboard, and each service's address and key. See <a href="#translation">Translation and components</a>.</td></tr>

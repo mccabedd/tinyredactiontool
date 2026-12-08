@@ -61,7 +61,7 @@ internal static class Release027Checks
         check(fresh.EditorHiddenButtons.ToHashSet().SetEquals(["NewButton", "AddImageButton", "OpenProjectButton", "PreviousPictureButton", "NextPictureButton", "SaveProjectButton", "OriginalButton",
                 "RotateClockwiseButton", "RotateCounterClockwiseButton", "FlipHorizontalButton", "FlipVerticalButton", "ZoomInButton", "ZoomOutButton", "SettingsButton"]),
             "the hidden buttons are David's 3.1.3 ones, with Save and Save As shown (3.3.0) and Save Project hidden (3.6.0 release)");
-        check(fresh.BarButtons.SequenceEqual(["Region", "Freehand", "ActiveWindow", "WindowObject", "FullScreen", "Scrolling", "Recorder", "Ocr", "Editor", "Output"]) && fresh.StripWidth == 30 && fresh.HideOptionsBar
+        check(fresh.BarButtons.SequenceEqual(["Region", "Freehand", "ActiveWindow", "WindowObject", "FullScreen", "Scrolling", "Timer", "Recorder", "Ocr", "Editor", "Output"]) && fresh.StripWidth == 30 && fresh.HideOptionsBar
               && fresh.SlideshowSeconds == 5 && fresh.SlideshowRepeat && !fresh.NavBarInEditor && fresh.NavBarInSlideshow && fresh.NavBarPinnedInSlideshow && fresh.NavBarThumbnailSize == 48
               && fresh.ScreenshotShortcut == "Ctrl+PrintScreen" && fresh.RecordingShortcut == "Ctrl+Shift+PrintScreen" && fresh.BarShortcut == "Ctrl+Alt+B" && fresh.EditorShortcut == "Ctrl+Alt+E"
               && fresh.Output == CaptureOutput.Editor && fresh.RecordingFramesPerSecond == 15 && fresh.RecordMousePointer && fresh.RecordMouseClicks && !fresh.CaptureMousePointer && !fresh.CloseButtonQuits && fresh.ShowCaptureBar,

@@ -15,7 +15,8 @@ public enum RecordingArea { Region, Window, FullScreen, FullScreenWithoutTaskbar
 public sealed class AppSettings
 {
     public const string DefaultScreenshotShortcut = "Ctrl+PrintScreen", DefaultRecordingShortcut = "Ctrl+Shift+PrintScreen";
-    public static readonly int[] Delays = [0, 1, 2, 3, 5, 10];
+    // 3.6.6 (timed capture): No Delay, 3, 5 or 10 seconds. A saved 1 or 2 (offered before 3.6.6) becomes 3.
+    public static readonly int[] Delays = [0, 3, 5, 10];
     public static readonly int[] FrameRates = [10, 15, 20, 25, 30];
     // 0 (0.24.0, David): no timer; the picture stays until a key moves on.
     public static readonly int[] SlideshowTimes = [0, 2, 3, 5, 8, 10, 15, 30, 60];
@@ -131,6 +132,7 @@ public sealed class AppSettings
     public string RecordingShortcut { get; set; } = DefaultRecordingShortcut;
     [JsonConverter(typeof(LenientEnum<CaptureOutput>))] public CaptureOutput Output { get; set; } = CaptureOutput.Editor;
     public bool CaptureMousePointer { get; set; }
+    // 3.6.6: the Default Capture Delay (Settings › Capture Bar). The capture bar's timer starts each session from it.
     public int CaptureDelaySeconds { get; set; }
     public bool FullScreenAllMonitors { get; set; }
     [JsonConverter(typeof(LenientEnum<RecordingArea>))] public RecordingArea RecordingArea { get; set; } = RecordingArea.Region;
@@ -149,7 +151,7 @@ public sealed class AppSettings
     public double? BarTop { get; set; }
     // 0.14.0: which capture bar buttons show, in their order (the Menu button always shows, last), and
     // the width of the red tab the bar hides into at the top of the screen.
-    public static readonly string[] BarButtonIds = ["ActiveWindow", "WindowObject", "Region", "Freehand", "FullScreen", "Scrolling", "Recorder", "Ocr", "Ruler", "Editor", "Output"];
+    public static readonly string[] BarButtonIds = ["ActiveWindow", "WindowObject", "Region", "Freehand", "FullScreen", "Scrolling", "Timer", "Recorder", "Ocr", "Ruler", "Editor", "Output"];
     // 3.6.0: the buttons a settings file from before 3.6.0 knew about. A button missing from BarButtons is hidden, so a
     // new one would never appear for people who already had settings; KnownBarButtons (saved from 3.6.0) tells "hidden"
     // apart from "didn't exist yet", and a button that didn't exist yet is shown in its default place.
@@ -159,7 +161,8 @@ public sealed class AppSettings
     // 0.27.0 (David's settings file): his order, without the Ruler (Settings › Capture bar shows it again).
     // 3.6.0 (specs/03 M2): OCR straight after the Screen Recorder. Candidate 5 (owner, 30 Nov 2026): Grab & Translate is
     // no longer a button of its own but one of OCR's choices (OcrAction), so a saved "Translate" is dropped.
-    public static readonly string[] DefaultBarButtons = ["Region", "Freehand", "ActiveWindow", "WindowObject", "FullScreen", "Scrolling", "Recorder", "Ocr", "Editor", "Output"];
+    // 3.6.6: the Capture Delay timer straight after the capture buttons; shown for new and upgraded settings alike.
+    public static readonly string[] DefaultBarButtons = ["Region", "Freehand", "ActiveWindow", "WindowObject", "FullScreen", "Scrolling", "Timer", "Recorder", "Ocr", "Editor", "Output"];
     public List<string> BarButtons { get; set; } = [.. DefaultBarButtons];
     public int StripWidth { get; set; } = DefaultStripWidth;
     public string? LastSaveFolder { get; set; }
@@ -270,6 +273,7 @@ public sealed class AppSettings
             var loaded = JsonSerializer.Deserialize<AppSettings>(json) ?? throw new JsonException("The file holds no settings.");
             if (ParseShortcut(loaded.ScreenshotShortcut) == null) loaded.ScreenshotShortcut = DefaultScreenshotShortcut;
             if (ParseShortcut(loaded.RecordingShortcut) == null) loaded.RecordingShortcut = DefaultRecordingShortcut;
+            if (loaded.CaptureDelaySeconds is 1 or 2) loaded.CaptureDelaySeconds = 3; // 3.6.6: the shortest delay now offered.
             if (!Delays.Contains(loaded.CaptureDelaySeconds)) loaded.CaptureDelaySeconds = 0;
             if (!FrameRates.Contains(loaded.RecordingFramesPerSecond)) loaded.RecordingFramesPerSecond = 15;
             if (!SlideshowTimes.Contains(loaded.SlideshowSeconds)) loaded.SlideshowSeconds = 5;

@@ -263,6 +263,29 @@
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <!-- 3.6.6: the capture bar's Capture Delay (Timer): clock, the delay when one is set ("3s", "5s", "10s"), and a drop-down arrow. -->
+  <Style x:Key="TimerIconButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="2" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+     <StackPanel Orientation="Horizontal">
+      <Grid Width="20" Height="20">
+       <Path Data="{TemplateBinding local:Toolbar.Accent}" Fill="{TemplateBinding local:Toolbar.AccentBrush}"/>
+       <Path Data="{TemplateBinding local:Toolbar.Icon}" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+      </Grid>
+      <TextBlock x:Name="DelayText" Text="{TemplateBinding Tag}" Foreground="{TemplateBinding Foreground}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,0,0"/>
+      <Path Data="M0,0 L3.5,3.5 L7,0" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.2" Margin="2,0,0,0" VerticalAlignment="Center"/>
+     </StackPanel>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="Tag" Value=""><Setter TargetName="DelayText" Property="Visibility" Value="Collapsed"/></Trigger>
+     <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="DelayText" Property="Visibility" Value="Collapsed"/></Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ToolHoverBorder}"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ToolSelected}"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ToolHoverBorder}"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value="0.4"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <!-- Small flat buttons and toggles for the floating text window. -->
   <Style x:Key="EditorFlatButton" TargetType="Button">
    <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource Foreground}"/><Setter Property="Padding" Value="5,1"/><Setter Property="Margin" Value="0"/>
@@ -450,6 +473,9 @@
   <Geometry x:Key="AccentCaptureScrolling">M3,2 L13,2 L13,18 L3,18 Z</Geometry>
   <Geometry x:Key="IconRuler">M1.5,7 L18.5,7 L18.5,13 L1.5,13 Z M4,7 L4,10 M7,7 L7,9 M10,7 L10,11 M13,7 L13,9 M16,7 L16,10</Geometry>
   <Geometry x:Key="AccentRuler">M1.5,7 L18.5,7 L18.5,13 L1.5,13 Z</Geometry>
+  <!-- 3.6.6: Capture Delay (Timer), TRT's own stopwatch: face, crown, and hands at a quarter past. -->
+  <Geometry x:Key="IconTimer">M3,11.5 A7,7 0 1 1 17,11.5 A7,7 0 1 1 3,11.5 Z M8,1.8 L12,1.8 M10,1.8 L10,4.5 M10,11.5 L10,7.5 M10,11.5 L13,11.5 M15.5,4.5 L16.8,3.2</Geometry>
+  <Geometry x:Key="AccentTimer">M3,11.5 A7,7 0 1 1 17,11.5 A7,7 0 1 1 3,11.5 Z</Geometry>
   <Geometry x:Key="IconCaptureWorkArea">M2,3 L18,3 L18,14 L2,14 Z M2,11.5 L18,11.5 M7.5,17.5 L12.5,17.5 M10,14 L10,17.5</Geometry>
   <Geometry x:Key="AccentCaptureWorkArea">M2,3 L18,3 L18,11.5 L2,11.5 Z</Geometry>
   <Geometry x:Key="IconMenu">M3,5 L17,5 M3,10 L17,10 M3,15 L17,15</Geometry>

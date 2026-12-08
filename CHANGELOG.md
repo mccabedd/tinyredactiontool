@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.6.6 (December 2026)
+- **Timed capture.** A new Capture Delay button (a clock) on the capture bar delays a screenshot by 3, 5 or 10 seconds, so you can open a menu, a tooltip, a drop-down or a hover preview first. The button shows the delay ("3s", "5s", "10s"); click it to choose, and No Delay turns it off. When the time is up TRT takes the picture straight away, before showing anything, so what you opened is still in it. It works with Rectangle, Freehand, Active Window, Window or Object and Full Screen. Scrolling capture is not delayed (it starts at once and says so).
+- Press Esc to cancel the countdown, or choose Cancel Timed Capture in the notification-area menu. Locking Windows, sleep, a change of screens, opening the capture bar or the editor, and quitting TRT also cancel it. Nothing is captured when it is cancelled.
+- **Settings › Capture Bar** has a new Default Capture Delay (No Delay to begin with) and lists Capture Delay (Timer) among the bar's buttons, ticked. The delay chosen on the bar lasts until TRT quits; the next start uses the default again. A timer taken off the bar means no delay. The Delay Before Capture setting on the Capture page has moved here; a saved delay of 1 or 2 seconds becomes 3.
+- Video recording, GIFs, opening files, editing and saving are unchanged.
+
 ## 3.6.5 (December 2026)
 - A part of a picture copied in one tab and pasted into another tab is shown again. Since 3.6.3 the pasted item was see-through, so only its box appeared. The same applied to pasting a copy as a new picture and to New Image from the clipboard. Copying into other programs is unchanged, and the 3.6.3 memory correction is kept.
 

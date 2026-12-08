@@ -162,7 +162,7 @@ internal static class Release014Checks
                 "Up moves a button left on the bar, a tick adds one, and the red tab width is saved");
             File.WriteAllText(AppSettings.Path, "{\"BarButtons\":[\"Bogus\",\"Region\",\"Region\"],\"StripWidth\":5}");
             var loaded = AppSettings.Load();
-            check(loaded.BarButtons.SequenceEqual(["Region", "Ocr"]) && loaded.StripWidth == AppSettings.MinStripWidth, "unknown or repeated buttons and an impossible tab width in settings.json are ignored (3.6.0: a file from before 3.6.0 also gains OCR)");
+            check(loaded.BarButtons.SequenceEqual(["Region", "Timer", "Ocr"]) && loaded.StripWidth == AppSettings.MinStripWidth, "unknown or repeated buttons and an impossible tab width in settings.json are ignored (3.6.0: a file from before 3.6.0 also gains OCR, and from before 3.6.6 the timer)");
             File.Delete(AppSettings.Path);
 
             // Copy (with redactions) and Paste (as a new capture), from the editor.

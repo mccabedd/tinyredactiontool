@@ -66,12 +66,7 @@
    </TabItem>
    <TabItem Header="Capture">
     <StackPanel>
-     <StackPanel Orientation="Horizontal" Margin="0,2">
-      <TextBlock Text="Delay Before Capture" VerticalAlignment="Center" Margin="0,0,8,0"/>
-      <ComboBox x:Name="DelayChoice" Width="70" ToolTip="Wait Before Taking the Screenshot"/>
-      <TextBlock Text="Seconds" VerticalAlignment="Center" Margin="6,0,0,0"/>
-     </StackPanel>
-     <CheckBox x:Name="CapturePointerBox" Content="Include the Mouse Pointer in Screenshots" Margin="0,6,0,2"/>
+     <CheckBox x:Name="CapturePointerBox" Content="Include the Mouse Pointer in Screenshots" Margin="0,2,0,2"/>
      <StackPanel Orientation="Horizontal" Margin="0,6,0,2">
       <TextBlock Text="Full Screen with Several Monitors" VerticalAlignment="Center" Margin="0,0,8,0"/>
       <ComboBox x:Name="FullScreenChoice" Width="220"><ComboBoxItem Content="The Screen with the Cursor"/><ComboBoxItem Content="All Screens"/></ComboBox>
@@ -90,10 +85,19 @@
      <TextBlock Text="Without it, TRT works from its notification-area icon and the shortcuts." TextWrapping="Wrap" FontSize="11" Margin="20,0,0,2"/>
      <!-- 3.2.0 (David): start tucked away. -->
      <CheckBox x:Name="StartInTabBox" Content="Start Hidden in the Red Tab (Point at the Tab to Bring the Bar Out)" Margin="0,0,0,8"/>
+     <!-- 3.6.6: timed capture. The capture bar's Capture Delay (Timer) button starts each session from this choice. -->
+     <!-- The page must fit without scrolling (0.24.1 check): the explanation is in the tooltip, and the button list below is 120 pixels (it scrolls). -->
+     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+      <TextBlock Text="Default Capture Delay" VerticalAlignment="Center" Margin="0,0,8,0"/>
+      <ComboBox x:Name="DelayChoice" Width="110" AutomationProperties.Name="Default Capture Delay" ToolTip="The Delay the Capture Bar's Timer Starts With Each Time TRT Starts. A Delay Chosen on the Bar Lasts Until TRT Quits; With the Timer off the Bar, There Is No Delay.">
+       <!-- A template, not ItemStringFormat: the app's ComboBox style shows the chosen item through its template only. -->
+       <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat={}{0:0' Seconds';;'No Delay'}}"/></DataTemplate></ComboBox.ItemTemplate>
+      </ComboBox>
+     </StackPanel>
      <TextBlock Text="Tick the buttons to show; use Up and Down to change the order. Menu is always last." TextWrapping="Wrap" FontSize="11" Margin="0,0,0,6"/>
      <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <ListBox x:Name="BarButtonList" Height="150" SelectionChanged="BarButtonSelected"/>
+      <ListBox x:Name="BarButtonList" Height="120" SelectionChanged="BarButtonSelected"/>
       <StackPanel Grid.Column="1" Margin="8,0,0,0">
        <Button x:Name="BarButtonUp" Content="Up" MinWidth="72" Margin="0,0,0,4" Padding="8,3" Click="MoveBarButton" Tag="-1" ToolTip="Move Left"/>
        <Button x:Name="BarButtonDown" Content="Down" MinWidth="72" Margin="0,0,0,4" Padding="8,3" Click="MoveBarButton" Tag="1" ToolTip="Move Right"/>

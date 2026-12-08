@@ -36,6 +36,7 @@ Some tooltips change with the situation; those show each variant. `{…}` stands
 | 6   | Full screen (one screen)  | Capture full screen: the screen with the mouse pointer                                                                                                   | Capture the screen with the cursor                                             |
 | 7   | Full screen (all screens) | Capture full screen: all screens                                                                                                                         | Capture all screens                                                            |
 | 8   | Scrolling window          | Capture scrolling window: click a window or panel; TRT scrolls it down and joins the pictures (Esc stops)                                                | Capture a scrolling window (Esc stops)                                         |
+| 8a  | Capture Delay (3.6.6)     | Capture Delay (the menu offers No Delay, 3 Seconds, 5 Seconds, 10 Seconds; the button shows 3s, 5s or 10s)                                             | —                                                                              |
 | 9   | Screen recorder           | Screen recorder: record an area, a window or the screen as a video, then redact it ({shortcut} records a region straight away)                           | Record the screen as a video                                                   |
 | 10  | Ruler                     | Screen ruler: measure lengths, rectangles, distances and angles on screen in pixels                                                                      | Screen ruler: measure on screen in pixels                                      |
 | 11  | Editor                    | Open the editor (open, redact and export images and videos)                                                                                              | Open the editor                                                                |
@@ -205,7 +206,7 @@ Some tooltips change with the situation; those show each variant. `{…}` stands
 | 130 | Capture bar shortcut | Click, then press the shortcut (for example Ctrl+Alt+B) | — |
 | 131 | Editor shortcut | Click, then press the shortcut (for example Ctrl+Alt+E) | — |
 | 132 | None (×2) | No shortcut for this | No shortcut |
-| 133 | Delay | Time to open a menu or move the pointer before the screenshot is taken | Wait before taking the screenshot |
+| 133 | Default Capture Delay (3.6.6: moved to the Capture Bar page) | The Delay the Capture Bar's Timer Starts With Each Time TRT Starts | — |
 | 134 | Move left | Move the selected button to the left on the bar | Move left |
 | 135 | Move right | Move the selected button to the right on the bar | Move right |
 | 136 | Reset | Show every button in the usual order | — |

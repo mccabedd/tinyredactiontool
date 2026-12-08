@@ -19,6 +19,17 @@
    <Button x:Name="FreehandButton" Style="{StaticResource IconButton}" Content="Capture Freehand Region" Tag="Freehand" Click="CaptureClick" ToolTip="Capture a Freehand Area: Draw Round It" local:Toolbar.Icon="{StaticResource IconCaptureFreehand}" local:Toolbar.Accent="{StaticResource AccentCaptureFreehand}" local:Toolbar.AccentBrush="{StaticResource AccentGlass}"/>
    <Button x:Name="FullScreenButton" Style="{StaticResource IconButton}" Content="Capture Full Screen" Tag="FullScreen" Click="CaptureClick" local:Toolbar.Icon="{StaticResource IconCaptureScreen}" local:Toolbar.Accent="{StaticResource AccentCaptureScreen}" local:Toolbar.AccentBrush="{StaticResource AccentBlue}"/>
    <Button x:Name="ScrollingButton" Style="{StaticResource IconButton}" Content="Capture Scrolling Window" Tag="Scrolling" Click="CaptureClick" ToolTip="Capture a Scrolling Window (Esc Stops)" local:Toolbar.Icon="{StaticResource IconCaptureScrolling}" local:Toolbar.Accent="{StaticResource AccentCaptureScrolling}" local:Toolbar.AccentBrush="{StaticResource AccentGlass}"/>
+   <!-- 3.6.6: Capture Delay (Timer). The delay this session (No Delay, 3, 5 or 10 seconds); Settings holds the default. -->
+   <Button x:Name="TimerButton" Style="{StaticResource TimerIconButton}" Content="Capture Delay" Tag="" Click="TimerClick" ToolTip="Capture Delay" local:Toolbar.Icon="{StaticResource IconTimer}" local:Toolbar.Accent="{StaticResource AccentTimer}" local:Toolbar.AccentBrush="{StaticResource AccentGlass}">
+    <Button.ContextMenu>
+     <ContextMenu x:Name="TimerMenu">
+      <MenuItem x:Name="NoDelayItem" Header="_No Delay" IsCheckable="True" Tag="0" Click="DelayChosen"/>
+      <MenuItem x:Name="Delay3Item" Header="_3 Seconds" IsCheckable="True" Tag="3" Click="DelayChosen"/>
+      <MenuItem x:Name="Delay5Item" Header="_5 Seconds" IsCheckable="True" Tag="5" Click="DelayChosen"/>
+      <MenuItem x:Name="Delay10Item" Header="_10 Seconds" IsCheckable="True" Tag="10" Click="DelayChosen"/>
+     </ContextMenu>
+    </Button.ContextMenu>
+   </Button>
    <Button x:Name="RecorderButton" Style="{StaticResource IconButton}" Content="Screen Recorder" Click="RecorderClick" local:Toolbar.Icon="{StaticResource IconRecorder}" local:Toolbar.Accent="{StaticResource AccentRecorder}" local:Toolbar.AccentBrush="{StaticResource AccentRed}"/>
    <Button x:Name="OcrButton" Style="{StaticResource IconButton}" Content="OCR" Click="OcrClick" ToolTip="OCR: Capture Text from a Selection" local:Toolbar.Icon="{StaticResource IconOcr}"/>
    <Button x:Name="RulerButton"

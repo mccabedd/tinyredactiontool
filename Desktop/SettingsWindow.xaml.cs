@@ -90,6 +90,7 @@ public partial class SettingsWindow : Window
         "Freehand" => "Capture Freehand Region",
         "FullScreen" => "Capture Full Screen",
         "Scrolling" => "Capture Scrolling Window",
+        "Timer" => "Capture Delay (Timer)",
         "Recorder" => "Screen Recorder",
         "Ocr" => "OCR",
         "Ruler" => "Screen Ruler",

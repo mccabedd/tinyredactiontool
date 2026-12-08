@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -21,7 +22,8 @@ public partial class CaptureBar : Window
     // The buttons chosen in Settings, in their order (0.14.0). A thin line separates the capture
     // buttons, the recorder and ruler, and the editor and Output; Menu is always last.
     internal Button BarButton(string id) => (Button)FindName(id + "Button");
-    private static int Group(string id) => id switch { "Recorder" or "Ocr" or "Ruler" => 1, "Editor" or "Output" => 2, _ => 0 };
+    // 3.6.6: the timer has a group of its own, so a line sets it apart from the capture buttons it delays.
+    private static int Group(string id) => id switch { "Recorder" or "Ocr" or "Ruler" => 1, "Editor" or "Output" => 2, "Timer" => 3, _ => 0 };
     internal void ArrangeButtons(IReadOnlyList<string> shown)
     {
         CaptureButtons.Children.Clear();
@@ -56,6 +58,14 @@ public partial class CaptureBar : Window
         };
         Toolbar.SetIcon(OutputButton, (Geometry)FindResource(icon)); Toolbar.SetAccent(OutputButton, (Geometry)FindResource(accent)); Toolbar.SetAccentBrush(OutputButton, (Brush)FindResource(brush));
         OutputButton.ToolTip = text + ". Click to change.";
+        ShowDelay(owner.SessionDelaySeconds);
+    }
+    // 3.6.6: the timer shows the delay this session ("3s", "5s", "10s"; nothing for No Delay) and ticks it in its menu.
+    internal void ShowDelay(int seconds)
+    {
+        TimerButton.Tag = seconds > 0 ? seconds + "s" : "";
+        AutomationProperties.SetName(TimerButton, seconds > 0 ? $"Capture Delay: {seconds} Seconds" : "Capture Delay: No Delay");
+        foreach (var item in TimerMenu.Items.OfType<MenuItem>()) item.IsChecked = int.Parse((string)item.Tag) == seconds;
     }
     internal void SetBusy(bool busy) { foreach (var child in CaptureButtons.Children.OfType<Button>()) child.IsEnabled = !busy || child == MenuButton; }
     // After a drag, the controller docks the bar if it was dropped at the top edge of a screen.
@@ -76,6 +86,8 @@ public partial class CaptureBar : Window
     private void RemoveHistoryClick(object sender, RoutedEventArgs e) => owner.AskRemoveHistory(this); // 0.28.0 (David)
     private void QuitClick(object sender, RoutedEventArgs e) => owner.Quit();
     private void OutputClick(object sender, RoutedEventArgs e) => OpenMenu(OutputButton);
+    private void TimerClick(object sender, RoutedEventArgs e) => OpenMenu(TimerButton);
+    private void DelayChosen(object sender, RoutedEventArgs e) => owner.SetSessionDelay(int.Parse((string)((MenuItem)sender).Tag));
     private void MenuClick(object sender, RoutedEventArgs e) => OpenMenu(MenuButton);
     private static void OpenMenu(Button button)
     {

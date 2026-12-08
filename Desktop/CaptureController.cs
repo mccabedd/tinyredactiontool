@@ -68,6 +68,7 @@ internal sealed partial class CaptureController : IDisposable
     public void Start(bool showBar = true)
     {
         Settings = AppSettings.Load();
+        SessionDelaySeconds = Settings.CaptureDelaySeconds; // 3.6.6: each session's timer starts from the default.
         MainWindow.ApplySavedTheme();
         bar = new CaptureBar(this);
         bar.Closing += (_, e) =>
@@ -116,6 +117,7 @@ internal sealed partial class CaptureController : IDisposable
     private void CreateTray()
     {
         trayMenu = new Forms.ContextMenuStrip();
+        AddCancelTimerItem(trayMenu); // 3.6.6: shown only while a timed capture counts down.
         trayMenu.Items.Add("Show Capture Bar", null, (_, _) => ShowBar());
         trayMenu.Items.Add("Open Editor", null, (_, _) => OpenEditor());
         trayMenu.Items.Add(new Forms.ToolStripSeparator());
@@ -152,6 +154,7 @@ internal sealed partial class CaptureController : IDisposable
     internal void ShowBar()
     {
         if (bar == null) return;
+        CancelCountdown("cancelled: the capture bar was opened"); // 3.6.6: a TRT window would be in the picture.
         strip?.Hide();
         bar.Show(); if (bar.WindowState == WindowState.Minimized) bar.WindowState = WindowState.Normal;
         if (BarDocked) bar.Top = WorkAreaOf(bar).Top;
@@ -181,6 +184,7 @@ internal sealed partial class CaptureController : IDisposable
     internal void ToggleBar()
     {
         if (bar == null || IsRecording) return;
+        if (CountingDown) { CancelCountdown("cancelled: the capture bar shortcut"); return; } // 3.6.6: the bar comes back when the capture is cancelled.
         if (bar.IsVisible) { dockWatch?.Stop(); bar.Hide(); }
         else ShowBar();
     }
@@ -225,7 +229,7 @@ internal sealed partial class CaptureController : IDisposable
     {
         if (bar == null || !BarDocked || BarSliding) return;
         if (!bar.IsVisible) return; // Hidden for a capture or in the tab: nothing to watch yet.
-        var busyBar = bar.OutputMenu.IsOpen || bar.BarMenu.IsOpen || bar.OwnedWindows.Count > 0 || busy || IsRecording || !bar.IsEnabled;
+        var busyBar = bar.OutputMenu.IsOpen || bar.BarMenu.IsOpen || bar.TimerMenu.IsOpen || bar.OwnedWindows.Count > 0 || busy || IsRecording || !bar.IsEnabled;
         if (PointerOver(bar) || busyBar) { pointerLeftAt = DateTime.MaxValue; return; }
         if (pointerLeftAt == DateTime.MaxValue) pointerLeftAt = DateTime.UtcNow;
         if (!now && DateTime.UtcNow - pointerLeftAt < HideDelay) return;
@@ -272,6 +276,7 @@ internal sealed partial class CaptureController : IDisposable
     // 0.14.0: a ruler with measuring tools (ScreenRuler.cs), opened on the screen with the pointer.
     internal void ShowRuler()
     {
+        CancelCountdown("cancelled: the Screen Ruler was opened"); // 3.6.6
         if (ruler is { Visible: true }) { ruler.Activate(); return; }
         using (new ScreenCapture.DpiScope())
         {
@@ -384,26 +389,47 @@ internal sealed partial class CaptureController : IDisposable
     // ---- Screenshots ----
     internal async Task CaptureAsync(CaptureMode mode)
     {
+        // 3.6.6: one timed capture at a time; asking again while one counts down does nothing (no balloon over the screen).
+        if (CountingDown) { LastNotice = "A timed capture is already counting down."; return; }
         if (busy || quitting || disposed) return;
         if (recorder != null) { Notify("Stop recording first."); return; }
         if (Settings.Output == CaptureOutput.Editor && editor is { CanTakeCapture: false }) { Notify("The editor is busy. Try again in a moment."); return; }
+        var initiated = System.Diagnostics.Stopwatch.StartNew(); // 3.6.6: the delay counts from here.
+        var delay = TimedModes.Contains(mode) ? EffectiveDelaySeconds : 0;
         busy = true; bar?.SetBusy(true);
-        var target = mode == CaptureMode.ActiveWindow ? foreground?.Current ?? (ScreenCapture.IsCapturable(ScreenCapture.ForegroundWindow) ? ScreenCapture.ForegroundWindow : IntPtr.Zero) : IntPtr.Zero;
+        var target = mode == CaptureMode.ActiveWindow ? ActiveTarget() : IntPtr.Zero;
         var hidden = HideOwnWindows();
         BitmapSource? image = null;
         try
         {
             await Task.Delay(hidden.Count > 0 ? 250 : 40);
-            if (Settings.CaptureDelaySeconds > 0) await Task.Delay(Settings.CaptureDelaySeconds * 1000);
-            using var picture = mode is CaptureMode.Scrolling or CaptureMode.ScrollingByHand ? await TakeScrollingPictureAsync(mode == CaptureMode.ScrollingByHand) : TakePicture(mode, target);
-            if (picture != null) image = ScreenCapture.ToBitmapSource(picture);
+            var go = true;
+            if (delay > 0)
+            {
+                go = await CountDownAsync(delay, initiated) && !quitting && !disposed;
+                // The window in front when the countdown ends (the user may have switched to it while waiting).
+                if (go && mode == CaptureMode.ActiveWindow) target = ActiveTarget();
+                if (!go) ReportCountdownCancelled();
+            }
+            else if (mode is CaptureMode.Scrolling or CaptureMode.ScrollingByHand && EffectiveDelaySeconds > 0) CaptureToast.Show(ScrollingIgnoresDelay, 2.5);
+            if (go)
+            {
+                if (delay > 0) { LastPictureAfter = initiated.Elapsed; TimedPictureTaking?.Invoke(); }
+                using var picture = mode is CaptureMode.Scrolling or CaptureMode.ScrollingByHand ? await TakeScrollingPictureAsync(mode == CaptureMode.ScrollingByHand) : TakePicture(mode, target);
+                if (picture != null) image = ScreenCapture.ToBitmapSource(picture);
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { RestoreOwnWindows(hidden); hidden = []; ShowError("Screen Capture", ex.Message); }
         finally { RestoreOwnWindows(hidden); }
-        try { if (image != null) await DeliverAsync(image); }
+        try { if (image != null && !disposed) await DeliverAsync(image); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or COMException) { ShowError("Screen Capture", ex.Message); }
-        finally { busy = false; bar?.SetBusy(false); }
+        finally
+        {
+            busy = false; bar?.SetBusy(false);
+            if (quitAfterCountdown) { quitAfterCountdown = false; _ = Dispatcher.CurrentDispatcher.BeginInvoke(Quit); } // 3.6.6: Quit during a countdown.
+        }
     }
+    private IntPtr ActiveTarget() => foreground?.Current ?? (ScreenCapture.IsCapturable(ScreenCapture.ForegroundWindow) ? ScreenCapture.ForegroundWindow : IntPtr.Zero);
     private Drawing.Bitmap? TakePicture(CaptureMode mode, IntPtr target)
     {
         using var dpi = new ScreenCapture.DpiScope();
@@ -511,6 +537,7 @@ internal sealed partial class CaptureController : IDisposable
     private bool rulerHidden;
     private void RestoreOwnWindows(List<Window> hidden)
     {
+        if (disposed) { hidden.Clear(); rulerHidden = false; return; } // 3.6.6: closed while a timed capture counted down.
         foreach (var window in hidden) window.Show();
         hidden.Clear();
         if (rulerHidden) { rulerHidden = false; ruler?.Show(); }
@@ -609,6 +636,7 @@ internal sealed partial class CaptureController : IDisposable
     // The shown tab (3.5.0); captures, shortcuts and files from File Explorer go to it, or to a new tab beside it.
     internal MainWindow OpenEditor()
     {
+        CancelCountdown("cancelled: the editor was opened"); // 3.6.6: a TRT window would be in the picture.
         if (editor == null)
         {
             editor = CreateEditor();
@@ -699,6 +727,7 @@ internal sealed partial class CaptureController : IDisposable
     }
     internal void Apply(AppSettings settings)
     {
+        ApplyDelaySettings(Settings, settings); // 3.6.6: before the bar shows the new settings.
         Settings = settings;
         bar?.ShowSettings(settings);
         foreach (var open in AllEditors) open.ApplySettings(settings);
@@ -892,6 +921,8 @@ internal sealed partial class CaptureController : IDisposable
     internal void Quit()
     {
         if (quitting || disposed) return;
+        // 3.6.6: Quit during a timed capture's countdown cancels it and then quits (as soon as the capture has tidied up).
+        if (CountingDown) { quitAfterCountdown = true; CancelCountdown("cancelled: quitting"); return; }
         if (busy) { Notify("Finish the current capture first."); return; }
         if (recorder != null)
         {
@@ -911,6 +942,7 @@ internal sealed partial class CaptureController : IDisposable
     internal void EndSession()
     {
         quitting = true;
+        CancelCountdown("cancelled: Windows is signing out"); // 3.6.6
         try { recorder?.Dispose(); } catch (Exception ex) when (ex is InvalidOperationException or IOException) { }
         store.WipeAll();
     }
@@ -918,6 +950,7 @@ internal sealed partial class CaptureController : IDisposable
     {
         if (disposed) return;
         disposed = true; quitting = true;
+        CancelCountdown("cancelled: TRT closed"); // 3.6.6
         UnregisterHotkeys(); hotkeyWindow?.RemoveHook(HotkeyHook);
         foreground?.Dispose(); ocr?.Dispose(); ocr = null; // 3.6.0: the OCR engine.
         CloseRecordingWindows(); recorder?.Dispose(); recorder = null;

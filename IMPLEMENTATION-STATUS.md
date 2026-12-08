@@ -2,15 +2,16 @@
 
 The development progress record for TinyRedactionTool. Update it at every milestone, candidate build, approval and release, newest first under **Log**. It records where the work stands; what each version does is in CHANGELOG.md, and the evidence is in docs/TEST-RESULTS.md and docs/TRACEABILITY-*.md.
 
-Last updated: 3 December 2026.
+Last updated: 8 December 2026.
 
 ## Where things stand
 
 | Item | State |
 |---|---|
 | Latest published release | **3.6.5: paste correction (DEF-17)** (tag `v3.6.5`, the release commit, GitHub release "Latest"). Published on 5 December 2026 at the owner's request ("fix as 3.6.5, push and release"). 3.6.4 (tag `v3.6.4`, 3 Dec 2026), 3.6.3, 3.6.2, 3.6.1 and 3.6.0 before it |
-| Waiting on | Owner: packaged-exe smoke test as TRTBench (not run for 3.6.4 or 3.6.5); DEF-12 hand check, independent review |
-| Next | Nothing scheduled after 3.6.5. CPQ-001 not started |
+| In progress | **3.6.6: timed screen capture** on `v3.6.6-dev`, candidate 1 built and committed locally (not pushed, not tagged, not released). Report `reports/v366/TRT-v3.6.6-TIMED-CAPTURE-REPORT.md` |
+| Waiting on | Owner: 3.6.6 manual acceptance (checklist in the 3.6.6 report) and explicit authorisation before any push, tag or release; packaged-exe smoke test as TRTBench (not run for 3.6.4 or 3.6.5); DEF-12 hand check, independent review |
+| Next | 3.6.6 owner acceptance. CPQ-001 not started |
 
 ## Roadmap (spec package `Instructions/package`, not committed)
 
@@ -24,6 +25,7 @@ Last updated: 3 December 2026.
 | 3.6.3 | Capture resource-lifetime correction (DEF-15: clipboard copy kept a GDI bitmap per screenshot) | v3.6.3 brief (not committed) | Released 3 Dec 2026 |
 | 3.6.4 | Annotation raster handle correction (DEF-16: 11 kernel handles kept per off-UI-thread annotation raster) | Post-3.6.3 validation brief (not committed) | Released 3 Dec 2026 |
 | 3.6.5 | Paste correction (DEF-17: an area copied in TRT pasted back into TRT see-through, since 3.6.3) | Owner's bug report, 5 Dec 2026 | Released 5 Dec 2026 |
+| 3.6.6 | Timed screen capture: Capture Delay (Timer) on the capture bar, Default Capture Delay in Settings | Owner's v3.6.6 brief, 8 Dec 2026 (not committed) | Candidate 1, awaiting owner acceptance |
 
 Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every version.
 
@@ -74,6 +76,7 @@ Cross-cutting: specs/04-security.md and specs/05-validation.md apply to every ve
 
 ## Log
 
+- **8 Dec 2026**: 3.6.6 candidate 1 (timed screen capture) on `v3.6.6-dev`, committed locally only. Capture bar Capture Delay (Timer) button (No Delay, 3, 5, 10 seconds; session-only), Settings › Capture Bar "Default Capture Delay" and the timer visibility toggle (shown by default, also added to upgraded settings). When the countdown ends the picture is taken first, then the selection screen or editor appears. Region (Rectangle, Freehand, Object), Full Screen and Window; scrolling capture, OCR and Grab & Translate are not delayed. Esc, the notification-area menu, opening a TRT window, quitting, lock, sleep and screen changes cancel. 45 new checks (`Release366Checks`); timing and resource bench in `reports/v366/bench`. Manual acceptance not yet performed; nothing pushed, tagged or released.
 - **5 Dec 2026**: 3.6.5 released at the owner's request ("fix as 3.6.5, push and release"). DEF-17 (owner's report: a Select area copied in one tab and pasted into another showed an empty box): since 3.6.3 TRT puts a 24-bit device-independent bitmap only on the clipboard, and WPF reads it back in the same process as 32-bit pixels with alpha 0, so the pasted picture was entirely see-through (0 of 3,680 pixels opaque). Paste, paste as a new picture and New Image from the clipboard now read the PNG if there is one, otherwise the picture, and an entirely see-through bitmap is read as the solid picture it is. The copy side is unchanged (DEF-15 kept). Seven new checks (`Release365Checks`, and the 3.5.0 paste check now requires the item to be solid). Packaged-exe smoke test not run.
 - **3 Dec 2026**: 3.6.4 released at the owner's request ("Yes, publish 3.6.4"): tag `v3.6.4` = db33d52, GitHub release "Latest". (The status rows in db33d52 still said "not published".)
 

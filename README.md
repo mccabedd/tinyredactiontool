@@ -20,10 +20,10 @@ Organisations can turn off translation, online translation, OCR and model downlo
 
 ## Download
 
-Get **TinyRedactionTool-3.6.5.exe** from the [latest release](https://github.com/mccabedd/tinyredactiontool/releases/latest) and run it. It needs no installing.
+Get **TinyRedactionTool-3.6.6.exe** from the [latest release](https://github.com/mccabedd/tinyredactiontool/releases/latest) and run it. It needs no installing.
 
 - TRT 3.6 needs Microsoft's free **[.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)** (Windows x64). If it is missing, Windows says so when TRT starts and offers to open the download page.
-- The file is not signed, so Windows SmartScreen may warn the first time. Check the download against `SHA256SUMS-v3.6.5.txt` in the release.
+- The file is not signed, so Windows SmartScreen may warn the first time. Check the download against `SHA256SUMS-v3.6.6.txt` in the release.
 - TRT v2.5.1 (the previous, self-contained version) is still available from its own release, and its source is in [history/v2.5.1](history/v2.5.1).
 
 ## What it does
@@ -33,7 +33,7 @@ Get **TinyRedactionTool-3.6.5.exe** from the [latest release](https://github.com
 - **Annotate** with text, outlines, ellipses, lines and arrows, polylines and a pen. Add, paste or create images.
 - **Tabs:** every screenshot, recording and file opens in its own tab. Select an area in one tab, copy it, and paste it into another; Save All Tabs and Close All Tabs.
 - **Layers:** move redactions and notes up or down, duplicate them, or flatten them into the picture.
-- **Capture** the screen: region, freehand, window or object, full screen, scrolling windows (long web pages), screen recordings and a screen ruler. A small capture bar and a notification-area icon keep it at hand.
+- **Capture** the screen: region, freehand, window or object, full screen, scrolling windows (long web pages), screen recordings and a screen ruler. A Capture Delay of 3, 5 or 10 seconds lets you open a menu or tooltip before the screenshot is taken. A small capture bar and a notification-area icon keep it at hand.
 - **Crop, resize, rotate and flip**; zoom, full screen, slideshow, folder navigation bar; animated GIFs play and export animated.
 - **Save As** PNG, JPG, GIF and WebP pictures and MP4, MOV, M4V, AVI, MKV and WebM videos. Every file is checked after writing (streams, frames, timing and the redacted pixels) before it is kept. Hidden details such as GPS position are not copied. Suggested names say what the file holds (for example `20261123_140506_REDACTED.png`).
 - **Save** (Ctrl+S) saves to the same file again: the one you opened or last saved with Save As. Saving over the opened file asks the first time. **Save Project** keeps the work editable, with a copy of a screenshot beside it.
@@ -51,7 +51,7 @@ Windows x64 and Windows PowerShell 5.1 are needed. Nothing is installed machine-
 
 1. `Bootstrap-Dev.ps1` downloads only the pinned .NET SDK and packages and checks their hashes.
 2. Put the approved FFmpeg and FFprobe binaries (hashes in [THIRD-PARTY.md](THIRD-PARTY.md)) in `tools/`.
-3. `Build-Dev.ps1` builds offline and runs the checks (2,574 for 3.6.5).
+3. `Build-Dev.ps1` builds offline and runs the checks (2,619 for 3.6.6).
 4. `Package-Standalone.ps1` makes the single `.exe` in `standalone/<version>/`.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together.

@@ -258,6 +258,25 @@ internal static class Program
                 foreach (var written in GrabTranslateSynthetic.Write(args[syntheticAt + 1])) Console.WriteLine(written);
                 return 0;
             }
+            if (args.Contains("--release-366-only"))
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                Release366Checks.Run(output, Check);
+                Console.WriteLine($"{passed} checks passed."); return 0;
+            }
+            var timerIconsAt = Array.IndexOf(args, "--timer-icons");
+            if (timerIconsAt >= 0 && timerIconsAt + 1 < args.Length)
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                return Release366Checks.Icons(Path.GetFullPath(args[timerIconsAt + 1]));
+            }
+            var timerBenchAt = Array.IndexOf(args, "--timer-bench");
+            if (timerBenchAt >= 0 && timerBenchAt + 1 < args.Length)
+            {
+                new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
+                int Option(string name, int fallback) { var at = Array.IndexOf(args, name); return at >= 0 && at + 1 < args.Length && int.TryParse(args[at + 1], out var v) ? v : fallback; }
+                return Release366Checks.Bench(Path.GetFullPath(args[timerBenchAt + 1]), Option("--runs", 5), Option("--cycles", 25));
+            }
             if (args.Contains("--release-365-only"))
             {
                 new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, StartDesktopWindow = false }.InitializeComponent();
@@ -422,7 +441,7 @@ internal static class Program
             Release360M5Checks.Run(output, Check);
             Release360Rc2Checks.Run(output, Check);
             Release360Rc3Checks.Run(output, Check); Release360QualityChecks.Run(output, Check);
-            Release361Checks.Run(output, Check); Release363Checks.Run(output, Check); Release364Checks.Run(output, Check); Release365Checks.Run(output, Check);
+            Release361Checks.Run(output, Check); Release363Checks.Run(output, Check); Release364Checks.Run(output, Check); Release365Checks.Run(output, Check); Release366Checks.Run(output, Check);
             if (args.Contains("--still-only"))
             {
                 EyedropperUiChecks.Run(output, Check);

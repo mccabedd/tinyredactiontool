@@ -83,7 +83,7 @@ internal static class Release360M2Checks
         check(fresh is { OcrLanguage: AppSettings.AutomaticOcrLanguage, OcrCopyText: true, OcrEnlargeSmallText: true }, "3.6.0 settings: OCR starts on Automatic, copying the text, enlarging small text");
 
         var old = AppSettings.Parse(JsonSerializer.Serialize(new { BarButtons = new[] { "Region", "Recorder", "Editor" } }));
-        check(old.BarButtons.SequenceEqual(["Region", "Recorder", "Ocr", "Editor"]), "3.6.0 settings: a settings file from before 3.6.0 gets OCR after the Screen Recorder (" + string.Join(",", old.BarButtons) + ")");
+        check(old.BarButtons.SequenceEqual(["Region", "Timer", "Recorder", "Ocr", "Editor"]), "3.6.0 settings: a settings file from before 3.6.0 gets OCR after the Screen Recorder, and (3.6.6) the timer after Region (" + string.Join(",", old.BarButtons) + ")");
         var c4 = AppSettings.Parse(JsonSerializer.Serialize(new { BarButtons = new[] { "Region", "Ocr", "Translate", "Editor" }, KnownBarButtons = AppSettings.BarButtonIds.Append("Translate").ToArray(), EditorToolbar = new[] { "OcrTool", "TranslateTool", "CropTool" } }));
         check(c4.BarButtons.SequenceEqual(["Region", "Ocr", "Editor"]) && !c4.EditorToolbar.Contains("TranslateTool") && c4.EditorToolbar.IndexOf("CompareButton") == c4.EditorToolbar.IndexOf("OcrTool") + 1,
             "3.6.0 c5 settings: a candidate's saved Translate buttons are dropped (Translate is one of OCR's choices)");
